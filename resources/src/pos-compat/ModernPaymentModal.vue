@@ -337,6 +337,9 @@ export default {
     grandTotal: { type: Number, default: 0 },
     discountFromPoints: { type: Number, default: 0 },
     usedPoints: { type: Number, default: 0 },
+    // Promotion code accepted in the cart (the server re-evaluates every
+    // promotion from the lines; automatic ones need no code).
+    promotionCode: { type: String, default: null },
     // Client credit control
     clientCreditLimit: { type: Number, default: 0 },
     clientNetBalance: { type: Number, default: 0 },
@@ -1073,6 +1076,7 @@ export default {
           used_points: this.usedPoints || 0,
           draft_sale_id: this.draftSaleId || null,
           sale_uuid: saleUuid || null,
+          promotion_code: this.promotionCode || null,
           // Kitchen routing: only 'send' creates a kitchen ticket on the server (and only
           // when the feature is enabled). 'none' / 'later' leave the sales flow untouched.
           kitchen_action: this.kitchenEnabled ? this.kitchenAction : 'none'

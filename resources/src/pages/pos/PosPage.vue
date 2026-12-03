@@ -1120,6 +1120,7 @@
     :stripe-key="stripe_key"
     :discount-from-points="discount_from_points"
     :used-points="used_points"
+    :promotion-code="(promotionCode || '').trim() || null"
     :draft-sale-id="draft_sale_id"
     :client-credit-limit="selectedClientCreditLimit"
     :client-net-balance="selectedClientNetBalance"
