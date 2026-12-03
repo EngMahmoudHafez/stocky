@@ -83,6 +83,17 @@ class ReportsProfitTest extends FinanceTestCase
         $this->assertEquals(100, $profit['net']);
     }
 
+    public function test_dashboard_profit_card_matches_the_profit_and_loss(): void
+    {
+        $manager = $this->userWith(['Reports_profit', 'dashboard'], ['record_view' => 1]);
+        $this->assignWarehouses($manager->id, [$this->b['warehouse']]);
+        $this->signIn($manager);
+
+        $report = $this->getJson('/api/dashboard_data?'.$this->range())->assertOk()->json('report_dashboard.original.report');
+
+        $this->assertEquals(100, $report['today_profit']);
+    }
+
     public function test_a_deleted_sale_does_not_add_cost(): void
     {
         DB::table('sales')->where('id', $this->saleId)->update(['deleted_at' => now()]);
