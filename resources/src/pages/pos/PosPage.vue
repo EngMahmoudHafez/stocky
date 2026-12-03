@@ -3431,6 +3431,7 @@ import CustomFieldsForm from "../../pos-compat/CustomFieldsForm.vue";
 import SerialNumbersField from "../../pos-compat/SerialNumbersField.vue";
 import QrcodeScanner from "../../pos-compat/QrcodeScanner";
 import LucideIcon from "../../pos-compat/LucideIcon.vue";
+import { recomputeLine } from "../../lib/lineCalc";
 import { Fire } from "../../pos-compat/bv";
 import "../../pos-compat/bootstrap-subset.scss";
 import "vue-select/dist/vue-select.css";
@@ -5215,11 +5216,11 @@ export default {
     CalculTotal() {
       this.total = 0;
       for (var i = 0; i < this.details.length; i++) {
-        var tax = this.details[i].taxe * this.details[i].quantity;
-        this.details[i].subtotal = parseFloat(
-          this.details[i].quantity * this.details[i].Net_price + tax
-        );
-        this.total = parseFloat(this.total + this.details[i].subtotal);
+        // Same line maths as the server (lib/lineCalc.js): the server recomputes
+        // every total and refuses the sale when ours differs by more than 0.01.
+        recomputeLine(this.details[i]);
+        this.details[i].Total_price = parseFloat(this.details[i].Net_price + this.details[i].taxe);
+        this.total = parseFloat((this.total + this.details[i].subtotal).toFixed(2));
       }
       // Calculate discount based on type (backward compatible: default to fixed if not set)
       const discountMethod = String(this.sale.discount_Method || '2');
@@ -5252,10 +5253,10 @@ export default {
         (this.total - discountAmount - promoDiscount).toFixed(this.priceDecimals)
       );
       this.sale.TaxNet = parseFloat(
-        (total_without_discount * this.sale.tax_rate) / 100
+        ((total_without_discount * (Number(this.sale.tax_rate) || 0)) / 100).toFixed(6)
       );
       this.GrandTotal = parseFloat(
-        total_without_discount + this.sale.TaxNet + this.sale.shipping
+        total_without_discount + this.sale.TaxNet + (Number(this.sale.shipping) || 0)
       );
     var grand_total =  this.GrandTotal.toFixed(this.priceDecimals);
     this.GrandTotal = parseFloat(grand_total);

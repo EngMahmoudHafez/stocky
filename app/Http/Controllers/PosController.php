@@ -33,6 +33,7 @@ use App\Services\BatchService;
 use App\Services\PromotionEngine;
 use App\Services\SerialNumberService;
 use App\Services\CashRegisterService;
+use App\Services\SaleGuard;
 use App\Services\SaleStock;
 use App\utils\helpers;
 use Carbon\Carbon;
@@ -95,14 +96,72 @@ class PosController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'Sales_pos', Sale::class);
 
+        // Optional idempotency key generated on the frontend (crypto.randomUUID).
+        // Checked FIRST: a retried submission (double click, offline queue sync)
+        // of a sale that was already saved returns that sale, before any of the
+        // checks below can reject it — never a second sale, stock move or payment.
+        $saleUuid = $request->input('sale_uuid');
+        if ($saleUuid) {
+            $existing = Sale::where('sale_uuid', $saleUuid)->first();
+            if ($existing) {
+                return response()->json([
+                    'success' => true,
+                    'id' => $existing->id,
+                    'qbo_sync' => 'skipped',
+                ], 200);
+            }
+        }
+
         request()->validate([
-            'client_id' => 'required',
-            'warehouse_id' => 'required',
+            'client_id' => 'required|integer',
+            'warehouse_id' => 'required|integer',
+            'GrandTotal' => 'required|numeric',
+            'details' => 'required|array|min:1',
+            'details.*.product_id' => 'required|integer',
+            'details.*.quantity' => 'required|numeric|gt:0',
+            'details.*.Unit_price' => 'required|numeric|min:0',
+            'details.*.discount' => 'nullable|numeric|min:0',
+            'details.*.tax_percent' => 'nullable|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0',
+            'tax_rate' => 'nullable|numeric|min:0',
+            'shipping' => 'nullable|numeric|min:0',
+            'used_points' => 'nullable|numeric|min:0',
+            'discount_from_points' => 'nullable|numeric|min:0',
             'payments' => 'required|array|min:1',
             'payments.*.amount' => 'required|numeric|min:0',
             'payments.*.account_id' => 'nullable|integer|exists:accounts,id',
             'payments.*.payment_method_id' => 'required|integer|exists:payment_methods,id',
         ]);
+
+        // Server-side prices, permissions and totals: the browser's numbers are
+        // only accepted when they match what the server computes.
+        $guard = app(SaleGuard::class);
+        $lines = array_values((array) $request->details);
+        $guard->assertLinePrices($request->user('api'), $lines);
+        $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']));
+        $orderInputs = [
+            'discount' => $request->discount, 'discount_Method' => $request->input('discount_Method', '2'),
+            'tax_rate' => $request->tax_rate, 'shipping' => $request->shipping,
+            'discount_from_points' => $request->discount_from_points,
+        ];
+        $decimals = helpers::price_decimals();
+        $saleDate = Carbon::now();
+
+        // Promotions are re-evaluated from the server's own line subtotals, so the
+        // client can neither fabricate a discount nor lose one it was shown.
+        $calc = SaleGuard::totals($lines, $orderInputs, $decimals);
+        $promotionResult = app(PromotionEngine::class)->applyTo(SaleGuard::promotionContext($lines, $calc['lines']) + [
+            'warehouse_id' => (int) $request->warehouse_id,
+            'code' => $request->input('promotion_code'),
+            'client_id' => $request->input('client_id'),
+            'now' => $saleDate,
+        ]);
+        $promotionDiscount = (float) ($promotionResult['total_discount'] ?? 0);
+        $promotionCodeApplied = trim((string) $request->input('promotion_code', '')) ?: null;
+        $appliedPromotions = $promotionResult['applied'] ?? [];
+        $calc = SaleGuard::totals($lines, $orderInputs + ['promotion_discount' => $promotionDiscount], $decimals);
+        $guard->assertGrandTotal($request->GrandTotal, $calc['GrandTotal']);
+        $grandTotal = $calc['GrandTotal'];
 
         $payments = collect($request->payments);
         $paymentMethodNames = PaymentMethod::whereIn('id', $payments->pluck('payment_method_id'))
@@ -110,11 +169,13 @@ class PosController extends BaseController
             ->map(fn ($name) => strtolower(trim($name)));
 
         // Block overpayment if multiple methods used
-        $totalPaid = $payments->sum('amount');
-        if (count($request->payments) > 1 && $totalPaid > $request->GrandTotal) {
+        $totalPaid = (float) $payments->sum('amount');
+        if (count($request->payments) > 1 && $totalPaid > $grandTotal + 0.000001) {
             return response()->json([
-                'message' => 'Total Paid Exceeds Grand Total',
-                'change_return' => $totalPaid - $request->GrandTotal,
+                'message' => app()->getLocale() === 'en'
+                    ? 'The total paid exceeds the invoice total.'
+                    : 'إجمالي المدفوع أكبر من إجمالي الفاتورة.',
+                'change_return' => $totalPaid - $grandTotal,
             ], 422);
         }
 
@@ -139,46 +200,17 @@ class PosController extends BaseController
             }
         }
 
-        // Optional idempotency key generated on the frontend (crypto.randomUUID).
-        // When provided, we must:
-        //  - avoid creating duplicate sales (and therefore duplicate stock/payments)
-        //  - treat a repeat request with the same UUID as a success that returns the existing sale
-        $saleUuid = $request->input('sale_uuid');
-
-        if ($saleUuid) {
-            $existing = Sale::where('sale_uuid', $saleUuid)->first();
-            if ($existing) {
-                // Short‑circuit: this sale was already created earlier with the same UUID.
-                // Do NOT run stock/payment logic again; simply return a success payload
-                // compatible with the original response shape.
-                return response()->json([
-                    'success' => true,
-                    'id' => $existing->id,
-                    'qbo_sync' => 'skipped',
-                ], 200);
-            }
-        }
-
-        // Re-evaluate promotions server-side so the client can't fabricate a discount.
-        // The frontend sends the cart context; we recompute and persist what *we* see.
-        $promotionResult = app(PromotionEngine::class)->applyTo([
-            'warehouse_id' => (int) $request->warehouse_id,
-            'subtotal'     => (float) ($request->input('promotion_subtotal', 0)),
-            'item_count'   => (int) ($request->input('promotion_item_count', 0)),
-            'product_ids'  => array_map('intval', (array) $request->input('promotion_product_ids', [])),
-            'product_subtotals' => (array) $request->input('promotion_product_subtotals', []),
-            'code'         => $request->input('promotion_code'),
-            'client_id'    => $request->input('client_id'),
-            'now'          => Carbon::now(),
-        ]);
-        $promotionDiscount = (float) ($promotionResult['total_discount'] ?? 0);
-        $promotionCodeApplied = trim((string) $request->input('promotion_code', '')) ?: null;
-        $appliedPromotions = $promotionResult['applied'] ?? [];
-
         try {
-            $sale = \DB::transaction(function () use ($request, $totalPaid, $saleUuid, $promotionDiscount, $promotionCodeApplied, $appliedPromotions, $paymentMethodNames) {
+            $sale = \DB::transaction(function () use ($request, $totalPaid, $saleUuid, $promotionDiscount, $promotionCodeApplied, $appliedPromotions, $paymentMethodNames, $guard, $lines, $calc, $grandTotal, $saleDate) {
                 $helpers = new helpers;
                 $user = Auth::user();
+
+                // Customer row locked for the rest of the sale: points and credit
+                // limit are checked against a balance nobody else can change meanwhile.
+                $client = $guard->lockClient((int) $request->client_id);
+                $points = $guard->pointsDiscount($client, $request->used_points, $request->discount_from_points);
+                $guard->assertCreditLimit($client, $grandTotal - min($totalPaid, $grandTotal));
+
                 // New way: Check user's record_view field (user-level boolean)
                 // Backward compatibility: If record_view is null, fall back to role permission check
                 $view_records = $user->hasRecordView();
@@ -191,14 +223,14 @@ class PosController extends BaseController
                 $order->client_id = $request->client_id;
                 $order->warehouse_id = $request->warehouse_id;
                 $order->tax_rate = $request->tax_rate;
-                $order->TaxNet = $request->TaxNet;
+                $order->TaxNet = $calc['TaxNet'];
                 $order->discount = $request->discount;
-                $order->promotion_discount = $promotionDiscount;
+                $order->promotion_discount = $calc['promotion'];
                 $order->promotion_code = $promotionCodeApplied;
                 // Ensure discount_Method is saved correctly: '1' for percentage, '2' for fixed
                 $order->discount_Method = $request->has('discount_Method') ? (string) $request->discount_Method : '2';
                 $order->shipping = $request->shipping;
-                $order->GrandTotal = $request->GrandTotal;
+                $order->GrandTotal = $grandTotal;
                 $order->notes = $request->notes;
                 $order->statut = 'completed';
                 $order->payment_statut = 'unpaid';
@@ -222,7 +254,7 @@ class PosController extends BaseController
                     ]);
                 }
 
-                $data = $request['details'];
+                $data = $lines;
                 $total_points_earned = 0;
 
                 foreach ($data as $key => $value) {
@@ -265,8 +297,8 @@ class PosController extends BaseController
                         'sale_unit_id' => $value['sale_unit_id'],
                         'quantity' => $value['quantity'],
                         'product_id' => $value['product_id'],
-                        'product_variant_id' => $value['product_variant_id'],
-                        'total' => $value['subtotal'],
+                        'product_variant_id' => SaleStock::variantId($value['product_variant_id'] ?? null),
+                        'total' => $calc['lines'][$key]['subtotal'],
                         'price' => $value['Unit_price'],
                         'TaxNet' => $value['tax_percent'],
                         'tax_method' => $value['tax_method'],
@@ -351,9 +383,9 @@ class PosController extends BaseController
                         $changeReturn = 0;
 
                         // Adjust if overpaid in single-payment mode
-                        if (count($request->payments) === 1 && $originalAmount > $request->GrandTotal) {
-                            $paymentAmount = $request->GrandTotal;
-                            $changeReturn = $originalAmount - $request->GrandTotal;
+                        if (count($request->payments) === 1 && $originalAmount > $grandTotal) {
+                            $paymentAmount = $grandTotal;
+                            $changeReturn = $originalAmount - $grandTotal;
                         }
 
                         if ($paymentMethodName === 'credit card') {
@@ -472,34 +504,23 @@ class PosController extends BaseController
                     }
                 }
 
-                $totalPaidAdjusted = min($totalPaid, $request->GrandTotal);
+                $totalPaidAdjusted = min($totalPaid, $grandTotal);
                 $due = $order->GrandTotal - $totalPaidAdjusted;
 
-                // 🪙 Points logic
-                $client = Client::find($request->client_id);
-                $used_points = $request->used_points ?? 0;
-                $discount_from_points = $request->discount_from_points ?? 0;
-                $earned_points = 0;
-
-                if ($client && ($client->is_royalty_eligible == 1 || $client->is_royalty_eligible || $client->is_royalty_eligible === 1)) {
-
-                    // Deduct used points if valid
-                    if ($used_points > 0 && $client->points >= $used_points) {
-                        $client->decrement('points', $used_points);
+                // 🪙 Points: the used points were validated against the locked
+                // balance above (pointsDiscount), so the deduction always happens.
+                $order_used_points = 0;
+                $order_earned_points = 0;
+                $order_discount_from_points = 0;
+                if ($client && $client->is_royalty_eligible) {
+                    if ($points['used'] > 0) {
+                        $client->decrement('points', $points['used']);
                     }
+                    $client->increment('points', $total_points_earned);
 
-                    // Earn points
-                    $earned_points = $total_points_earned;
-
-                    $client->increment('points', $earned_points);
-
-                    $order_used_points = $used_points;
-                    $order_earned_points = $earned_points;
-                    $order_discount_from_points = $discount_from_points;
-                } else {
-                    $order_used_points = 0;
-                    $order_earned_points = 0;
-                    $order_discount_from_points = 0;
+                    $order_used_points = $points['used'];
+                    $order_earned_points = $total_points_earned;
+                    $order_discount_from_points = $points['discount'];
                 }
 
                 $order->update([

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Mail\CustomEmail;
 use App\Services\BatchService;
+use App\Services\SaleGuard;
 use App\Services\SaleStock;
 use App\Services\SerialNumberService;
 use App\Models\Account;
@@ -234,14 +235,38 @@ class SalesController extends BaseController
         $this->authorizeForUser($request->user('api'), 'create', Sale::class);
 
         request()->validate([
-            'client_id' => 'required',
-            'warehouse_id' => 'required',
+            'client_id' => 'required|integer',
+            'warehouse_id' => 'required|integer',
+            'GrandTotal' => 'required|numeric',
             'details' => 'required|array|min:1',
+            'details.*.product_id' => 'required|integer',
             'details.*.quantity' => 'required|numeric|gt:0',
+            'details.*.Unit_price' => 'required|numeric|min:0',
+            'details.*.discount' => 'nullable|numeric|min:0',
+            'details.*.tax_percent' => 'nullable|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0',
+            'tax_rate' => 'nullable|numeric|min:0',
+            'shipping' => 'nullable|numeric|min:0',
+            'used_points' => 'nullable|numeric|min:0',
+            'discount_from_points' => 'nullable|numeric|min:0',
         ]);
 
-        $sale = \DB::transaction(function () use ($request) {
+        // Server-side prices, permissions and totals (same formulas as lineCalc.js).
+        $guard = app(SaleGuard::class);
+        $lines = array_values((array) $request->details);
+        $guard->assertLinePrices($request->user('api'), $lines);
+        $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']));
+        $calc = SaleGuard::totals($lines, [
+            'discount' => $request->discount, 'discount_Method' => $request->input('discount_Method', '2'),
+            'tax_rate' => $request->tax_rate, 'shipping' => $request->shipping,
+            'discount_from_points' => $request->discount_from_points,
+        ]);
+        $guard->assertGrandTotal($request->GrandTotal, $calc['GrandTotal']);
+
+        $sale = \DB::transaction(function () use ($request, $guard, $lines, $calc) {
             $helpers = new helpers;
+            $client = $guard->lockClient((int) $request->client_id);
+            $points = $guard->pointsDiscount($client, $request->used_points, $request->discount_from_points);
             $order = new Sale;
 
             $order->is_pos = 0;
@@ -249,10 +274,10 @@ class SalesController extends BaseController
             $order->time = now()->toTimeString();
             $order->Ref = $this->getNumberOrder();
             $order->client_id = $request->client_id;
-            $order->GrandTotal = $request->GrandTotal;
+            $order->GrandTotal = $calc['GrandTotal'];
             $order->warehouse_id = $request->warehouse_id;
             $order->tax_rate = $request->tax_rate;
-            $order->TaxNet = $request->TaxNet;
+            $order->TaxNet = $calc['TaxNet'];
             $order->discount = $request->discount;
             // Ensure order-level discount method is saved: '1' for percentage, '2' for fixed
             $order->discount_Method = $request->has('discount_Method') ? (string) $request->discount_Method : '2';
@@ -272,7 +297,7 @@ class SalesController extends BaseController
                     ->update(['converted_sale_id' => $order->id]);
             }
 
-            $data = $request['details'];
+            $data = $lines;
             $total_points_earned = 0;
             $inputDetailsForBatches = [];
             foreach ($data as $key => $value) {
@@ -304,8 +329,8 @@ class SalesController extends BaseController
                     'discount' => $value['discount'],
                     'discount_method' => $value['discount_Method'],
                     'product_id' => $value['product_id'],
-                    'product_variant_id' => $value['product_variant_id'] ? $value['product_variant_id'] : null,
-                    'total' => $value['subtotal'],
+                    'product_variant_id' => SaleStock::variantId($value['product_variant_id'] ?? null),
+                    'total' => $calc['lines'][$key]['subtotal'],
                     'imei_number' => $this->resolveImeiString($value),
                     'price_type' => isset($value['price_type']) ? $value['price_type'] : 'retail',
                     'product_pack_id' => isset($value['product_pack_id']) && $value['product_pack_id'] ? (int) $value['product_pack_id'] : null,
@@ -432,31 +457,23 @@ class SalesController extends BaseController
 
             }
 
-            // 🪙 Points logic
-            $client = Client::find($request->client_id);
-            $used_points = $request->used_points ?? 0;
-            $discount_from_points = $request->discount_from_points ?? 0;
-            $earned_points = 0;
+            // Credit limit: previous balance + what this completed sale leaves unpaid.
+            if ($order->statut === 'completed') {
+                $guard->assertCreditLimit($client, (float) $order->GrandTotal - (float) Sale::whereKey($order->id)->value('paid_amount'), $order->id);
+            }
 
-            if ($client && ($client->is_royalty_eligible == 1 || $client->is_royalty_eligible || $client->is_royalty_eligible === 1)) {
-
-                // Deduct used points if valid
-                if ($used_points > 0 && $client->points >= $used_points) {
-                    $client->decrement('points', $used_points);
+            // 🪙 Points (validated against the locked balance by pointsDiscount).
+            $order_used_points = 0;
+            $order_earned_points = 0;
+            $order_discount_from_points = 0;
+            if ($client && $client->is_royalty_eligible) {
+                if ($points['used'] > 0) {
+                    $client->decrement('points', $points['used']);
                 }
-
-                // Earn points
-                $earned_points = $total_points_earned;
-
-                $client->increment('points', $earned_points);
-
-                $order_used_points = $used_points;
-                $order_earned_points = $earned_points;
-                $order_discount_from_points = $discount_from_points;
-            } else {
-                $order_used_points = 0;
-                $order_earned_points = 0;
-                $order_discount_from_points = 0;
+                $client->increment('points', $total_points_earned);
+                $order_used_points = $points['used'];
+                $order_earned_points = $total_points_earned;
+                $order_discount_from_points = $points['discount'];
             }
 
             $order->update([
@@ -560,11 +577,36 @@ class SalesController extends BaseController
         app(\App\Services\CashRegisterService::class)->assertSaleMutable((int) $id);
 
         request()->validate([
-            'warehouse_id' => 'required',
-            'client_id' => 'required',
+            'warehouse_id' => 'required|integer',
+            'client_id' => 'required|integer',
+            'GrandTotal' => 'required|numeric',
+            'details' => 'required|array|min:1',
+            'details.*.product_id' => 'required|integer',
+            'details.*.quantity' => 'required|numeric|gt:0',
+            'details.*.Unit_price' => 'required|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0',
+            'tax_rate' => 'nullable|numeric|min:0',
+            'shipping' => 'nullable|numeric|min:0',
+            'used_points' => 'nullable|numeric|min:0',
+            'discount_from_points' => 'nullable|numeric|min:0',
         ]);
 
-        $sale = \DB::transaction(function () use ($request, $id) {
+        // Same server-side rules as store(); lines and order values that are
+        // unchanged from the saved sale stay allowed for users without the edit
+        // permissions (catalogue prices may have changed since).
+        $guard = app(SaleGuard::class);
+        $saved = Sale::findOrFail($id);
+        $lines = array_values((array) $request->details);
+        $guard->assertLinePrices($request->user('api'), $lines, SaleDetail::where('sale_id', $id)->get()->toArray());
+        $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']), $saved);
+        $calc = SaleGuard::totals($lines, [
+            'discount' => $request->discount, 'discount_Method' => $request->input('discount_Method', '2'),
+            'tax_rate' => $request->tax_rate, 'shipping' => $request->shipping,
+            'discount_from_points' => $request->discount_from_points,
+        ]);
+        $guard->assertGrandTotal($request->GrandTotal, $calc['GrandTotal']);
+
+        $sale = \DB::transaction(function () use ($request, $id, $guard, $lines, $calc) {
 
             $user = Auth::user();
             // New way: Check user's record_view field (user-level boolean)
@@ -602,7 +644,16 @@ class SalesController extends BaseController
                     $this->authorizeForUser($request->user('api'), 'check_record', $current_Sale);
                 }
                 $old_sale_details = SaleDetail::where('sale_id', $id)->get();
-                $new_sale_details = $request['details'];
+                $new_sale_details = $lines;
+
+                // Customer locked: points (this sale's own used points count as
+                // available again) and the credit limit are checked on a stable balance.
+                $lockedClient = $guard->lockClient((int) $request->client_id);
+                $guard->pointsDiscount($lockedClient, $request->used_points, $request->discount_from_points,
+                    (int) $current_Sale->client_id === (int) $request->client_id ? (float) $current_Sale->used_points : 0.0);
+                if ($request['statut'] === 'completed') {
+                    $guard->assertCreditLimit($lockedClient, $calc['GrandTotal'] - (float) $current_Sale->paid_amount, (int) $id);
+                }
                 $length = count($new_sale_details);
 
                 // Get Ids for new Details
@@ -673,7 +724,7 @@ class SalesController extends BaseController
                         $orderDetails['quantity'] = $prod_detail['quantity'];
                         $orderDetails['product_id'] = $prod_detail['product_id'];
                         $orderDetails['product_variant_id'] = $prod_detail['product_variant_id'];
-                        $orderDetails['total'] = $prod_detail['subtotal'];
+                        $orderDetails['total'] = $calc['lines'][$prd]['subtotal'];
                         $orderDetails['imei_number'] = $this->resolveImeiString($prod_detail);
                         $orderDetails['product_pack_id'] = isset($prod_detail['product_pack_id']) && $prod_detail['product_pack_id'] ? (int) $prod_detail['product_pack_id'] : null;
                         $orderDetails['pack_multiplier'] = $newPackMultiplier;
@@ -828,12 +879,12 @@ class SalesController extends BaseController
                 }
 
 
-                $due = $request['GrandTotal'] - $current_Sale->paid_amount;
-                if ($due === 0.0 || $due < 0.0) {
+                $due = $calc['GrandTotal'] - (float) $current_Sale->paid_amount;
+                if ($due <= 0.0) {
                     $payment_statut = 'paid';
-                } elseif ($due != $request['GrandTotal']) {
+                } elseif ((float) $current_Sale->paid_amount > 0) {
                     $payment_statut = 'partial';
-                } elseif ($due == $request['GrandTotal']) {
+                } else {
                     $payment_statut = 'unpaid';
                 }
 
@@ -845,18 +896,18 @@ class SalesController extends BaseController
                     'statut' => $request['statut'],
                     'sales_agent_id' => $request->filled('sales_agent_id') ? $request->sales_agent_id : $current_Sale->sales_agent_id,
                     'tax_rate' => $request['tax_rate'],
-                    'TaxNet' => $request['TaxNet'],
+                    'TaxNet' => $calc['TaxNet'],
                     'discount' => $request['discount'],
                     // Ensure order-level discount method stays in sync when editing
                     'discount_Method' => $request->has('discount_Method')
                         ? (string) $request->discount_Method
                         : ($current_Sale->discount_Method ?? '2'),
                     'shipping' => $request['shipping'],
-                    'GrandTotal' => $request['GrandTotal'],
+                    'GrandTotal' => $calc['GrandTotal'],
                     'payment_statut' => $payment_statut,
                     'used_points' => $new_used,
                     'earned_points' => $new_earned,
-                    'discount_from_points' => $request['discount_from_points'],
+                    'discount_from_points' => (float) ($request['discount_from_points'] ?? 0),
                 ]);
             }
 

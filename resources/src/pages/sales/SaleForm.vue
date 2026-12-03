@@ -126,7 +126,8 @@
             </template>
             <template v-else-if="column.key === 'actions'">
               <a-space>
-                <a-tooltip :title="$t('Edit')">
+                <!-- Price / discount / tax edits are enforced by the server too. -->
+                <a-tooltip v-if="auth.can('edit_product_sale')" :title="$t('Edit')">
                   <a-button type="text" size="small" @click="openLineEdit(record)">
                     <template #icon><EditOutlined style="color: #52c41a" /></template>
                   </a-button>
@@ -151,6 +152,7 @@
             <summary>{{ labels.options }}</summary>
             <a-card size="small">
               <a-row :gutter="12">
+              <template v-if="auth.can('edit_tax_discount_shipping_sale')">
               <a-col :xs="24" :md="8">
                 <a-form-item :label="$t('OrderTax')">
                   <a-input-number
@@ -180,6 +182,7 @@
                   <a-input-number v-model:value="sale.shipping" style="width: 100%" :min="0" />
                 </a-form-item>
               </a-col>
+              </template>
               <a-col :xs="24" :md="8">
                 <a-form-item :label="$t('Sales_Agent') || 'Sales Agent'">
                   <a-select
