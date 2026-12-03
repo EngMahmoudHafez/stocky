@@ -7,7 +7,6 @@ use App\Mail\AdminNewOrderMail;
 use App\Mail\OnlineOrderPlaced;
 use App\Models\Client;
 use App\Models\OnlineOrder;
-use App\Models\product_warehouse;
 use App\Models\Setting;
 use App\Models\StoreSetting;
 use App\Models\User;
@@ -15,6 +14,8 @@ use App\Notifications\NewOnlineOrderNotification;
 use App\Services\CheckoutException;
 use App\Services\CheckoutService;
 use App\Services\OnlineOrderInvoiceService;
+use App\Services\OnlineOrderService;
+use App\Services\StockReservationService;
 use App\Services\FlutterwaveService;
 use App\Services\PayPalService;
 use App\Services\PaystackService;
@@ -43,7 +44,9 @@ class CheckoutController extends BaseController
         private PayPalService $paypal,
         private PaystackService $paystack,
         private FlutterwaveService $flutterwave,
-        private RazorpayService $razorpay
+        private RazorpayService $razorpay,
+        private OnlineOrderService $orders,
+        private StockReservationService $reservations
     ) {
     }
 
@@ -383,16 +386,6 @@ class CheckoutController extends BaseController
 
         try {
             $order = DB::transaction(function () use ($breakdown, $warehouseId, $warehouseIds, $client, $paymentMethod, $paymentStatus, $piId, $customer, $isFlagged, $flagReason) {
-                // ---- (5f) Stock re-check under row locks (prevent overselling) ----
-                // Combined stock across all enabled warehouses, matching what
-                // the storefront displays.
-                $allowOverselling = (bool) (StoreSetting::query()->value('allow_overselling') ?? false);
-                if (! $allowOverselling) {
-                    $shortages = $this->lockAndCheckStock($breakdown['items'], $warehouseIds);
-                    if ($shortages) {
-                        throw new CheckoutException(__('messages.InsufficientStock'), 409, ['items' => $shortages]);
-                    }
-                }
 
                 $order = OnlineOrder::create([
                     'status' => 'pending',
@@ -442,6 +435,21 @@ class CheckoutController extends BaseController
 
                 $order->items()->createMany($rows);
 
+                // ---- (5f) Reserve the stock under row locks (prevent overselling) ----
+                // Availability is the combined stock of the enabled warehouses
+                // minus what other pending orders already hold — the same
+                // number the storefront displays. Lines of one variant are
+                // summed. Unpaid redirect-gateway orders hold for a limited
+                // time (store:release-expired-reservations).
+                $allowOverselling = (bool) (StoreSetting::query()->value('allow_overselling') ?? false);
+                $expiresAt = in_array($paymentMethod, self::REDIRECT_GATEWAYS, true)
+                    ? now()->addMinutes(StockReservationService::UNPAID_GATEWAY_HOLD_MINUTES)
+                    : null;
+                $shortages = $this->reservations->reserve($order, $breakdown['items'], $warehouseIds, (int) $warehouseId, $expiresAt, $allowOverselling);
+                if ($shortages) {
+                    throw new CheckoutException(__('messages.InsufficientStock'), 409, ['items' => $shortages]);
+                }
+
                 // Record the coupon redemption + bump usage (inside the tx).
                 if (! empty($breakdown['coupon']) && ($breakdown['discount'] ?? 0) > 0) {
                     $coupon = $breakdown['coupon'];
@@ -490,7 +498,7 @@ class CheckoutController extends BaseController
                 );
             } catch (\Throwable $e) {
                 Log::error('PayPal checkout failed for order '.$order->id.': '.$e->getMessage());
-                $order->update(['status' => 'cancelled', 'payment_status' => 'failed']);
+                $this->orders->cancel((int) $order->id, ['payment_status' => 'failed']);
 
                 return response()->json(['error' => __('messages.PaymentSetupFailed')], 502);
             }
@@ -513,7 +521,7 @@ class CheckoutController extends BaseController
                 );
             } catch (\Throwable $e) {
                 Log::error('Paystack checkout failed for order '.$order->id.': '.$e->getMessage());
-                $order->update(['status' => 'cancelled', 'payment_status' => 'failed']);
+                $this->orders->cancel((int) $order->id, ['payment_status' => 'failed']);
 
                 return response()->json(['error' => __('messages.PaymentSetupFailed')], 502);
             }
@@ -538,7 +546,7 @@ class CheckoutController extends BaseController
                 );
             } catch (\Throwable $e) {
                 Log::error('Flutterwave checkout failed for order '.$order->id.': '.$e->getMessage());
-                $order->update(['status' => 'cancelled', 'payment_status' => 'failed']);
+                $this->orders->cancel((int) $order->id, ['payment_status' => 'failed']);
 
                 return response()->json(['error' => __('messages.PaymentSetupFailed')], 502);
             }
@@ -563,7 +571,7 @@ class CheckoutController extends BaseController
                 );
             } catch (\Throwable $e) {
                 Log::error('Razorpay checkout failed for order '.$order->id.': '.$e->getMessage());
-                $order->update(['status' => 'cancelled', 'payment_status' => 'failed']);
+                $this->orders->cancel((int) $order->id, ['payment_status' => 'failed']);
 
                 return response()->json(['error' => __('messages.PaymentSetupFailed')], 502);
             }
@@ -631,6 +639,7 @@ class CheckoutController extends BaseController
             'paypal_capture_id' => $capture['capture_id'],
         ]);
 
+        $this->reservations->keep((int) $order->id); // paid: the stock hold no longer expires
         $this->sendOrderEmail($order);
         $this->notifyAdminsOfOrder($order);
 
@@ -639,8 +648,8 @@ class CheckoutController extends BaseController
 
     /**
      * GET /store/paypal/cancel?token={paypal_order_id} — the customer backed
-     * out on PayPal. Cancel the pending order (stock is never reserved for
-     * online orders at this stage) and send them back to the checkout.
+     * out on PayPal. Cancel the pending order (releases its stock hold and
+     * coupon use) and send them back to the checkout.
      */
     public function paypalCancel(Request $request)
     {
@@ -648,7 +657,7 @@ class CheckoutController extends BaseController
         $order = $token !== '' ? OnlineOrder::where('paypal_order_id', $token)->first() : null;
 
         if ($order && $order->payment_status !== 'paid') {
-            $order->update(['status' => 'cancelled', 'payment_status' => 'failed']);
+            $this->orders->cancel((int) $order->id, ['payment_status' => 'failed']);
         }
 
         return redirect()->route('checkout', ['paypal' => 'cancelled']);
@@ -685,7 +694,7 @@ class CheckoutController extends BaseController
         if (empty($verify['success'])) {
             // 'abandoned' = the customer backed out on the hosted page.
             $cancelled = ($verify['status'] ?? '') === 'abandoned';
-            $order->update(['status' => 'cancelled', 'payment_status' => 'failed']);
+            $this->orders->cancel((int) $order->id, ['payment_status' => 'failed']);
 
             return redirect()->route('checkout', ['paystack' => $cancelled ? 'cancelled' : 'failed']);
         }
@@ -695,6 +704,7 @@ class CheckoutController extends BaseController
             'paystack_transaction_id' => $verify['transaction_id'],
         ]);
 
+        $this->reservations->keep((int) $order->id); // paid: the stock hold no longer expires
         $this->sendOrderEmail($order);
         $this->notifyAdminsOfOrder($order);
 
@@ -723,7 +733,7 @@ class CheckoutController extends BaseController
 
         // The customer backed out on the hosted page.
         if (strtolower((string) $request->query('status', '')) === 'cancelled') {
-            $order->update(['status' => 'cancelled', 'payment_status' => 'failed']);
+            $this->orders->cancel((int) $order->id, ['payment_status' => 'failed']);
 
             return redirect()->route('checkout', ['flutterwave' => 'cancelled']);
         }
@@ -736,7 +746,7 @@ class CheckoutController extends BaseController
         }
 
         if (empty($verify['success'])) {
-            $order->update(['status' => 'cancelled', 'payment_status' => 'failed']);
+            $this->orders->cancel((int) $order->id, ['payment_status' => 'failed']);
 
             return redirect()->route('checkout', ['flutterwave' => 'failed']);
         }
@@ -746,6 +756,7 @@ class CheckoutController extends BaseController
             'flutterwave_transaction_id' => $verify['transaction_id'],
         ]);
 
+        $this->reservations->keep((int) $order->id); // paid: the stock hold no longer expires
         $this->sendOrderEmail($order);
         $this->notifyAdminsOfOrder($order);
 
@@ -782,7 +793,7 @@ class CheckoutController extends BaseController
         if (empty($verify['success'])) {
             // 'cancelled' = the link was cancelled; anything else non-paid is a failure.
             $cancelled = ($verify['status'] ?? '') === 'cancelled';
-            $order->update(['status' => 'cancelled', 'payment_status' => 'failed']);
+            $this->orders->cancel((int) $order->id, ['payment_status' => 'failed']);
 
             return redirect()->route('checkout', ['razorpay' => $cancelled ? 'cancelled' : 'failed']);
         }
@@ -792,6 +803,7 @@ class CheckoutController extends BaseController
             'razorpay_payment_id' => $verify['payment_id'],
         ]);
 
+        $this->reservations->keep((int) $order->id); // paid: the stock hold no longer expires
         $this->sendOrderEmail($order);
         $this->notifyAdminsOfOrder($order);
 
@@ -849,50 +861,6 @@ class CheckoutController extends BaseController
                 'vehicle_label' => (string) ($vehicle['label'] ?? ''),
             ]);
         }
-    }
-
-    /**
-     * Lock stock rows and return any lines that cannot be fulfilled.
-     * Availability is the combined quantity across the store's enabled
-     * warehouses. Pre-order lines are exempt. Returns [] when everything
-     * is in stock.
-     *
-     * @param  int[]  $warehouseIds
-     */
-    private function lockAndCheckStock(array $items, array $warehouseIds): array
-    {
-        $shortages = [];
-
-        foreach ($items as $i) {
-            if (! empty($i['is_preorder'])) {
-                continue;
-            }
-
-            $query = product_warehouse::whereIn('warehouse_id', $warehouseIds)
-                ->where('product_id', $i['product_id'])
-                ->whereNull('deleted_at');
-
-            if (! empty($i['product_variant_id'])) {
-                $query->where('product_variant_id', $i['product_variant_id']);
-            } else {
-                $query->whereNull('product_variant_id');
-            }
-
-            $available = (float) $query->lockForUpdate()->get()->sum('qte');
-
-            if ($available < $i['qty']) {
-                $shortages[] = [
-                    'product_id' => $i['product_id'],
-                    'product_variant_id' => $i['product_variant_id'],
-                    'name' => $i['product_name'] ?? null,
-                    'required' => $i['qty'],
-                    'requested' => $i['qty'],
-                    'available' => $available,
-                ];
-            }
-        }
-
-        return $shortages;
     }
 
     /**

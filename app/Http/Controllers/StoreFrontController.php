@@ -11,6 +11,7 @@ use App\Models\StoreBanner;
 use App\Models\StorePage;
 use App\Models\StoreSetting;
 use App\Services\FlashSaleService;
+use App\Services\StockReservationService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use DB;
@@ -1175,6 +1176,9 @@ class StoreFrontController extends Controller
             $stockMap[$key] = ($stockMap[$key] ?? 0.0) + (float) $r->qte;
         }
 
+        // Stock held by pending online orders is not available.
+        $held = app(StockReservationService::class)->reservedMap($warehouseIds, $productIds);
+
         foreach ($items as $p) {
             $pid = (int) $p->id;
             if ($p->relationLoaded('variants') && $p->variants && $p->variants->isNotEmpty()) {
@@ -1192,9 +1196,10 @@ class StoreFrontController extends Controller
                         // Legacy fallback if a `qty` column exists on variants
                         $v->stock = (float) ($v->qty ?? 0);
                     }
+                    $v->stock = max(0.0, $v->stock - ($held[$key] ?? 0.0));
                 }
             } else {
-                $p->stock = $stockMap["{$pid}:p"] ?? 0;
+                $p->stock = max(0.0, (float) ($stockMap["{$pid}:p"] ?? 0) - ($held["{$pid}:p"] ?? 0.0));
             }
         }
     }
@@ -1251,11 +1256,18 @@ class StoreFrontController extends Controller
             $q->whereNull('deleted_at');
         }
 
-        $inStockIds = $q->select('product_id')
+        // On hand minus what pending online orders hold.
+        $onHand = $q->select('product_id', DB::raw('SUM(qte) AS qty'))
             ->groupBy('product_id')
             ->havingRaw('SUM(qte) > 0')
-            ->pluck('product_id')
+            ->pluck('qty', 'product_id')
+            ->map(fn ($v) => (float) $v)
             ->all();
+        foreach (app(StockReservationService::class)->reservedMap($warehouseIds, array_keys($onHand)) as $key => $held) {
+            $pid = (int) explode(':', $key)[0];
+            $onHand[$pid] = ($onHand[$pid] ?? 0.0) - $held;
+        }
+        $inStockIds = array_keys(array_filter($onHand, fn ($v) => $v > 1e-9));
 
         // Include pre-order products even when out of stock
         $preorderIds = DB::table('products')

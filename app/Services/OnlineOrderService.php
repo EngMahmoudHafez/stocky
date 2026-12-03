@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\DB;
  */
 class OnlineOrderService
 {
-    public function __construct(private StockService $stock)
+    public function __construct(private StockService $stock, private StockReservationService $reservations)
     {
     }
 
@@ -54,7 +54,7 @@ class OnlineOrderService
             $order->load('items');
 
             $needs = $this->baseNeeds($order);
-            $shortages = $this->lockAndFindShortages($needs, $warehouseId);
+            $shortages = $this->lockAndFindShortages($needs, $warehouseId, (int) $order->id);
             if ($shortages) {
                 throw new CheckoutException('Insufficient stock for one or more items.', 422, ['items' => $shortages]);
             }
@@ -68,12 +68,43 @@ class OnlineOrderService
                 ]);
             }
 
+            // The stock is really gone now: the hold is consumed.
+            $this->reservations->release((int) $order->id);
+
             $order->status = 'confirmed';
             $order->warehouse_id = $warehouseId;
             $order->setAttribute('sale_id', $sale->id);
             $order->save();
 
             return ['sale' => $sale, 'already_confirmed' => false];
+        });
+    }
+
+    /**
+     * Cancel a pending order (admin, customer, failed/abandoned gateway
+     * payment): status → cancelled, its stock hold and coupon use are
+     * released. Locks the order first; returns false (and changes nothing)
+     * when the order is no longer pending — e.g. it was confirmed meanwhile.
+     *
+     * @param  array  $extra  extra columns to set, e.g. ['payment_status' => 'failed']
+     */
+    public function cancel(int $orderId, array $extra = []): bool
+    {
+        return DB::transaction(function () use ($orderId, $extra) {
+            $order = OnlineOrder::whereKey($orderId)->lockForUpdate()->first();
+            if (! $order || $order->status !== 'pending') {
+                return false;
+            }
+
+            foreach ($extra as $column => $value) {
+                $order->setAttribute($column, $value);
+            }
+            $order->status = 'cancelled';
+            $order->save();
+
+            $this->reservations->release((int) $order->id);
+
+            return true;
         });
     }
 
@@ -131,8 +162,12 @@ class OnlineOrderService
         return $needs;
     }
 
-    /** Lock the stock rows in the warehouse and list what cannot be fulfilled. */
-    private function lockAndFindShortages(array $needs, int $warehouseId): array
+    /**
+     * Lock the stock rows in the warehouse and list what cannot be
+     * fulfilled. Stock held by OTHER pending orders in this warehouse is
+     * not available to this one.
+     */
+    private function lockAndFindShortages(array $needs, int $warehouseId, int $orderId): array
     {
         if (StockService::oversellingAllowed()) {
             return [];
@@ -140,7 +175,7 @@ class OnlineOrderService
 
         $shortages = [];
         foreach ($needs as $need) {
-            $have = (float) product_warehouse::where('warehouse_id', $warehouseId)
+            $onHand = (float) product_warehouse::where('warehouse_id', $warehouseId)
                 ->where('product_id', $need['product_id'])
                 ->when($need['product_variant_id'], fn ($q) => $q->where('product_variant_id', $need['product_variant_id']), fn ($q) => $q->whereNull('product_variant_id'))
                 ->whereNull('deleted_at')
@@ -148,6 +183,7 @@ class OnlineOrderService
                 ->lockForUpdate()
                 ->get()
                 ->sum('qte');
+            $have = $onHand - $this->reservations->reservedByOthersIn($warehouseId, $need['product_id'], $need['product_variant_id'], $orderId);
 
             if ($have + 1e-9 < $need['qty']) {
                 $shortages[] = [

@@ -12,6 +12,7 @@ use App\Models\Warehouse;
 use App\Services\CheckoutException;
 use App\Services\OnlineOrderInvoiceService;
 use App\Services\OnlineOrderService;
+use App\Services\StockReservationService;
 use DB;
 use Illuminate\Http\Request;
 
@@ -211,17 +212,25 @@ class OnlineOrdersApiController extends Controller
             ->sortBy(fn ($w) => in_array((int) $w->id, $storeIds, true) ? 0 : 1)
             ->values();
 
-        // qte keyed by warehouse:product:variant (summed across duplicate rows).
+        // qte keyed by warehouse:product:variant (summed across duplicate rows),
+        // minus what OTHER pending orders hold in that warehouse.
         $stock = [];
         if ($lines) {
+            $productIds = array_column($lines, 'product_id');
             product_warehouse::where('deleted_at', '=', null)
                 ->whereIn('warehouse_id', $warehouses->pluck('id'))
-                ->whereIn('product_id', array_column($lines, 'product_id'))
+                ->whereIn('product_id', $productIds)
                 ->get(['warehouse_id', 'product_id', 'product_variant_id', 'qte'])
                 ->each(function ($r) use (&$stock) {
                     $key = $r->warehouse_id.':'.$r->product_id.':'.($r->product_variant_id ?: 'p');
                     $stock[$key] = ($stock[$key] ?? 0.0) + (float) $r->qte;
                 });
+            $reservations = app(StockReservationService::class);
+            foreach ($warehouses as $w) {
+                foreach ($reservations->reservedMap([(int) $w->id], $productIds, (int) $order->id) as $pv => $held) {
+                    $stock[$w->id.':'.$pv] = ($stock[$w->id.':'.$pv] ?? 0.0) - $held;
+                }
+            }
         }
 
         $options = $warehouses->map(function ($w) use ($lines, $stock, $storeIds) {
@@ -292,9 +301,12 @@ class OnlineOrdersApiController extends Controller
         }
 
         // ---- CANCEL (only from pending) ----
+        // Releases the order's stock hold and coupon use; refuses when the
+        // order was confirmed meanwhile.
         if ($newStatus === 'cancelled') {
-            $order->status = 'cancelled';
-            $order->save();
+            if (! app(OnlineOrderService::class)->cancel((int) $order->id)) {
+                return response()->json(['error' => 'Only pending orders can be cancelled.'], 422);
+            }
 
             return response()->json(['ok' => true, 'status' => 'cancelled']);
         }

@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Log;
  */
 class OnlineReturnService
 {
-    public function __construct(private WalletService $wallets)
+    public function __construct(private WalletService $wallets, private OnlineOrderService $orders)
     {
     }
 
@@ -144,10 +144,13 @@ class OnlineReturnService
                 'refund_amount' => $isPaid ? (float) $order->total : 0,
             ]);
 
-            // Unpaid → cancel now, nothing to refund.
+            // Unpaid → cancel now (releases the stock hold and coupon use),
+            // nothing to refund.
             if (! $isPaid) {
-                $order->status = 'cancelled';
-                $order->save();
+                if (! $this->orders->cancel((int) $order->id)) {
+                    throw new CheckoutException(__('messages.CancelNotAllowed'), 422, ['reason' => 'not_cancellable_status']);
+                }
+                $order->refresh();
                 $return->status = 'refunded'; // nothing to refund; closed
                 $return->refunded_at = now();
                 $return->save();
@@ -234,18 +237,22 @@ class OnlineReturnService
         $amount = $refundOverride !== null ? round(max(0, $refundOverride), 2) : (float) $return->refund_amount;
 
         return DB::transaction(function () use ($return, $order, $adminUserId, $adminNote, $amount) {
+            // Cancellation of a paid order → cancel it first (releases the
+            // stock hold and coupon use). Refused — before any money moves —
+            // if the order was confirmed meanwhile.
+            if ($return->type === 'cancellation') {
+                if (! $this->orders->cancel((int) $order->id)) {
+                    throw new CheckoutException(__('messages.CancelNotAllowed'), 422, ['reason' => 'not_cancellable_status']);
+                }
+                $order->refresh();
+            }
+
             $reference = $this->processRefund($order, $amount);
 
             // Restock physically-returned items (returns only; cancellations
             // never decremented stock because they are pending-only).
             if ($return->type === 'return') {
                 $this->restockReturnItems($return, $order);
-            }
-
-            // Cancellation of a paid order → mark the order cancelled.
-            if ($return->type === 'cancellation') {
-                $order->status = 'cancelled';
-                $order->save();
             }
 
             if ($amount > 0) {

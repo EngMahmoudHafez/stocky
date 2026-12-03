@@ -22,7 +22,7 @@ use Illuminate\Support\Collection;
  */
 class CheckoutService
 {
-    public function __construct(private FlashSaleService $flashSales)
+    public function __construct(private FlashSaleService $flashSales, private StockReservationService $reservations)
     {
     }
 
@@ -66,13 +66,20 @@ class CheckoutService
 
         $productIds = collect($items)->pluck('product_id')->map(fn ($v) => (int) $v)->unique()->values();
 
-        $best = product_warehouse::whereIn('warehouse_id', $warehouseIds)
+        // Free stock per warehouse = on hand − held by pending orders.
+        $free = product_warehouse::whereIn('warehouse_id', $warehouseIds)
             ->whereIn('product_id', $productIds)
             ->whereNull('deleted_at')
             ->selectRaw('warehouse_id, SUM(qte) as total_qty')
             ->groupBy('warehouse_id')
-            ->orderByDesc('total_qty')
-            ->value('warehouse_id');
+            ->pluck('total_qty', 'warehouse_id')
+            ->map(fn ($q) => (float) $q)
+            ->all();
+        foreach (array_keys($free) as $wid) {
+            $free[$wid] -= array_sum($this->reservations->reservedMap([(int) $wid], $productIds->all()));
+        }
+        arsort($free);
+        $best = array_key_first($free);
 
         return (int) ($best ?: $warehouseIds[0]);
     }
@@ -119,6 +126,10 @@ class CheckoutService
                 $key = $r->product_id.':'.($r->product_variant_id ?? 'p');
                 $stockByKey[$key] = ($stockByKey[$key] ?? 0.0) + (float) $r->qte;
             });
+        // Stock held by pending online orders is not available.
+        foreach ($this->reservations->reservedMap($warehouseIds, $ids->all()) as $key => $held) {
+            $stockByKey[$key] = ($stockByKey[$key] ?? 0.0) - $held;
+        }
 
         $preorderQtyAccumulator = [];
         $normalized = [];

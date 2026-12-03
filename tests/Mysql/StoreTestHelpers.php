@@ -13,11 +13,11 @@ use Illuminate\Support\Facades\DB;
  */
 trait StoreTestHelpers
 {
-    /** store_settings row selling from the given warehouses (COD on, no shipping methods → free shipping). */
+    /** store_settings row selling from the given warehouses (COD on, overselling off — the column defaults to ON —, no shipping methods → free shipping). */
     protected function storeSettings(array $warehouseIds, array $attrs = []): void
     {
         DB::table('store_settings')->insert($attrs + [
-            'store_name' => 'ELERAKY', 'enabled' => 1, 'warehouse_ids' => json_encode($warehouseIds),
+            'store_name' => 'ELERAKY', 'enabled' => 1, 'allow_overselling' => 0, 'warehouse_ids' => json_encode($warehouseIds),
             'default_warehouse_id' => $warehouseIds[0] ?? null, 'created_at' => now(), 'updated_at' => now(),
         ]);
     }
