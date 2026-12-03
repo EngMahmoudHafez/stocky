@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
 use App\Services\BatchService;
+use App\Services\SaleReturnRules;
 use App\Services\SaleStock;
 use App\Services\SerialNumberService;
 use App\utils\helpers;
@@ -185,25 +186,44 @@ class SalesReturnController extends BaseController
         $this->authorizeForUser($request->user('api'), 'create', SaleReturn::class);
 
         request()->validate([
-            'client_id' => 'required',
-            'warehouse_id' => 'required',
+            'client_id' => 'required|integer',
+            'warehouse_id' => 'required|integer',
             'statut' => 'required',
+            'sale_id' => 'nullable|integer',
+            'details' => 'required|array|min:1',
+            'details.*.product_id' => 'required|integer',
+            'details.*.quantity' => 'required|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0',
+            'tax_rate' => 'nullable|numeric|min:0',
+            'shipping' => 'nullable|numeric|min:0',
         ]);
+        $lines = array_values(array_filter((array) $request->details, fn ($line) => (float) ($line['quantity'] ?? 0) > 0));
+        if ($lines === []) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['details' => app()->getLocale() === 'en'
+                ? 'Enter a return quantity for at least one item.' : 'أدخل كمية مرتجع لصنف واحد على الأقل.']);
+        }
 
-        \DB::transaction(function () use ($request) {
+        $order = \DB::transaction(function () use ($request, $lines) {
+            // The sale row is locked so two returns of the same sale are checked
+            // one after the other against what is still returnable.
+            $sale = $request->filled('sale_id')
+                ? Sale::whereKey((int) $request->sale_id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail()
+                : null;
+            $calc = app(SaleReturnRules::class)->compute($sale, $lines, $request->only(['discount', 'tax_rate', 'shipping']));
+
             $order = new SaleReturn;
 
             $order->date = $request->date;
             $order->time = now()->toTimeString();
             $order->Ref = $this->getNumberOrder();
-            $order->client_id = $request->client_id;
-            $order->sale_id = $request->sale_id;
-            $order->warehouse_id = $request->warehouse_id;
+            $order->client_id = $sale ? $sale->client_id : $request->client_id;
+            $order->sale_id = $sale?->id;
+            $order->warehouse_id = $sale ? $sale->warehouse_id : $request->warehouse_id;
             $order->tax_rate = $request->tax_rate;
-            $order->TaxNet = $request->TaxNet;
+            $order->TaxNet = $calc['TaxNet'];
             $order->discount = $request->discount;
             $order->shipping = $request->shipping;
-            $order->GrandTotal = $request->GrandTotal;
+            $order->GrandTotal = $calc['GrandTotal'];
             $order->statut = $request->statut;
             $order->payment_statut = 'unpaid';
             $order->notes = $request->notes;
@@ -211,7 +231,17 @@ class SalesReturnController extends BaseController
 
             $order->save();
 
-            $data = $request['details'];
+            // Loyalty: take back the points earned on the returned pieces.
+            if ($sale && $calc['points'] > 0 && $request->statut == 'received') {
+                $client = Client::whereKey($order->client_id)->lockForUpdate()->first();
+                $take = $client ? min($calc['points'], max((float) $client->points, 0)) : 0;
+                if ($take > 0) {
+                    $client->decrement('points', $take);
+                    $order->forceFill(['points_reversed' => $take])->save();
+                }
+            }
+
+            $data = $lines;
             $persistedDetails = [];
             foreach ($data as $key => $value) {
                 // Multi-Pack Selling: a selected pack multiplies the base-unit
@@ -229,9 +259,9 @@ class SalesReturnController extends BaseController
                     'discount' => $value['discount'],
                     'discount_method' => $value['discount_Method'],
                     'product_id' => $value['product_id'],
-                    'product_variant_id' => $value['product_variant_id'],
-                    'total' => $value['subtotal'],
-                    'imei_number' => $value['imei_number'],
+                    'product_variant_id' => SaleStock::variantId($value['product_variant_id'] ?? null),
+                    'total' => $calc['lines'][$key],
+                    'imei_number' => $value['imei_number'] ?? null,
                     'product_pack_id' => isset($value['product_pack_id']) && $value['product_pack_id'] ? (int) $value['product_pack_id'] : null,
                     'pack_multiplier' => $packMultiplier,
                     'pack_name' => $value['pack_name'] ?? null,
@@ -262,9 +292,12 @@ class SalesReturnController extends BaseController
                     $serialService->applyForSaleReturn($order, $data, $persistedDetails);
                 }
             }
+
+            return $order;
         }, 10);
 
-        return response()->json(['success' => true]);
+        // id + server total: the POS refunds exactly this amount.
+        return response()->json(['success' => true, 'id' => $order->id, 'GrandTotal' => (float) $order->GrandTotal]);
     }
 
     // ------------ Update Return Sale--------------\\
@@ -274,6 +307,15 @@ class SalesReturnController extends BaseController
 
         $this->authorizeForUser($request->user('api'), 'update', SaleReturn::class);
         app(\App\Services\CashRegisterService::class)->assertReturnMutable((int) $id);
+
+        request()->validate([
+            'details' => 'required|array|min:1',
+            'details.*.product_id' => 'required|integer',
+            'details.*.quantity' => 'required|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0',
+            'tax_rate' => 'nullable|numeric|min:0',
+            'shipping' => 'nullable|numeric|min:0',
+        ]);
 
         \DB::transaction(function () use ($request, $id) {
             $user = Auth::user();
@@ -309,7 +351,28 @@ class SalesReturnController extends BaseController
                 $this->authorizeForUser($request->user('api'), 'check_record', $current_SaleReturn);
             }
             $old_return_details = SaleReturnDetails::where('sale_return_id', $id)->get();
-            $new_return_details = $request['details'];
+            $new_return_details = array_values((array) $request['details']);
+
+            // Quantities and amounts against the original sale (locked), not counting this return.
+            $sale = $current_SaleReturn->sale_id
+                ? Sale::whereKey($current_SaleReturn->sale_id)->lockForUpdate()->first()
+                : null;
+            $calc = app(SaleReturnRules::class)->compute($sale, $new_return_details, $request->only(['discount', 'tax_rate', 'shipping']), (int) $id);
+
+            // Loyalty: give back what this return took, then take the new amount.
+            $client = Client::whereKey($current_SaleReturn->client_id)->lockForUpdate()->first();
+            if ($client && (float) $current_SaleReturn->points_reversed > 0) {
+                $client->increment('points', (float) $current_SaleReturn->points_reversed);
+                $client->refresh();
+            }
+            $pointsTaken = 0.0;
+            if ($client && $calc['points'] > 0 && $request['statut'] == 'received') {
+                $pointsTaken = min($calc['points'], max((float) $client->points, 0));
+                if ($pointsTaken > 0) {
+                    $client->decrement('points', $pointsTaken);
+                }
+            }
+            $current_SaleReturn->forceFill(['points_reversed' => $pointsTaken]);
             $length = count($new_return_details);
 
             // Get Ids details
@@ -365,9 +428,9 @@ class SalesReturnController extends BaseController
                     $orderDetails['discount'] = $product_detail['discount'];
                     $orderDetails['discount_method'] = $product_detail['discount_Method'];
                     $orderDetails['product_id'] = $product_detail['product_id'];
-                    $orderDetails['product_variant_id'] = $product_detail['product_variant_id'];
-                    $orderDetails['total'] = $product_detail['subtotal'];
-                    $orderDetails['imei_number'] = $product_detail['imei_number'];
+                    $orderDetails['product_variant_id'] = SaleStock::variantId($product_detail['product_variant_id'] ?? null);
+                    $orderDetails['total'] = $calc['lines'][$key];
+                    $orderDetails['imei_number'] = $product_detail['imei_number'] ?? null;
                     $orderDetails['product_pack_id'] = isset($product_detail['product_pack_id']) && $product_detail['product_pack_id'] ? (int) $product_detail['product_pack_id'] : null;
                     $orderDetails['pack_multiplier'] = $newPackMultiplier;
                     $orderDetails['pack_name'] = $product_detail['pack_name'] ?? null;
@@ -408,12 +471,12 @@ class SalesReturnController extends BaseController
                 );
             }
 
-            $due = $request['GrandTotal'] - $current_SaleReturn->paid_amount;
-            if ($due === 0.0 || $due < 0.0) {
+            $due = $calc['GrandTotal'] - (float) $current_SaleReturn->paid_amount;
+            if ($due <= 0.0) {
                 $payment_statut = 'paid';
-            } elseif ($due != $request['GrandTotal']) {
+            } elseif ((float) $current_SaleReturn->paid_amount > 0) {
                 $payment_statut = 'partial';
-            } elseif ($due == $request['GrandTotal']) {
+            } else {
                 $payment_statut = 'unpaid';
             }
 
@@ -422,10 +485,10 @@ class SalesReturnController extends BaseController
                 'notes' => $request['notes'],
                 'statut' => $request['statut'],
                 'tax_rate' => $request['tax_rate'],
-                'TaxNet' => $request['TaxNet'],
+                'TaxNet' => $calc['TaxNet'],
                 'discount' => $request['discount'],
                 'shipping' => $request['shipping'],
-                'GrandTotal' => $request['GrandTotal'],
+                'GrandTotal' => $calc['GrandTotal'],
                 'payment_statut' => $payment_statut,
             ]);
 
@@ -495,6 +558,7 @@ class SalesReturnController extends BaseController
             if ($current_SaleReturn->statut == 'received') {
                 app(SaleStock::class)->move((int) $current_SaleReturn->warehouse_id, $old_return_details, -1, 'sale_return', (int) $id, ['allow_negative' => true]);
             }
+            $this->restoreReversedPoints($current_SaleReturn);
 
             $current_SaleReturn->details()->delete();
             $current_SaleReturn->update([
@@ -581,6 +645,7 @@ class SalesReturnController extends BaseController
                 if ($current_SaleReturn->statut == 'received') {
                     app(SaleStock::class)->move((int) $current_SaleReturn->warehouse_id, $old_return_details, -1, 'sale_return', (int) $SaleReturn_id, ['allow_negative' => true]);
                 }
+                $this->restoreReversedPoints($current_SaleReturn);
 
                 $current_SaleReturn->details()->delete();
                 $current_SaleReturn->update([
@@ -609,6 +674,15 @@ class SalesReturnController extends BaseController
         }, 10);
 
         return response()->json(['success' => true]);
+    }
+
+    /** Deleting a return gives the customer back the loyalty points it took. */
+    private function restoreReversedPoints(SaleReturn $return): void
+    {
+        $points = (float) ($return->points_reversed ?? 0);
+        if ($points > 0 && ($client = Client::whereKey($return->client_id)->lockForUpdate()->first())) {
+            $client->increment('points', $points);
+        }
     }
 
     // ------------- GET Payments Sale Return-----------\\
@@ -913,6 +987,9 @@ class SalesReturnController extends BaseController
         $Return_detail['statut'] = 'received';
         $Return_detail['notes'] = '';
 
+        // Offer only what is still returnable (sold − other returns).
+        $remaining = app(SaleReturnRules::class)->remainingByDetail($SaleReturn);
+
         $detail_id = 0;
         foreach ($SaleReturn['details'] as $detail) {
 
@@ -925,12 +1002,11 @@ class SalesReturnController extends BaseController
                     ->where('id', $detail->product_id)
                     ->first();
 
-                if ($product_unit_sale_id['unitSale']) {
-                    $unit = Unit::where('id', $product_unit_sale_id['unitSale']->id)->first();
-                }
-                $unit = null;
+                $unit = $product_unit_sale_id && $product_unit_sale_id['unitSale']
+                    ? Unit::where('id', $product_unit_sale_id['unitSale']->id)->first()
+                    : null;
 
-                $data['no_unit'] = 0;
+                $data['no_unit'] = $unit ? 1 : 0;
             }
 
             if ($detail->product_variant_id) {
@@ -965,7 +1041,7 @@ class SalesReturnController extends BaseController
             $data['detail_id'] = $detail_id += 1;
             $data['product_type'] = $detail['product']['type'];
             $data['quantity'] = 0;
-            $data['sale_quantity'] = $detail->quantity;
+            $data['sale_quantity'] = $remaining[$detail->id] ?? $detail->quantity;
             $data['product_id'] = $detail->product_id;
             $data['unitSale'] = $unit ? $unit->ShortName : '';
             $data['sale_unit_id'] = $unit ? $unit->id : '';
@@ -1180,6 +1256,8 @@ class SalesReturnController extends BaseController
         $Return_detail['notes'] = $SaleReturn->notes;
         $Return_detail['statut'] = $SaleReturn->statut;
 
+        $remaining = $SaleReturn['sale'] ? app(SaleReturnRules::class)->remainingByDetail($SaleReturn['sale'], (int) $SaleReturn->id) : [];
+
         $detail_id = 0;
         foreach ($SaleReturn['details'] as $detail) {
 
@@ -1192,12 +1270,11 @@ class SalesReturnController extends BaseController
                     ->where('id', $detail->product_id)
                     ->first();
 
-                if ($product_unit_sale_id['unitSale']) {
-                    $unit = Unit::where('id', $product_unit_sale_id['unitSale']->id)->first();
-                }
-                $unit = null;
+                $unit = $product_unit_sale_id && $product_unit_sale_id['unitSale']
+                    ? Unit::where('id', $product_unit_sale_id['unitSale']->id)->first()
+                    : null;
 
-                $data['no_unit'] = 0;
+                $data['no_unit'] = $unit ? 1 : 0;
             }
 
             if ($detail->product_variant_id) {
@@ -1237,7 +1314,7 @@ class SalesReturnController extends BaseController
                 ->where('product_variant_id', $detail->product_variant_id)
                 ->first();
 
-            $data['sale_quantity'] = $sell_detail->quantity;
+            $data['sale_quantity'] = $sell_detail ? ($remaining[$sell_detail->id] ?? $sell_detail->quantity) : $detail->quantity;
             $data['product_type'] = $detail['product']['type'];
             $data['quantity'] = $detail->quantity;
             $data['product_id'] = $detail->product_id;
