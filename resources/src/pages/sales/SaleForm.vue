@@ -1146,18 +1146,21 @@ function validateForm() {
       message.warning(t('Paying_amount_is_greater_than_Grand_Total'));
       return false;
     }
-    // Credit limit (0 = no limit) only bites when this sale adds new credit.
-    if (sale.value.client_id && selectedClientCreditLimit.value > 0) {
-      const saleTotal = parseFloat(totals.value.GrandTotal || 0);
-      if (totalPaid < saleTotal) {
-        const newTotalDue = parseFloat(selectedClientNetBalance.value || 0) + (saleTotal - totalPaid);
-        if (newTotalDue > selectedClientCreditLimit.value) {
-          const exceeded = newTotalDue - selectedClientCreditLimit.value;
-          message.error(
-            `${t('Credit_Limit_Exceeded')}: ${money(exceeded)} ${t('exceeds_credit_limit_of')} ${money(selectedClientCreditLimit.value)}`
-          );
-          return false;
-        }
+  }
+  // Credit limit (0 = no limit) bites whenever this completed sale adds new
+  // credit — including a fully deferred invoice (status pending = nothing paid).
+  // The server enforces the same rule; this only warns before submitting.
+  if (!isEdit.value && sale.value.statut === 'completed' && sale.value.client_id && selectedClientCreditLimit.value > 0) {
+    const totalPaid = payment.value.status === 'pending' ? 0 : totalPaidLines.value;
+    const saleTotal = parseFloat(totals.value.GrandTotal || 0);
+    if (totalPaid < saleTotal) {
+      const newTotalDue = parseFloat(selectedClientNetBalance.value || 0) + (saleTotal - totalPaid);
+      if (newTotalDue > selectedClientCreditLimit.value) {
+        const exceeded = newTotalDue - selectedClientCreditLimit.value;
+        message.error(
+          `${t('Credit_Limit_Exceeded')}: ${money(exceeded)} ${t('exceeds_credit_limit_of')} ${money(selectedClientCreditLimit.value)}`
+        );
+        return false;
       }
     }
   }
