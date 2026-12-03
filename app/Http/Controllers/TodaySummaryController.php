@@ -183,29 +183,21 @@ class TodaySummaryController extends Controller
         ];
 
         /* ----------------------------------------------------------- profit */
-        $cogs = (float) $wh(
-            DB::table('sale_details')
-                ->join('sales', 'sales.id', '=', 'sale_details.sale_id')
-                ->leftJoin('product_variants', 'product_variants.id', '=', 'sale_details.product_variant_id')
-                ->leftJoin('products', 'products.id', '=', 'sale_details.product_id')
-                ->whereNull('sales.deleted_at')->whereDate('sales.date', $today),
-            'sales.warehouse_id'
-        )->selectRaw('COALESCE(SUM(sale_details.quantity * COALESCE(product_variants.cost, products.cost, 0)),0) v')
-            ->value('v');
-
-        $expenses = (float) $wh(DB::table('expenses')->whereNull('deleted_at')->whereDate('date', $today))->sum('amount');
-
-        $grossProfit = $taxableSales - $cogs;
-        $netProfit = $grossProfit - $expenses;
+        // Same definition as the Profit & Loss report (FIFO): completed sales net of
+        // VAT/shipping minus net returns, COGS of sold minus returned quantities.
+        $pnl = app(\App\Services\ProfitService::class)->summary(
+            $today, $today, null, $warehouseIds ?? \App\Services\ProfitService::warehouseIdsFor($user)
+        );
+        $netRevenue = $pnl['net_revenue'];
         $profit = [
-            'cogs' => round($cogs, 2),
-            'gross' => round($grossProfit, 2),
-            'gross_pct' => $taxableSales > 0 ? round($grossProfit / $taxableSales * 100) : 0,
-            'net' => round($netProfit, 2),
-            'net_pct' => $taxableSales > 0 ? round($netProfit / $taxableSales * 100) : 0,
+            'cogs' => $pnl['cogs_fifo'],
+            'gross' => $pnl['gross_profit_fifo'],
+            'gross_pct' => $netRevenue > 0 ? round($pnl['gross_profit_fifo'] / $netRevenue * 100) : 0,
+            'net' => $pnl['net_profit_fifo'],
+            'net_pct' => $netRevenue > 0 ? round($pnl['net_profit_fifo'] / $netRevenue * 100) : 0,
             'tax_collected' => $sales['tax'],
             'tax_paid' => $purchases['tax'],
-            'expenses' => round($expenses, 2),
+            'expenses' => $pnl['expenses'],
         ];
 
         /* ------------------------------------------------------------ tiles */
