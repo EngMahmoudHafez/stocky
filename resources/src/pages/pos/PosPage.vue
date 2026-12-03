@@ -5382,16 +5382,20 @@ export default {
           const data = response && response.data ? response.data : {};
           if (data.ok) {
             this.promotionCodeStatus = "ok";
-            this.promotionCodeMessage = (data.promotion && data.promotion.name) || "Code applied";
+            this.promotionCodeMessage = (data.promotion && data.promotion.name)
+              || (this.$i18n.locale === 'en' ? "Code applied" : "تم تطبيق الكود");
             this.Refresh_Promotions();
           } else {
+            // The engine's reason is English-only: show it only in English.
             this.promotionCodeStatus = "error";
-            this.promotionCodeMessage = data.reason || "Invalid code";
+            this.promotionCodeMessage = this.$i18n.locale === 'en'
+              ? (data.reason || "Invalid code")
+              : "كود الخصم غير صالح";
           }
         })
         .catch(() => {
           this.promotionCodeStatus = "error";
-          this.promotionCodeMessage = "Invalid code";
+          this.promotionCodeMessage = this.$i18n.locale === 'en' ? "Invalid code" : "كود الخصم غير صالح";
         });
     },
 
