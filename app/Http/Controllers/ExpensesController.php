@@ -177,9 +177,7 @@ class ExpensesController extends BaseController
             $account = Account::find($request['expense']['account_id']);
 
             if ($account) {
-                $account->update([
-                    'balance' => $account->balance - $request['expense']['amount'],
-                ]);
+                Account::whereKey($account->id)->decrement('balance', $request['expense']['amount']);
             }
 
         }, 10);
@@ -334,7 +332,7 @@ class ExpensesController extends BaseController
             // New way: Check user's record_view field (user-level boolean)
             // Backward compatibility: If record_view is null, fall back to role permission check
             $view_records = $user->hasRecordView();
-            $expense = Expense::findOrFail($id);
+            $expense = Expense::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
 
             // Check If User Has Permission view All Records
             if (! $view_records) {
@@ -355,9 +353,7 @@ class ExpensesController extends BaseController
             $account = Account::find($expense->account_id);
 
             if ($account) {
-                $account->update([
-                    'balance' => $account->balance + $expense->amount,
-                ]);
+                Account::whereKey($account->id)->increment('balance', $expense->amount);
             }
 
             Expense::whereId($id)->update([
@@ -372,9 +368,7 @@ class ExpensesController extends BaseController
 
             $account = Account::find($request['expense']['account_id']);
             if ($account) {
-                $account->update([
-                    'balance' => $account->balance - $request['expense']['amount'],
-                ]);
+                Account::whereKey($account->id)->decrement('balance', $request['expense']['amount']);
             }
 
         }, 10);
@@ -387,32 +381,10 @@ class ExpensesController extends BaseController
     public function destroy(Request $request, $id)
     {
         $this->authorizeForUser($request->user('api'), 'delete', Expense::class);
-        $user = Auth::user();
-        // New way: Check user's record_view field (user-level boolean)
-        // Backward compatibility: If record_view is null, fall back to role permission check
-        $view_records = $user->hasRecordView();
-        $expense = Expense::findOrFail($id);
 
-        // Check If User Has Permission view All Records
-        if (! $view_records) {
-            // Check If User->id === expense->id
-            $this->authorizeForUser($request->user('api'), 'check_record', $expense);
-        }
-        $this->refuseLinkedExpense($expense);
-
-        Expense::whereId($id)->update([
-            'deleted_at' => Carbon::now(),
-        ]);
-
-        $account = Account::where('id', $expense->account_id)->exists();
-
-        if ($account) {
-            // Account exists, perform the update
-            $account = Account::find($expense->account_id);
-            $account->update([
-                'balance' => $account->balance + $expense->amount,
-            ]);
-        }
+        \DB::transaction(function () use ($request, $id) {
+            $this->deleteExpense($request, (int) $id);
+        }, 10);
 
         return response()->json(['success' => true]);
     }
@@ -422,37 +394,35 @@ class ExpensesController extends BaseController
     public function delete_by_selection(Request $request)
     {
         $this->authorizeForUser($request->user('api'), 'delete', Expense::class);
-        $selectedIds = $request->selectedIds;
-        $user = Auth::user();
-        // New way: Check user's record_view field (user-level boolean)
-        // Backward compatibility: If record_view is null, fall back to role permission check
-        $view_records = $user->hasRecordView();
 
-        foreach ($selectedIds as $expense_id) {
-            $expense = Expense::findOrFail($expense_id);
-
-            // Check If User Has Permission view All Records
-            if (! $view_records) {
-                // Check If User->id === expense->id
-                $this->authorizeForUser($request->user('api'), 'check_record', $expense);
+        // All or nothing: one refused row must not leave the others half-deleted.
+        \DB::transaction(function () use ($request) {
+            foreach ((array) $request->selectedIds as $expense_id) {
+                $this->deleteExpense($request, (int) $expense_id);
             }
-            $this->refuseLinkedExpense($expense);
-            Expense::whereId($expense_id)->update([
-                'deleted_at' => Carbon::now(),
-            ]);
-
-            $account = Account::where('id', $expense->account_id)->exists();
-
-            if ($account) {
-                // Account exists, perform the update
-                $account = Account::find($expense->account_id);
-                $account->update([
-                    'balance' => $account->balance + $expense->amount,
-                ]);
-            }
-        }
+        }, 10);
 
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * Soft-delete one expense and give its amount back to its account, once:
+     * the row is locked and an already-deleted expense is a 404, so a repeated
+     * request cannot credit the account twice.
+     */
+    private function deleteExpense(Request $request, int $id): void
+    {
+        $expense = Expense::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
+        if (! Auth::user()->hasRecordView()) {
+            $this->authorizeForUser($request->user('api'), 'check_record', $expense);
+        }
+        $this->refuseLinkedExpense($expense);
+
+        Expense::whereId($id)->update(['deleted_at' => Carbon::now()]);
+
+        if ($expense->account_id) {
+            Account::whereKey($expense->account_id)->increment('balance', $expense->amount);
+        }
     }
 
     // --------------- Reference Number of Expense ----------------\\
