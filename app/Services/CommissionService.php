@@ -142,6 +142,22 @@ class CommissionService
                 ->where('sales_agent_id', $salesAgentId)
                 ->where('status', 'approved')
                 ->update(['status' => 'paid', 'commission_receipt_id' => $receipt->id]);
+
+            // A commission payout is a cost: mirror it as a "عمولات" expense so it
+            // reaches the P&L, booked to the branch of the paid sales when they
+            // all share one, otherwise to the default warehouse.
+            if ($amount > 0) {
+                $warehouses = Sale::whereIn('id', SaleCommission::where('commission_receipt_id', $receipt->id)->pluck('sale_id'))
+                    ->distinct()->pluck('warehouse_id');
+                app(PayoutExpenseService::class)->sync('commission_receipt', (int) $receipt->id, PayoutExpenseService::COMMISSIONS, [
+                    'date' => Carbon::parse($paidAt)->toDateString(),
+                    'amount' => $amount,
+                    'payment_method_id' => $paymentMethodId,
+                    'warehouse_id' => $warehouses->count() === 1 ? (int) $warehouses->first() : null,
+                    'details' => 'Commission '.$ref.' — '.(SalesAgent::whereKey($salesAgentId)->value('name') ?? ''),
+                ]);
+            }
+
             return $receipt->fresh();
         });
     }

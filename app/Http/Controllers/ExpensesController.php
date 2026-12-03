@@ -341,6 +341,7 @@ class ExpensesController extends BaseController
                 // Check If User->id === expense->id
                 $this->authorizeForUser($request->user('api'), 'check_record', $expense);
             }
+            $this->refuseLinkedExpense($expense);
 
             request()->validate([
                 'expense.date' => 'required',
@@ -397,6 +398,7 @@ class ExpensesController extends BaseController
             // Check If User->id === expense->id
             $this->authorizeForUser($request->user('api'), 'check_record', $expense);
         }
+        $this->refuseLinkedExpense($expense);
 
         Expense::whereId($id)->update([
             'deleted_at' => Carbon::now(),
@@ -434,6 +436,7 @@ class ExpensesController extends BaseController
                 // Check If User->id === expense->id
                 $this->authorizeForUser($request->user('api'), 'check_record', $expense);
             }
+            $this->refuseLinkedExpense($expense);
             Expense::whereId($expense_id)->update([
                 'deleted_at' => Carbon::now(),
             ]);
@@ -453,6 +456,19 @@ class ExpensesController extends BaseController
     }
 
     // --------------- Reference Number of Expense ----------------\\
+
+    /**
+     * Expenses mirrored from a payroll payment or commission payout follow their
+     * source document; editing them here would move the account a second time.
+     */
+    private function refuseLinkedExpense(Expense $expense): void
+    {
+        if (! empty($expense->source_type)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'expense' => __('This expense was created by :source; edit or delete it there.', ['source' => $expense->source_type]),
+            ]);
+        }
+    }
 
     public function getNumberOrder()
     {

@@ -97,6 +97,27 @@ abstract class FinanceTestCase extends MysqlTestCase
         }
     }
 
+    /** An employee on a shift; $shift maps day => [in, out] (e.g. ['monday' => ['11:00', '19:00']]). */
+    protected function employee(array $shift = [], array $attrs = []): array
+    {
+        $company = DB::table('companies')->insertGetId(['name' => 'ELERAKY']);
+        $department = DB::table('departments')->insertGetId(['department' => 'المبيعات', 'company_id' => $company]);
+        $designation = DB::table('designations')->insertGetId(['designation' => 'بائع', 'company_id' => $company, 'department_id' => $department]);
+        $row = ['company_id' => $company, 'name' => 'وردية'];
+        foreach ($shift as $day => [$in, $out]) {
+            $row[$day.'_in'] = $in;
+            $row[$day.'_out'] = $out;
+        }
+        $officeShift = DB::table('office_shifts')->insertGetId($row);
+        $employee = DB::table('employees')->insertGetId(array_merge([
+            'firstname' => 'أحمد', 'lastname' => 'علي', 'username' => uniqid('emp'), 'gender' => 'male',
+            'company_id' => $company, 'department_id' => $department, 'designation_id' => $designation,
+            'office_shift_id' => $officeShift, 'remaining_leave' => 21, 'total_leave' => 21,
+        ], $attrs));
+
+        return compact('company', 'department', 'designation', 'officeShift', 'employee');
+    }
+
     protected function balanceOf(int $accountId): float
     {
         return round((float) DB::table('accounts')->where('id', $accountId)->value('balance'), 2);
