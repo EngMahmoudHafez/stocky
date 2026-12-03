@@ -31,14 +31,14 @@
             <a-menu-item-group :title="$t('CompanyName')">
               <a-menu-item key="general"><ShopOutlined /> {{ $t('General') }}</a-menu-item>
               <a-menu-item key="localization"><GlobalOutlined /> {{ $t('Localization') }}</a-menu-item>
-              <a-menu-item key="zatca"><AuditOutlined /> {{ $t('SysSettings_ZATCA') }}</a-menu-item>
+              <a-menu-item v-if="showSection.zatca" key="zatca"><AuditOutlined /> {{ $t('SysSettings_ZATCA') }}</a-menu-item>
             </a-menu-item-group>
             <a-menu-item-group :title="$t('Sales')">
               <a-menu-item key="defaults"><ControlOutlined /> {{ $t('Defaults') }}</a-menu-item>
               <a-menu-item key="features"><ThunderboltOutlined /> {{ $t('Features') }}</a-menu-item>
               <a-menu-item key="prefixes"><NumberOutlined /> {{ $t('Prefixes') }}</a-menu-item>
               <a-menu-item key="invoice_pdf"><FilePdfOutlined /> {{ $t('SysSettings_Invoice_PDF') }}</a-menu-item>
-              <a-menu-item key="pharmacy"><MedicineBoxOutlined /> {{ $t('SysSettings_Pharmacy') }}</a-menu-item>
+              <a-menu-item v-if="showSection.pharmacy" key="pharmacy"><MedicineBoxOutlined /> {{ $t('SysSettings_Pharmacy') }}</a-menu-item>
             </a-menu-item-group>
             <a-menu-item-group :title="$t('System')">
               <a-menu-item key="dashboard"><AppstoreOutlined /> {{ $t('Dashboard') }}</a-menu-item>
@@ -49,7 +49,7 @@
               <a-menu-item key="security"><SafetyOutlined /> {{ $t('Security') }}</a-menu-item>
               <a-menu-item key="backup"><CloudUploadOutlined /> {{ $t('Backup') }}</a-menu-item>
               <a-menu-item key="system"><ToolOutlined /> {{ $t('Maintenance') }}</a-menu-item>
-              <a-menu-item key="demo"><ExperimentOutlined /> {{ $t('SysSettings_Demo_Data') }}</a-menu-item>
+              <a-menu-item v-if="showSection.demo" key="demo"><ExperimentOutlined /> {{ $t('SysSettings_Demo_Data') }}</a-menu-item>
               <a-menu-item key="calendar"><CalendarOutlined /> {{ $t('Calendar') }}</a-menu-item>
             </a-menu-item-group>
             <a-menu-item-group :title="$t('SysSettings_POS')">
@@ -947,6 +947,17 @@ const dtPreviewRows = [
 const isLoading = ref(true);
 const saving = ref(false);
 const activeTab = ref('general');
+
+// Sections a deployment can hide through a path flag in settings.module_flags
+// (same mechanism as '/products/vehicle-fitment'): ZATCA (Saudi e-invoicing),
+// Pharmacy (batch/expiry) and Demo Data. A section whose feature is switched
+// ON at load time stays visible so it can still be configured / turned off.
+const loadedFeatures = ref({ zatca: false, pharmacy: false });
+const showSection = computed(() => ({
+  zatca: auth.adminPathEnabled('/settings/zatca') || loadedFeatures.value.zatca,
+  pharmacy: auth.adminPathEnabled('/settings/pharmacy') || loadedFeatures.value.pharmacy,
+  demo: auth.adminPathEnabled('/settings/demo-data'),
+}));
 const selectedKeys = ref(['general']);
 
 // Domains with dedicated migrated pages, embedded here as sections so the
@@ -1343,6 +1354,7 @@ onMounted(() => {
   const main = http.get('get_Settings_data_api', { include_secrets: 1 })
     .then(data => {
       setting.value = { ...(data.settings || {}) };
+      loadedFeatures.value = { zatca: !!setting.value.zatca_enabled, pharmacy: !!setting.value.pharmacy_mode };
       clients.value = data.clients || [];
       warehouses.value = data.warehouses || [];
       accounts.value = data.accounts || [];
