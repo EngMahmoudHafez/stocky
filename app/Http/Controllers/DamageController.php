@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\CombinedProduct;
 use App\Models\Damage;
 use App\Models\DamageDetail;
 use App\Models\Product;
@@ -13,6 +12,8 @@ use App\Models\Setting;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
 use App\Services\BatchService;
+use App\Services\Inventory\StockBatch;
+use App\Services\Inventory\WarehouseAccess;
 use App\utils\helpers;
 use ArPHP\I18N\Arabic;
 use Carbon\Carbon;
@@ -110,13 +111,8 @@ class DamageController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'create', Damage::class);
 
-        $productionRules = [
-            'warehouse_id' => 'required',
-            'details' => 'required',
-        ];
-        $request->validate($productionRules, [
-            'warehouse_id.required' => 'Warehouse is required',
-        ]);
+        $this->validateDamage($request);
+        WarehouseAccess::authorize($request->user('api'), $request->warehouse_id);
 
         \DB::transaction(function () use ($request) {
             $order = new Damage;
@@ -138,75 +134,15 @@ class DamageController extends BaseController
                     'product_id' => $value['product_id'],
                     'product_variant_id' => $value['product_variant_id'] ?? null,
                 ]);
-
-                // Always subtract for damage
-                if (! empty($value['product_variant_id'])) {
-                    $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                        ->where('warehouse_id', $order->warehouse_id)
-                        ->where('product_id', $value['product_id'])
-                        ->where('product_variant_id', $value['product_variant_id'])
-                        ->first();
-
-                    if ($product_warehouse) {
-                        $product_warehouse->qte -= $value['quantity'];
-                        if ($product_warehouse->qte < 0) {
-                            $product_warehouse->qte = 0;
-                        }
-                        $product_warehouse->save();
-                    }
-                } else {
-                    $product_detail = Product::where('deleted_at', '=', null)
-                        ->where('id', $value['product_id'])
-                        ->first();
-
-                    if ($product_detail && $product_detail->type == 'is_single') {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $order->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->first();
-
-                        if ($product_warehouse) {
-                            $product_warehouse->qte -= $value['quantity'];
-                            if ($product_warehouse->qte < 0) {
-                                $product_warehouse->qte = 0;
-                            }
-                            $product_warehouse->save();
-                        }
-                    } elseif ($product_detail && $product_detail->type == 'is_combo') {
-                        $combined_products = CombinedProduct::where('product_id', $value['product_id'])->with('product')->get();
-
-                        foreach ($combined_products as $combined_product) {
-                            $qty_combined = $combined_product->quantity * $value['quantity'];
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $order->warehouse_id)
-                                ->where('product_id', $combined_product->combined_product_id)
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte -= $qty_combined;
-                                if ($product_warehouse->qte < 0) {
-                                    $product_warehouse->qte = 0;
-                                }
-                                $product_warehouse->save();
-                            }
-                        }
-
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $order->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->first();
-
-                        if ($product_warehouse) {
-                            $product_warehouse->qte -= $value['quantity'];
-                            if ($product_warehouse->qte < 0) {
-                                $product_warehouse->qte = 0;
-                            }
-                            $product_warehouse->save();
-                        }
-                    }
-                }
             }
+
+            // Damage always takes stock out. It used to clamp the row at 0 and
+            // keep the full damaged quantity, so deleting that damage later
+            // added back more than was ever there; now a damage larger than
+            // the stock is refused (422).
+            $stock = new StockBatch('damage', $order->id);
+            $this->addDamageStock($stock, (int) $order->warehouse_id, $persistedDetails, -1);
+            $stock->apply(['reason' => 'create', 'strict' => true]);
 
             // Pharmacy: debit user-picked batches alongside the warehouse-stock change
             // we just made above so the per-batch ledger stays consistent.
@@ -223,6 +159,47 @@ class DamageController extends BaseController
         return response()->json(['success' => true]);
     }
 
+    /** Lines: a product (a colour/size product needs its variant) and a quantity above zero. */
+    private function validateDamage(Request $request): void
+    {
+        $request->validate([
+            'warehouse_id' => ['required', 'integer'],
+            'details' => ['required', 'array', 'min:1'],
+            'details.*.product_id' => ['required', 'integer'],
+            'details.*.quantity' => ['required', 'numeric', 'gt:0'],
+            'details.*.product_variant_id' => [function ($attribute, $value, $fail) use ($request) {
+                $index = (int) explode('.', $attribute)[1];
+                if (! $value && Product::whereKey($request->input("details.{$index}.product_id"))->value('type') === 'is_variant') {
+                    $fail('Choose the colour/size of the product.');
+                }
+            }],
+        ], [
+            'warehouse_id.required' => 'Warehouse is required',
+        ]);
+    }
+
+    /**
+     * Queue the stock effect of damage lines (-1 = record, +1 = undo). A
+     * damaged combo is an assembled combo: only the combo's own stock goes
+     * down — its components already left stock when it was assembled (the
+     * old code took them out a second time).
+     */
+    private function addDamageStock(StockBatch $stock, int $warehouseId, iterable $lines, int $sign): void
+    {
+        foreach ($lines as $line) {
+            $stock->add($warehouseId, (int) $line['product_id'], $line['product_variant_id'] ?? null, $sign * (float) $line['quantity']);
+        }
+    }
+
+    /** Warehouse + own-record checks before a stored damage is changed. */
+    private function authorizeDamageChange(Request $request, Damage $damage): void
+    {
+        WarehouseAccess::authorize($request->user('api'), $damage->warehouse_id);
+        if (! $request->user('api')->hasRecordView()) {
+            $this->authorizeForUser($request->user('api'), 'check_record', $damage);
+        }
+    }
+
     public function show($id)
     {
         // not used
@@ -232,28 +209,20 @@ class DamageController extends BaseController
     public function update(Request $request, $id)
     {
         $this->authorizeForUser($request->user('api'), 'update', Damage::class);
-        $user = Auth::user();
-        // New way: Check user's record_view field (user-level boolean)
-        // Backward compatibility: If record_view is null, fall back to role permission check
-        $view_records = $user->hasRecordView();
-        $current_damage = Damage::findOrFail($id);
 
-        if (! $view_records) {
-            $this->authorizeForUser($request->user('api'), 'check_record', $current_damage);
-        }
+        $this->validateDamage($request);
+        $this->authorizeDamageChange($request, Damage::whereNull('deleted_at')->findOrFail($id));
+        WarehouseAccess::authorize($request->user('api'), $request->warehouse_id);
 
-        request()->validate([
-            'warehouse_id' => 'required',
-        ]);
-
-        \DB::transaction(function () use ($request, $id, $current_damage) {
+        \DB::transaction(function () use ($request, $id) {
+            $current_damage = Damage::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
             $old_details = DamageDetail::where('damage_id', $id)->get();
             $new_details = $request['details'];
             $length = count($new_details);
 
             $new_ids = [];
             foreach ($new_details as $new_detail) {
-                $new_ids[] = $new_detail['id'];
+                $new_ids[] = $new_detail['id'] ?? 0;
             }
 
             // Pharmacy: reverse old batch debits before warehouse-stock reversal so
@@ -263,145 +232,21 @@ class DamageController extends BaseController
                 $batchService->reverseForDamageDetails($old_details);
             }
 
-            $old_ids = [];
-            foreach ($old_details as $key => $value) {
-                $old_ids[] = $value->id;
-
-                // Reverse previous subtraction
-                if ($value['product_variant_id'] !== null) {
-                    $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                        ->where('warehouse_id', $current_damage->warehouse_id)
-                        ->where('product_id', $value['product_id'])
-                        ->where('product_variant_id', $value['product_variant_id'])
-                        ->first();
-
-                    if ($product_warehouse) {
-                        $product_warehouse->qte += $value['quantity'];
-                        $product_warehouse->save();
-                    }
-                } else {
-                    $product_detail = Product::where('deleted_at', '=', null)
-                        ->where('id', $value['product_id'])
-                        ->first();
-
-                    if ($product_detail && $product_detail->type == 'is_single') {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $current_damage->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->first();
-
-                        if ($product_warehouse) {
-                            $product_warehouse->qte += $value['quantity'];
-                            $product_warehouse->save();
-                        }
-                    } elseif ($product_detail && $product_detail->type == 'is_combo') {
-                        $combined_products = CombinedProduct::where('product_id', $value['product_id'])->with('product')->get();
-                        foreach ($combined_products as $combined_product) {
-                            $qty_combined = $combined_product->quantity * $value['quantity'];
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_damage->warehouse_id)
-                                ->where('product_id', $combined_product->combined_product_id)
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte += $qty_combined;
-                                $product_warehouse->save();
-                            }
-                        }
-
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $current_damage->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->first();
-
-                        if ($product_warehouse) {
-                            $product_warehouse->qte += $value['quantity'];
-                            $product_warehouse->save();
-                        }
-                    }
-                }
-
-                if (! in_array($old_ids[$key], $new_ids)) {
-                    $detail = DamageDetail::findOrFail($value->id);
-                    $detail->delete();
+            $old_ids = $old_details->pluck('id')->all();
+            foreach ($old_details as $old_detail) {
+                if (! in_array($old_detail->id, $new_ids)) {
+                    $old_detail->delete();
                 }
             }
 
             $newPersistedDetails = [];
             foreach ($new_details as $key => $product_detail) {
-                // Apply new subtraction
-                if (! empty($product_detail['product_variant_id'])) {
-                    $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                        ->where('warehouse_id', $request->warehouse_id)
-                        ->where('product_id', $product_detail['product_id'])
-                        ->where('product_variant_id', $product_detail['product_variant_id'])
-                        ->first();
-
-                    if ($product_warehouse) {
-                        $product_warehouse->qte -= $product_detail['quantity'];
-                        if ($product_warehouse->qte < 0) {
-                            $product_warehouse->qte = 0;
-                        }
-                        $product_warehouse->save();
-                    }
-                } else {
-                    $prod = Product::where('deleted_at', '=', null)
-                        ->where('id', $product_detail['product_id'])
-                        ->first();
-
-                    if ($prod && $prod->type == 'is_single') {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $request->warehouse_id)
-                            ->where('product_id', $product_detail['product_id'])
-                            ->first();
-
-                        if ($product_warehouse) {
-                            $product_warehouse->qte -= $product_detail['quantity'];
-                            if ($product_warehouse->qte < 0) {
-                                $product_warehouse->qte = 0;
-                            }
-                            $product_warehouse->save();
-                        }
-                    } elseif ($prod && $prod->type == 'is_combo') {
-                        $combined_products = CombinedProduct::where('product_id', $product_detail['product_id'])->with('product')->get();
-                        foreach ($combined_products as $combined_product) {
-                            $qty_combined = $combined_product->quantity * $product_detail['quantity'];
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $request->warehouse_id)
-                                ->where('product_id', $combined_product->combined_product_id)
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte -= $qty_combined;
-                                if ($product_warehouse->qte < 0) {
-                                    $product_warehouse->qte = 0;
-                                }
-                                $product_warehouse->save();
-                            }
-                        }
-
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $request->warehouse_id)
-                            ->where('product_id', $product_detail['product_id'])
-                            ->first();
-
-                        if ($product_warehouse) {
-                            $product_warehouse->qte -= $product_detail['quantity'];
-                            if ($product_warehouse->qte < 0) {
-                                $product_warehouse->qte = 0;
-                            }
-                            $product_warehouse->save();
-                        }
-                    }
-                }
-
                 $orderDetails['damage_id'] = $id;
                 $orderDetails['quantity'] = $product_detail['quantity'];
                 $orderDetails['product_id'] = $product_detail['product_id'];
                 $orderDetails['product_variant_id'] = $product_detail['product_variant_id'] ?? null;
 
-                if (! in_array($product_detail['id'], $old_ids)) {
+                if (! in_array($product_detail['id'] ?? 0, $old_ids)) {
                     $persistedDetail = DamageDetail::Create($orderDetails);
                 } else {
                     DamageDetail::where('id', $product_detail['id'])->update($orderDetails);
@@ -409,6 +254,13 @@ class DamageController extends BaseController
                 }
                 $newPersistedDetails[$key] = $persistedDetail;
             }
+
+            // Stock: give back the stored damage (old warehouse), take the new
+            // one (new warehouse), netted; more than is in stock is refused.
+            $stock = new StockBatch('damage', (int) $id);
+            $this->addDamageStock($stock, (int) $current_damage->warehouse_id, $old_details, +1);
+            $this->addDamageStock($stock, (int) $request['warehouse_id'], $newPersistedDetails, -1);
+            $stock->apply(['reason' => 'edit', 'strict' => true]);
 
             // Pharmacy: re-apply per-batch debits now that DamageDetail rows exist.
             // Lockstep alignment so any skipped rows don't misalign indices.
@@ -445,17 +297,11 @@ class DamageController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'delete', Damage::class);
 
-        \DB::transaction(function () use ($id, $request) {
-            $user = Auth::user();
-            // New way: Check user's record_view field (user-level boolean)
-            // Backward compatibility: If record_view is null, fall back to role permission check
-            $view_records = $user->hasRecordView();
-            $current_damage = Damage::findOrFail($id);
-            $old_details = DamageDetail::where('damage_id', $id)->get();
+        $this->authorizeDamageChange($request, Damage::whereNull('deleted_at')->findOrFail($id));
 
-            if (! $view_records) {
-                $this->authorizeForUser($request->user('api'), 'check_record', $current_damage);
-            }
+        \DB::transaction(function () use ($id) {
+            $current_damage = Damage::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
+            $old_details = DamageDetail::where('damage_id', $id)->get();
 
             // Pharmacy: reverse batch debits before warehouse-stock reversal so the
             // per-batch ledger mirrors the warehouse change.
@@ -464,62 +310,11 @@ class DamageController extends BaseController
                 $batchService->reverseForDamageDetails($old_details);
             }
 
-            foreach ($old_details as $key => $value) {
-                // Reverse subtraction (add back)
-                if ($value['product_variant_id'] !== null) {
-                    $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                        ->where('warehouse_id', $current_damage->warehouse_id)
-                        ->where('product_id', $value['product_id'])
-                        ->where('product_variant_id', $value['product_variant_id'])
-                        ->first();
+            // Put back exactly what was taken out.
+            $stock = new StockBatch('damage', (int) $id);
+            $this->addDamageStock($stock, (int) $current_damage->warehouse_id, $old_details, +1);
+            $stock->apply(['reason' => 'delete']);
 
-                    if ($product_warehouse) {
-                        $product_warehouse->qte += $value['quantity'];
-                        $product_warehouse->save();
-                    }
-                } else {
-                    $product_detail = Product::where('deleted_at', '=', null)
-                        ->where('id', $value['product_id'])
-                        ->first();
-
-                    if ($product_detail && $product_detail->type == 'is_single') {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $current_damage->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->first();
-
-                        if ($product_warehouse) {
-                            $product_warehouse->qte += $value['quantity'];
-                            $product_warehouse->save();
-                        }
-                    } elseif ($product_detail && $product_detail->type == 'is_combo') {
-                        $combined_products = CombinedProduct::where('product_id', $value['product_id'])->with('product')->get();
-                        foreach ($combined_products as $combined_product) {
-                            $qty_combined = $combined_product->quantity * $value['quantity'];
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_damage->warehouse_id)
-                                ->where('product_id', $combined_product->combined_product_id)
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte += $qty_combined;
-                                $product_warehouse->save();
-                            }
-                        }
-
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $current_damage->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->first();
-
-                        if ($product_warehouse) {
-                            $product_warehouse->qte += $value['quantity'];
-                            $product_warehouse->save();
-                        }
-                    }
-                }
-            }
             $current_damage->details()->delete();
 
             $current_damage->update([
