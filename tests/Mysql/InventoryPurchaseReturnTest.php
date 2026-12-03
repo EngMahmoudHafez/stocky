@@ -95,6 +95,21 @@ class InventoryPurchaseReturnTest extends MysqlTestCase
         $this->assertSame(0, DB::table('purchase_returns')->count());
     }
 
+    public function test_lines_left_at_zero_by_the_return_form_are_ignored(): void
+    {
+        // The return form sends every purchase line, with 0 on the ones not returned.
+        $payload = $this->returnPayload(2);
+        $payload['details'][] = $this->purchaseLine($this->item, $this->b['unit'], 0);
+
+        $this->postJson('/api/returns/purchase', $payload)->assertOk();
+
+        $this->assertSame(1, DB::table('purchase_return_details')->where('purchase_return_id', $this->lastReturnId())->count());
+        $this->assertSame(8.0, $this->stockOf($this->item['product'], $this->item['variant'], $this->b['warehouse']));
+
+        // ...but at least one line must have a quantity
+        $this->postJson('/api/returns/purchase', $this->returnPayload(0))->assertStatus(422);
+    }
+
     public function test_branch_user_cannot_return_a_purchase_of_another_branch(): void
     {
         $this->signIn($this->branchUser(['Purchase_Returns_add'], [$this->b['other']]));

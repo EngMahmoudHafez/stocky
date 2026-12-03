@@ -5,6 +5,7 @@ return [
     'return_exists' => 'A purchase that has a return cannot be edited or deleted. Delete the return first.',
     'return_exceeds' => 'Return quantity for :item is more than what is left on the purchase (left: :left).',
     'return_not_in_purchase' => 'Item :item is not on this purchase.',
+    'return_quantity_required' => 'Enter a return quantity for at least one item.',
     'purchase_required' => 'Choose the purchase the goods are returned from.',
     'has_stock' => 'Cannot delete :item: it still has stock (:qty). Bring the stock to zero with an adjustment first.',
     'has_open_transfer' => 'Cannot delete :item: it is on an open stock transfer that has not been received.',

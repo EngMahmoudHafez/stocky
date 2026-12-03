@@ -269,15 +269,26 @@ class PurchasesReturnController extends BaseController
         return response()->json(['success' => true]);
     }
 
-    /** Every line needs a product, a quantity above zero and a cost that is not negative. */
+    /**
+     * Every line needs a product, a quantity that is not negative and a cost
+     * that is not negative. The return form sends every line of the purchase
+     * with 0 on the ones not returned: those are dropped here, and at least
+     * one line must remain.
+     */
     private function validateReturnLines(Request $request): void
     {
         $request->validate([
             'details' => ['required', 'array', 'min:1'],
             'details.*.product_id' => ['required', 'integer'],
-            'details.*.quantity' => ['required', 'numeric', 'gt:0'],
+            'details.*.quantity' => ['required', 'numeric', 'min:0'],
             'details.*.Unit_cost' => ['required', 'numeric', 'min:0'],
         ]);
+
+        $lines = array_values(array_filter($request->input('details'), fn ($line) => (float) $line['quantity'] > 0));
+        if (! $lines) {
+            throw ValidationException::withMessages(['details' => __('inventory.return_quantity_required')]);
+        }
+        $request->merge(['details' => $lines]);
     }
 
     /** The live purchase a return belongs to, after checking the user may use its warehouse. */
