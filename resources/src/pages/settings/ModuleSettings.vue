@@ -7,27 +7,8 @@
     </div>
 
     <template v-else>
-      <!-- Upload module -->
-      <a-card :title="'Upload Module'" style="margin-bottom: 16px">
-        <div style="max-width: 640px; margin: 0 auto">
-          <a-upload-dragger
-            :file-list="moduleZip ? [{ uid: '-1', name: moduleZip.name + ' (' + formatFileSize(moduleZip.size) + ')', status: 'done' }] : []"
-            :before-upload="onZipPicked"
-            accept=".zip"
-            :max-count="1"
-            @remove="removeFile"
-          >
-            <p class="ant-upload-drag-icon"><InboxOutlined /></p>
-            <p class="ant-upload-text">{{ $t('Choose_files_or_drop_them_here') }}</p>
-            <p class="ant-upload-hint">.zip</p>
-          </a-upload-dragger>
-          <div style="display: flex; justify-content: center; margin-top: 16px">
-            <a-button type="primary" :loading="submitProcessing" :disabled="!moduleZip" @click="uploadModule">
-              <UploadOutlined /> {{ $t('submit') }}
-            </a-button>
-          </div>
-        </div>
-      </a-card>
+      <!-- Module upload removed: installing a zip ran arbitrary code on the
+           server. New modules are deployed from the code repository. -->
 
       <!-- Installed modules -->
       <template v-if="modulesInfo.length > 0">
@@ -94,18 +75,15 @@ import { ref, computed, onMounted } from 'vue';
 import { message } from 'ant-design-vue';
 import { useI18n } from 'vue-i18n';
 import {
-  InboxOutlined, UploadOutlined, AppstoreOutlined, TagOutlined,
+  AppstoreOutlined, TagOutlined,
 } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
-import { uploadForm } from '../../lib/upload';
 
 const { t } = useI18n();
 
 const isLoading = ref(true);
-const submitProcessing = ref(false);
 const modulesInfo = ref([]);
-const moduleZip = ref(null);
 const filter = ref('all');
 const togglingModule = ref(null);
 
@@ -117,12 +95,6 @@ const filteredModules = computed(() => {
   return modulesInfo.value;
 });
 
-function formatFileSize(bytes) {
-  if (!bytes) return '0 B';
-  const k = 1024; const sizes = ['B', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-}
 function formatModuleName(name) {
   return name.replace(/([A-Z])/g, ' $1').replace(/^[\s]/, '').trim();
 }
@@ -141,18 +113,6 @@ function getModuleDescription(name) {
   return descriptions[name] || 'Extends your inventory system with additional functionality.';
 }
 
-function onZipPicked(file) {
-  if (!file.name.endsWith('.zip')) {
-    message.error('Please upload a .zip file');
-    return false;
-  }
-  moduleZip.value = file;
-  return false;
-}
-function removeFile() {
-  moduleZip.value = null;
-  return false;
-}
 
 async function toggleModule(m, newStatus) {
   togglingModule.value = m.module_name;
@@ -171,26 +131,6 @@ async function toggleModule(m, newStatus) {
   }
 }
 
-async function uploadModule() {
-  if (!moduleZip.value) {
-    message.error(t('Please_Upload_the_Correct_Module') || 'Please upload a valid module');
-    return;
-  }
-  submitProcessing.value = true;
-  try {
-    const fd = new FormData();
-    fd.append('module_zip', moduleZip.value);
-    const resp = await uploadForm('upload_module', fd);
-    if (resp.status >= 400) throw new Error('HTTP ' + resp.status);
-    moduleZip.value = null;
-    message.success(t('Uploaded_Success') || 'Module installed successfully');
-    setTimeout(() => { window.location.reload(); }, 1000);
-  } catch (e) {
-    message.error(t('InvalidData'));
-  } finally {
-    submitProcessing.value = false;
-  }
-}
 
 onMounted(async () => {
   try {

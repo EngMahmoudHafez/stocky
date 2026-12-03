@@ -29,6 +29,8 @@ class ModuleSettingsController extends Controller
      */
     public function get_modules_info(Request $request)
     {
+        $this->authorizeForUser($request->user('api'), 'module_settings', \App\Models\Setting::class);
+
         // ==========================================================
         // BLOCK SAAS TENANTS — Only Super Admin can view modules page
         // ==========================================================
@@ -97,6 +99,8 @@ class ModuleSettingsController extends Controller
      */
     public function update_status_module(Request $request)
     {
+        $this->authorizeForUser($request->user('api'), 'module_settings', \App\Models\Setting::class);
+
         // ==========================================================
         // BLOCK SAAS TENANTS — Only Super Admin can toggle modules
         // ==========================================================
@@ -139,75 +143,7 @@ class ModuleSettingsController extends Controller
         return response()->json(['message' => 'Module status updated']);
     }
 
-    public function upload_module(Request $request)
-    {
-        // ==========================================================
-        // BLOCK SAAS TENANTS — Only Super Admin can upload modules
-        // ==========================================================
-        if ($this->isSaasTenant($request)) {
-            return response()->json([
-                'message' => 'Module upload is restricted to Super Admin only.'
-            ], 403);
-        }
-        // ==========================================================
+    // upload_module removed: it extracted any uploaded zip into Modules/ and
+    // enabled it, with no permission check (remote code execution).
 
-        $request->validate([
-            'module_zip' => 'required|file|mimes:zip',
-        ]);
-
-        $file = $request->file('module_zip');
-        $modulesPath = base_path('Modules');
-
-        if (!File::isDirectory($modulesPath)) {
-            File::makeDirectory($modulesPath, 0755, true);
-        }
-
-        $tmpPath = storage_path('app/tmp_module_' . time());
-        File::makeDirectory($tmpPath, 0755, true);
-
-        $zip = new \ZipArchive;
-        if ($zip->open($file->getRealPath()) === true) {
-            $zip->extractTo($tmpPath);
-            $zip->close();
-        } else {
-            File::deleteDirectory($tmpPath);
-            return response()->json(['message' => 'Failed to extract zip'], 422);
-        }
-
-        $extracted = File::directories($tmpPath);
-        $sourceDir = count($extracted) === 1 ? $extracted[0] : $tmpPath;
-
-        if (!File::exists($sourceDir . '/module.json')) {
-            if (File::exists($tmpPath . '/module.json')) {
-                $sourceDir = $tmpPath;
-            } else {
-                File::deleteDirectory($tmpPath);
-                return response()->json(['message' => 'Invalid module: module.json not found'], 422);
-            }
-        }
-
-        $moduleJson = json_decode(File::get($sourceDir . '/module.json'), true);
-        $moduleName = $moduleJson['name'] ?? null;
-
-        if (!$moduleName) {
-            File::deleteDirectory($tmpPath);
-            return response()->json(['message' => 'Invalid module.json'], 422);
-        }
-
-        $targetPath = $modulesPath . '/' . $moduleName;
-
-        if (File::isDirectory($targetPath)) {
-            File::deleteDirectory($targetPath);
-        }
-
-        File::moveDirectory($sourceDir, $targetPath);
-        File::deleteDirectory($tmpPath);
-
-        $module = Module::find($moduleName);
-        if ($module) {
-            $module->enable();
-        }
-
-        return response()->json(['message' => 'Module uploaded successfully']);
-    }
 }

@@ -1427,9 +1427,8 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     // ------------------------------- Update Settings ------------------------\\
 
     Route::get('get_version_info', 'UpdateController@get_version_info');
-    Route::post('one_click_update', 'AutoUpdateController@oneClickUpdate');
-    Route::get('update/preflight', 'AutoUpdateController@preflight');
-    Route::get('update/progress', 'AutoUpdateController@progress');
+    // One-click vendor update removed: it replaced the customised code with the
+    // stock release. Updates are deployed from this repository instead.
 
     // ------------------------------- Backup --------------------------\\
     // ------------------------------------------------------------------\\
@@ -1447,7 +1446,6 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
 
     Route::get('get_modules_info', 'ModuleSettingsController@get_modules_info');
     Route::post('update_status_module', 'ModuleSettingsController@update_status_module');
-    Route::post('upload_module', 'ModuleSettingsController@upload_module');
 
     // ---------------- Advanced Manufacturing MRP ----------------
     // Shared lookups.
