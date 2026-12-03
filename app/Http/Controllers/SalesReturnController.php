@@ -338,10 +338,7 @@ class SalesReturnController extends BaseController
                     ->toArray();
 
                 if (empty($current_SaleReturn->warehouse_id) || ! in_array($current_SaleReturn->warehouse_id, $warehouses_id)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                    ], 403);
+                    abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
                 }
             }
 
@@ -525,10 +522,7 @@ class SalesReturnController extends BaseController
                     ->toArray();
 
                 if (empty($current_SaleReturn->warehouse_id) || ! in_array($current_SaleReturn->warehouse_id, $warehouses_id)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                    ], 403);
+                    abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
                 }
             }
 
@@ -621,10 +615,7 @@ class SalesReturnController extends BaseController
                         ->toArray();
 
                     if (empty($current_SaleReturn->warehouse_id) || ! in_array($current_SaleReturn->warehouse_id, $warehouses_id)) {
-                        return response()->json([
-                            'success' => false,
-                            'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                        ], 403);
+                        abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
                     }
                 }
 
@@ -1229,10 +1220,7 @@ class SalesReturnController extends BaseController
                 ->toArray();
 
             if (empty($SaleReturn->warehouse_id) || ! in_array($SaleReturn->warehouse_id, $warehouses_id)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                ], 403);
+                abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
             }
         }
 

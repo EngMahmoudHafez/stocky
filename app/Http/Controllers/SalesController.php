@@ -391,8 +391,7 @@ class SalesController extends BaseController
                     $this->authorizeForUser($request->user('api'), 'check_record', $sale);
                 }
 
-                try {
-
+                {
                     // Support multiple payment lines. When a `payments` array is
                     // provided, create one PaymentSale per line; otherwise fall back
                     // to the legacy single-payment fields for backward compatibility.
@@ -460,10 +459,7 @@ class SalesController extends BaseController
                             'payment_statut' => $payment_statut,
                         ]);
                     }
-                } catch (Exception $e) {
-                    return response()->json(['message' => $e->getMessage()], 500);
                 }
-
             }
 
             // Credit limit: previous balance + what this completed sale leaves unpaid.
@@ -638,15 +634,12 @@ class SalesController extends BaseController
                     ->toArray();
 
                 if (empty($current_Sale->warehouse_id) || ! in_array($current_Sale->warehouse_id, $warehouses_id)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                    ], 403);
+                    abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
                 }
             }
 
             if (SaleReturn::where('sale_id', $id)->where('deleted_at', '=', null)->exists()) {
-                return response()->json(['success' => false, 'Return exist for the Transaction' => false], 403);
+                throw \Illuminate\Validation\ValidationException::withMessages(['sale' => app()->getLocale() === 'en' ? 'This sale has a return: delete the return first.' : 'لهذه الفاتورة مرتجع: احذف المرتجع أولاً.']);
             } else {
                 // Check If User Has Permission view All Records
                 if (! $view_records) {
@@ -1015,10 +1008,7 @@ class SalesController extends BaseController
                     ->toArray();
 
                 if (empty($current->warehouse_id) || ! in_array($current->warehouse_id, $warehouses_id)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                    ], 403);
+                    abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
                 }
             }
 
@@ -1028,7 +1018,7 @@ class SalesController extends BaseController
             $qboInfo['realm'] = $current->quickbooks_realm_id;
 
             if (\App\Models\SaleReturn::where('sale_id', $id)->whereNull('deleted_at')->exists()) {
-                abort(403, 'Return exists for this sale; cannot delete.');
+                throw \Illuminate\Validation\ValidationException::withMessages(['sale' => app()->getLocale() === 'en' ? 'This sale has a return: delete the return first.' : 'لهذه الفاتورة مرتجع: احذف المرتجع أولاً.']);
             }
 
             if (! $view_records) {
@@ -1167,7 +1157,7 @@ class SalesController extends BaseController
                 app(\App\Services\CashRegisterService::class)->assertSaleMutable((int) $sale_id);
 
                 if (SaleReturn::where('sale_id', $sale_id)->where('deleted_at', '=', null)->exists()) {
-                    return response()->json(['success' => false, 'Return exist for the Transaction' => false], 403);
+                    throw \Illuminate\Validation\ValidationException::withMessages(['sale' => app()->getLocale() === 'en' ? 'This sale has a return: delete the return first.' : 'لهذه الفاتورة مرتجع: احذف المرتجع أولاً.']);
                 } else {
                     $current_Sale = Sale::findOrFail($sale_id);
 
@@ -1185,10 +1175,7 @@ class SalesController extends BaseController
                             ->toArray();
 
                         if (empty($current_Sale->warehouse_id) || ! in_array($current_Sale->warehouse_id, $warehouses_id)) {
-                            return response()->json([
-                                'success' => false,
-                                'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                            ], 403);
+                            abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
                         }
                     }
 
@@ -1247,7 +1234,7 @@ class SalesController extends BaseController
                     $Payment_Sale_data = PaymentSale::where('sale_id', $sale_id)->get();
                     foreach ($Payment_Sale_data as $Payment_Sale) {
                         if ($Payment_Sale->Reglement == 'credit card') {
-                            $PaymentWithCreditCard = PaymentWithCreditCard::where('payment_id', $Payment_Sale->id)->first();
+                            $PaymentWithCreditCard = \App\Models\PaymentWithCreditCard::where('payment_id', $Payment_Sale->id)->first();
                             if ($PaymentWithCreditCard) {
                                 $PaymentWithCreditCard->delete();
                             }
@@ -2677,7 +2664,7 @@ if ((int) $user_auth->is_all_warehouses === 1) {
     public function edit(Request $request, $id)
     {
         if (SaleReturn::where('sale_id', $id)->where('deleted_at', '=', null)->exists()) {
-            return response()->json(['success' => false, 'Return exist for the Transaction' => false], 403);
+            throw \Illuminate\Validation\ValidationException::withMessages(['sale' => app()->getLocale() === 'en' ? 'This sale has a return: delete the return first.' : 'لهذه الفاتورة مرتجع: احذف المرتجع أولاً.']);
         } else {
             $this->authorizeForUser($request->user('api'), 'update', Sale::class);
             $user = Auth::user();
@@ -2702,10 +2689,7 @@ if ((int) $user_auth->is_all_warehouses === 1) {
                     ->toArray();
 
                 if (empty($Sale_data->warehouse_id) || ! in_array($Sale_data->warehouse_id, $warehouses_id)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                    ], 403);
+                    abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
                 }
             }
 
@@ -2953,10 +2937,7 @@ if ((int) $user_auth->is_all_warehouses === 1) {
                 ->toArray();
 
             if (empty($Quotation->warehouse_id) || ! in_array($Quotation->warehouse_id, $warehouses_id)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                ], 403);
+                abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
             }
         }
 
