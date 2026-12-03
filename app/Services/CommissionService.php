@@ -14,60 +14,142 @@ use Illuminate\Support\Facades\DB;
 class CommissionService
 {
     /**
-     * Calculate and create commission records for a sale.
-     * Called when a sale is completed (e.g. statut = completed).
+     * Calculate commission records for a sale. Kept for existing callers (sale
+     * create/update, payment, manual "calculate"): it now recalculates, so a
+     * later payment or edit is reflected instead of being skipped.
+     *
+     * @return SaleCommission[] rows created or changed
      */
     public function calculateForSale(Sale $sale): array
     {
+        return $this->recalculate($sale);
+    }
+
+    /**
+     * Bring the sale's commissions in line with the sale as it is now.
+     *
+     * - Pending rows are rewritten in place.
+     * - Approved/paid rows are never touched; a difference becomes a new pending
+     *   row (negative = clawback), so payouts already made stay auditable.
+     * - A deleted or no-longer-completed sale targets zero for every rule.
+     *
+     * Call after a sale is created/edited, a payment is added/removed, a return
+     * is created/edited/deleted for it.
+     *
+     * @return SaleCommission[] rows created or changed
+     */
+    public function recalculate(Sale $sale): array
+    {
+        return DB::transaction(function () use ($sale) {
+            $sale = Sale::withoutGlobalScopes()->lockForUpdate()->find($sale->id) ?? $sale;
+            $active = $sale->deleted_at === null && $sale->statut === 'completed';
+
+            return $this->apply($sale, $active ? $this->targets($sale) : []);
+        });
+    }
+
+    /** Sale deleted / cancelled: pending commission disappears, paid commission is clawed back. */
+    public function reverseForSale(Sale $sale): array
+    {
+        return DB::transaction(function () use ($sale) {
+            return $this->apply($sale, []);
+        });
+    }
+
+    /**
+     * Desired commission per "ruleId:agentId" for the sale as it stands.
+     *
+     * @return array<string, array{rule: CommissionRule, agent_id: int, program_id: int, base: float, amount: float}>
+     */
+    protected function targets(Sale $sale): array
+    {
+        $targets = [];
         $agent = $this->resolveAgentForSale($sale);
-        if (! $agent) {
-            return [];
-        }
 
-        $date = $sale->date ? Carbon::parse($sale->date) : now();
-        $programs = CommissionProgram::active()
-            ->validAt($date)
-            ->with(['commissionRules' => function ($q) use ($agent) {
-                $q->active()->forAgent($agent->id)->orderBy('priority', 'desc');
-            }])
-            ->get();
-
-        $created = [];
-        foreach ($programs as $program) {
-            foreach ($program->commissionRules as $rule) {
-                $baseAmount = $this->getBaseAmount($sale, $rule->source);
-                if ($baseAmount <= 0) {
-                    continue;
-                }
-                if ($rule->min_threshold !== null && (float) $rule->min_threshold > $baseAmount) {
-                    continue;
-                }
-                $commissionAmount = $this->computeCommission($baseAmount, $rule);
-                if ($commissionAmount <= 0) {
-                    continue;
-                }
-                $existing = SaleCommission::where('sale_id', $sale->id)
-                    ->where('commission_rule_id', $rule->id)
-                    ->where('sales_agent_id', $agent->id)
-                    ->exists();
-                if ($existing) {
-                    continue;
-                }
-                $sc = SaleCommission::create([
-                    'sale_id' => $sale->id,
-                    'sales_agent_id' => $agent->id,
-                    'commission_program_id' => $program->id,
-                    'commission_rule_id' => $rule->id,
-                    'base_amount' => $baseAmount,
-                    'commission_amount' => $commissionAmount,
-                    'status' => 'pending',
-                    'calculated_at' => now(),
-                ]);
-                $created[] = $sc;
+        // Rules that already produced a row keep being evaluated (with their own
+        // rule, even if since deactivated) so a return can claw them back.
+        $existing = SaleCommission::where('sale_id', $sale->id)->get(['commission_rule_id', 'sales_agent_id'])->toBase()->unique(fn ($r) => $r->commission_rule_id.':'.$r->sales_agent_id);
+        foreach ($existing as $row) {
+            $rule = CommissionRule::withTrashed()->find($row->commission_rule_id);
+            if ($rule && $agent && (int) $row->sales_agent_id === (int) $agent->id) {
+                $targets[$rule->id.':'.$agent->id] = $this->target($sale, $rule, (int) $agent->id);
             }
         }
 
-        return $created;
+        if ($agent) {
+            $date = $sale->date ? Carbon::parse($sale->date) : now();
+            $programs = CommissionProgram::active()->validAt($date)
+                ->with(['commissionRules' => fn ($q) => $q->active()->forAgent($agent->id)->orderBy('priority', 'desc')])
+                ->get();
+            foreach ($programs as $program) {
+                foreach ($program->commissionRules as $rule) {
+                    $targets[$rule->id.':'.$agent->id] = $this->target($sale, $rule, (int) $agent->id);
+                }
+            }
+        }
+
+        return $targets;
+    }
+
+    protected function target(Sale $sale, CommissionRule $rule, int $agentId): array
+    {
+        $base = $this->getBaseAmount($sale, $rule->source);
+        $amount = 0.0;
+        if ($base > 0 && ($rule->min_threshold === null || (float) $rule->min_threshold <= $base)) {
+            $amount = $this->computeCommission($base, $rule);
+        }
+
+        return ['rule' => $rule, 'agent_id' => $agentId, 'program_id' => (int) $rule->commission_program_id,
+            'base' => round($base, 4), 'amount' => round($amount, 4)];
+    }
+
+    /** Write the difference between $targets and the sale's current rows. */
+    protected function apply(Sale $sale, array $targets): array
+    {
+        $rows = SaleCommission::where('sale_id', $sale->id)->lockForUpdate()->get();
+        $keys = $rows->toBase()->map(fn ($r) => $r->commission_rule_id.':'.$r->sales_agent_id)->merge(array_keys($targets))->unique();
+        $changed = [];
+
+        foreach ($keys as $key) {
+            $mine = $rows->filter(fn ($r) => $r->commission_rule_id.':'.$r->sales_agent_id === $key);
+            $locked = (float) $mine->whereIn('status', ['approved', 'paid'])->sum('commission_amount');
+            $pending = $mine->where('status', 'pending')->values();
+            $target = $targets[$key] ?? null;
+            if ($target !== null && $mine->where('status', 'cancelled')->isNotEmpty()) {
+                continue; // a manager cancelled this commission: do not bring it back
+            }
+            $delta = round(($target['amount'] ?? 0.0) - $locked, 4);
+
+            foreach ($pending->slice(abs($delta) > 0.0001 ? 1 : 0) as $extra) {
+                $extra->delete();
+            }
+            if (abs($delta) <= 0.0001) {
+                continue;
+            }
+
+            $first = $mine->first();
+            $values = [
+                'base_amount' => $target['base'] ?? 0,
+                'commission_amount' => $delta,
+                'calculated_at' => now(),
+                'notes' => $locked != 0.0 ? 'Adjustment after sale change' : null,
+            ];
+            if ($pending->isNotEmpty()) {
+                $pending->first()->update($values);
+                $changed[] = $pending->first();
+            } else {
+                [$ruleId, $agentId] = array_map('intval', explode(':', $key));
+                $changed[] = SaleCommission::create($values + [
+                    'sale_id' => $sale->id,
+                    'sales_agent_id' => $agentId,
+                    'commission_program_id' => $target['program_id'] ?? (int) $first->commission_program_id,
+                    'commission_rule_id' => $ruleId,
+                    'status' => 'pending',
+                ]);
+            }
+        }
+
+        return $changed;
     }
 
     protected function resolveAgentForSale(Sale $sale): ?SalesAgent
@@ -81,15 +163,31 @@ class CommissionService
         return null;
     }
 
+    /**
+     * Commission base, net of VAT and shipping (they are not the agent's sale)
+     * and of received returns against this sale.
+     *  - sale_total:  net sale − net returns
+     *  - paid_amount: the paid share of the net sale − net returns
+     */
     protected function getBaseAmount(Sale $sale, string $source): float
     {
+        $grand = (float) $sale->GrandTotal;
+        $net = max(0.0, $grand - (float) $sale->TaxNet - (float) $sale->shipping);
+        $returned = (float) DB::table('sale_returns')
+            ->where('sale_id', $sale->id)->where('statut', 'received')->whereNull('deleted_at')
+            ->sum(DB::raw('GrandTotal - COALESCE(TaxNet,0) - COALESCE(shipping,0)'));
+
         switch ($source) {
             case 'paid_amount':
-                return (float) $sale->paid_amount;
+                $paidShare = $grand > 0 ? min(1.0, max(0.0, (float) $sale->paid_amount / $grand)) : 0.0;
+                $base = $net * $paidShare - $returned;
+                break;
             case 'sale_total':
             default:
-                return (float) $sale->GrandTotal;
+                $base = $net - $returned;
         }
+
+        return max(0.0, $base);
     }
 
     protected function computeCommission(float $baseAmount, CommissionRule $rule): float
