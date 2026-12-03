@@ -1437,6 +1437,7 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     Route::get('get_backup', 'BackupController@Get_Backup');
     Route::get('generate_new_backup', 'BackupController@Generate_Backup');
     Route::delete('delete_backup/{name}', 'BackupController@Delete_Backup');
+    Route::get('download_backup/{name}', 'BackupController@Download_Backup');
 
     // ------------------------------- System Health --------------------------\\
     Route::get('system_health', 'SystemHealthController@index');

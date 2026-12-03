@@ -146,7 +146,7 @@ class SystemHealthController extends Controller
 
     protected function getLastBackupDate(): ?array
     {
-        $dir = storage_path('app/public/backup');
+        $dir = config('backup.path');
         if (! is_dir($dir)) {
             return ['date' => null, 'human' => null, 'message' => 'Backup directory not found'];
         }

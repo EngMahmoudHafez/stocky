@@ -17,6 +17,11 @@
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'actions'">
+            <a-tooltip :title="$t('Download') || 'Download'">
+              <a-button type="text" size="small" :aria-label="$t('Download') || 'Download'" @click="download(record)">
+                <template #icon><DownloadOutlined /></template>
+              </a-button>
+            </a-tooltip>
             <a-tooltip :title="$t('Del')">
               <a-button type="text" size="small" danger @click="remove(record)">
                 <template #icon><DeleteOutlined /></template>
@@ -123,7 +128,7 @@
 import { ref, computed, createVNode, onMounted } from 'vue';
 import { message, Modal } from 'ant-design-vue';
 import { useI18n } from 'vue-i18n';
-import { CloudDownloadOutlined, DeleteOutlined, ExclamationCircleOutlined } from '@ant-design/icons-vue';
+import { CloudDownloadOutlined, DeleteOutlined, DownloadOutlined, ExclamationCircleOutlined } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
 
@@ -178,6 +183,16 @@ async function generate() {
     message.error(e?.data?.error || e?.data?.message || t('InvalidData'));
   } finally {
     generating.value = false;
+  }
+}
+
+// Backups are stored privately now; this authenticated endpoint is the only
+// way to fetch one (there is no public /storage/backup link any more).
+async function download(record) {
+  try {
+    await http.download(`download_backup/${encodeURIComponent(record.date)}`, record.date);
+  } catch (e) {
+    message.error(t('InvalidData'));
   }
 }
 

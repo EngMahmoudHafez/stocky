@@ -30,7 +30,8 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule)
     {
 
-        $schedule->command('database:backup');
+        // Daily (was unscheduled frequency = every minute once cron is set up).
+        $schedule->command('database:backup')->dailyAt('03:00')->withoutOverlapping();
 
         $schedule->command('assets:check-validation-due')->daily();
 

@@ -19,7 +19,7 @@ class BackupController extends Controller
 
         $data = [];
         $id = 0;
-        foreach (glob(storage_path().'/app/public/backup/*') as $filename) {
+        foreach ($this->backupFiles() as $filename) {
             $item['id'] = $id += 1;
             $item['date'] = basename($filename);
             $size = $this->formatSizeUnits(filesize($filename));
@@ -34,6 +34,41 @@ class BackupController extends Controller
             'totalRows' => $totalRows,
         ]);
 
+    }
+
+    // -------------------- Download Databse -------------\\
+    // Backups live in a private folder (config/backup.php); this authorized
+    // endpoint is the only way to fetch one.
+
+    public function Download_Backup(Request $request, $name)
+    {
+        $this->authorizeForUser($request->user('api'), 'backup', User::class);
+
+        $path = $this->backupPath($name);
+        abort_unless($path, 404);
+
+        return response()->download($path, basename($path), ['Content-Type' => 'application/sql']);
+    }
+
+    /** Dumps in the private folder, newest first. */
+    private function backupFiles(): array
+    {
+        $files = glob(config('backup.path').DIRECTORY_SEPARATOR.'*.sql') ?: [];
+        usort($files, fn ($a, $b) => filemtime($b) <=> filemtime($a));
+
+        return $files;
+    }
+
+    /** Resolve a client-supplied backup name to a file inside the folder, or null. */
+    private function backupPath($name): ?string
+    {
+        $name = basename((string) $name);
+        if (! preg_match('/^[A-Za-z0-9._-]+\.sql$/', $name)) {
+            return null;
+        }
+        $path = config('backup.path').DIRECTORY_SEPARATOR.$name;
+
+        return is_file($path) ? $path : null;
     }
 
     // -------------------- Generate Databse -------------\\
@@ -81,7 +116,7 @@ class BackupController extends Controller
         // Local backup remains the primary destination; cloud upload is optional and additive.
         $cloud = null;
         try {
-            $dir = storage_path().'/app/public/backup';
+            $dir = config('backup.path');
             
             // Ensure directory exists
             if (!is_dir($dir)) {
@@ -172,12 +207,12 @@ class BackupController extends Controller
 
         $this->authorizeForUser($request->user('api'), 'backup', User::class);
 
-        foreach (glob(storage_path().'/app/public/backup/*') as $filename) {
-            $path = storage_path().'/app/public/backup/'.basename($name);
-            if (file_exists($path)) {
-                @unlink($path);
-            }
+        $path = $this->backupPath($name);
+        if ($path) {
+            @unlink($path);
         }
+
+        return response()->json(['success' => (bool) $path]);
     }
 
     // -------------------- Fomrmat units -------------\\
