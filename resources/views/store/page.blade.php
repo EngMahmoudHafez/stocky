@@ -11,7 +11,7 @@
   <article class="max-w-3xl mx-auto">
     <h1 class="text-3xl lg:text-4xl font-bold text-fg-primary mb-6">{{ $page->title }}</h1>
     <div class="cms-content text-fg-secondary leading-relaxed">
-      {!! $page->content ?: '<p class="text-fg-muted">'.e(__('messages.NoContent')).'</p>' !!}
+      {!! $page->content ? \App\Support\SafeHtml::clean($page->content) : '<p class="text-fg-muted">'.e(__('messages.NoContent')).'</p>' !!}
     </div>
   </article>
 </div>

@@ -27,9 +27,9 @@ use Illuminate\Support\Facades\Route;
 
 Route::prefix('api/portal')->middleware(['web', 'portal.auth', 'throttle:60,1'])->group(function () {
     // Public - no auth (portal login / set password only)
-    Route::post('login', [PortalAuthController::class, 'login']);
+    Route::post('login', [PortalAuthController::class, 'login'])->middleware('throttle:10,1');
     Route::get('validate-invite', [PortalAuthController::class, 'validateInviteToken']);
-    Route::post('set-password', [PortalAuthController::class, 'setPassword']);
+    Route::post('set-password', [PortalAuthController::class, 'setPassword'])->middleware('throttle:10,1');
 
     // Protected - portal guard only (separate from admin and store)
     Route::middleware('auth:portal')->group(function () {

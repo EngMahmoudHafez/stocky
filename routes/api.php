@@ -55,13 +55,13 @@ Route::get('/ping', function () {
 Route::group([
     'prefix' => 'password',
 ], function () {
-    Route::post('create', 'PasswordResetController@create');
-    Route::post('reset', 'PasswordResetController@reset');
+    Route::post('create', 'PasswordResetController@create')->middleware('throttle:5,10');
+    Route::post('reset', 'PasswordResetController@reset')->middleware('throttle:5,10');
 });
 
-Route::get('/products_clean_names', 'ProductsController@cleanNames');
+// products_clean_names removed: an anonymous GET that rewrote product names.
 
-Route::post('getAccessToken', 'AuthController@getAccessToken');
+Route::post('getAccessToken', 'AuthController@getAccessToken')->middleware('throttle:5,1');
 
 Route::get('/get-logo-setting', function () {
     $setting = \App\Models\Setting::first();
@@ -1649,7 +1649,9 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety'])->group(function (
 });
 
 // Public minimal endpoints for customer display (no auth)
-Route::post('pos/customer-display/broadcast', [CustomerDisplayController::class, 'broadcastCart']);
+// Only a signed-in POS may push a cart to the display; the display screen
+// itself is not signed in, so reading the last cart stays public.
+Route::post('pos/customer-display/broadcast', [CustomerDisplayController::class, 'broadcastCart'])->middleware(['auth:api', 'Is_Active']);
 Route::get('pos/customer-display/last-cart', [CustomerDisplayController::class, 'lastCart']);
 
 // -------------------------------  Print & PDF ------------------------\\
