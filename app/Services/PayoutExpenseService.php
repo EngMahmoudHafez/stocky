@@ -61,7 +61,6 @@ class PayoutExpenseService
             return;
         }
         $expense->forceFill(['deleted_at' => now()])->save();
-        \App\Services\AccountingV2\AccountingHelper::reverseExpense($expense);
     }
 
     /**

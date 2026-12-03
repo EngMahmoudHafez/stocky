@@ -38,217 +38,68 @@ class AccountingV2ServiceProvider extends ServiceProvider
 
     protected function registerModelObservers(): void
     {
-        // Softly dispatch domain events from model lifecycle without touching controllers
+        // Documents. Most controllers soft-delete with ->update(['deleted_at' => …]),
+        // which fires "updated", not "deleted": that change has to dispatch the
+        // Deleted event or nothing is ever reversed. A restore re-posts.
+        $this->observeDocument(\App\Models\Sale::class, \App\Events\SaleCreated::class, \App\Events\SaleUpdated::class, \App\Events\SaleDeleted::class);
+        $this->observeDocument(\App\Models\Purchase::class, \App\Events\PurchaseCreated::class, \App\Events\PurchaseUpdated::class, \App\Events\PurchaseDeleted::class);
+        $this->observeDocument(\App\Models\Expense::class, \App\Events\ExpenseCreated::class, \App\Events\ExpenseUpdated::class, \App\Events\ExpenseDeleted::class, ['amount', 'account_id', 'date']);
+        $this->observeDocument(\App\Models\SaleReturn::class, \App\Events\SaleReturned::class, \App\Events\SaleReturnUpdated::class, \App\Events\SaleReturnDeleted::class);
+        $this->observeDocument(\App\Models\PurchaseReturn::class, \App\Events\PurchaseReturnCreated::class, \App\Events\PurchaseReturnUpdated::class, \App\Events\PurchaseReturnDeleted::class);
+
+        // Payments (SoftDeletes models): ->delete() fires "deleted", ->update(['deleted_at'])
+        // fires "updated"; both reverse. Reversal nets what was posted, so both firing is harmless.
+        $this->observePayment(\App\Models\PaymentSale::class, \App\Events\PaymentCreated::class, \App\Events\PaymentDeleted::class);
+        $this->observePayment(\App\Models\PaymentPurchase::class, \App\Events\PaymentPurchaseCreated::class, \App\Events\PaymentPurchaseDeleted::class);
+        $this->observePayment(\App\Models\PaymentSaleReturns::class, \App\Events\PaymentSaleReturnCreated::class, \App\Events\PaymentSaleReturnDeleted::class);
+        $this->observePayment(\App\Models\PaymentPurchaseReturns::class, \App\Events\PaymentPurchaseReturnCreated::class, \App\Events\PaymentPurchaseReturnDeleted::class);
+
+        // Kept for webhooks; the ledger posts nothing on shift opening (see AccountingHelper).
+        if (class_exists(\App\Models\CashRegister::class)) {
+            \App\Models\CashRegister::created(fn ($register) => $this->dispatch(new \App\Events\CashRegisterOpened($register)));
+        }
+    }
+
+    /** Fields whose change alters what a document posts. */
+    private const POSTED_FIELDS = ['GrandTotal', 'TaxNet', 'shipping', 'statut', 'date', 'warehouse_id', 'client_id', 'provider_id'];
+
+    private function observeDocument(string $model, string $created, string $updated, string $deleted, array $fields = self::POSTED_FIELDS): void
+    {
+        if (! class_exists($model)) {
+            return;
+        }
+        $model::created(fn ($m) => $this->dispatch(new $created($m)));
+        $model::updated(function ($m) use ($created, $updated, $deleted, $fields) {
+            if ($m->wasChanged('deleted_at')) {
+                $this->dispatch($m->deleted_at !== null ? new $deleted($m) : new $created($m));
+            } elseif ($m->deleted_at === null && $m->wasChanged($fields)) {
+                $this->dispatch(new $updated($m));
+            }
+        });
+        $model::deleted(fn ($m) => $this->dispatch(new $deleted($m)));
+    }
+
+    private function observePayment(string $model, string $created, string $deleted): void
+    {
+        if (! class_exists($model)) {
+            return;
+        }
+        $model::created(fn ($m) => $this->dispatch(new $created($m)));
+        $model::updated(function ($m) use ($deleted) {
+            if ($m->wasChanged('deleted_at') && $m->deleted_at !== null) {
+                $this->dispatch(new $deleted($m));
+            }
+        });
+        $model::deleted(fn ($m) => $this->dispatch(new $deleted($m)));
+    }
+
+    /** A failing listener must not break the request, but it is an error, not a warning. */
+    private function dispatch(object $event): void
+    {
         try {
-            if (class_exists(\App\Models\Sale::class)) {
-                \App\Models\Sale::created(function ($sale) {
-                    try {
-                        event(new \App\Events\SaleCreated($sale));
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] SaleCreated dispatch failed: '.$e->getMessage());
-                    }
-                });
-                \App\Models\Sale::updated(function ($sale) {
-                    try {
-                        if (method_exists($sale, 'wasChanged') && $sale->wasChanged('GrandTotal')) {
-                            event(new \App\Events\SaleUpdated($sale));
-                        }
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] SaleUpdated dispatch failed: '.$e->getMessage());
-                    }
-                });
-                \App\Models\Sale::deleted(function ($sale) {
-                    try {
-                        event(new \App\Events\SaleDeleted($sale));
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] SaleDeleted dispatch failed: '.$e->getMessage());
-                    }
-                });
-            }
-            if (class_exists(\App\Models\Purchase::class)) {
-                \App\Models\Purchase::created(function ($purchase) {
-                    try {
-                        event(new \App\Events\PurchaseCreated($purchase));
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] PurchaseCreated dispatch failed: '.$e->getMessage());
-                    }
-                });
-                \App\Models\Purchase::updated(function ($purchase) {
-                    try {
-                        if (method_exists($purchase, 'wasChanged') && $purchase->wasChanged('GrandTotal')) {
-                            event(new \App\Events\PurchaseUpdated($purchase));
-                        }
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] PurchaseUpdated dispatch failed: '.$e->getMessage());
-                    }
-                });
-                \App\Models\Purchase::deleted(function ($purchase) {
-                    try {
-                        event(new \App\Events\PurchaseDeleted($purchase));
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] PurchaseDeleted dispatch failed: '.$e->getMessage());
-                    }
-                });
-            }
-            if (class_exists(\App\Models\Expense::class)) {
-                \App\Models\Expense::created(function ($expense) {
-                    try {
-                        event(new \App\Events\ExpenseCreated($expense));
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] ExpenseCreated dispatch failed: '.$e->getMessage());
-                    }
-                });
-                \App\Models\Expense::updated(function ($expense) {
-                    try {
-                        if (method_exists($expense, 'wasChanged') && $expense->wasChanged('amount')) {
-                            event(new \App\Events\ExpenseUpdated($expense));
-                        }
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] ExpenseUpdated dispatch failed: '.$e->getMessage());
-                    }
-                });
-                \App\Models\Expense::deleted(function ($expense) {
-                    try {
-                        event(new \App\Events\ExpenseDeleted($expense));
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] ExpenseDeleted dispatch failed: '.$e->getMessage());
-                    }
-                });
-            }
-            if (class_exists(\App\Models\SaleReturn::class)) {
-                \App\Models\SaleReturn::created(function ($saleReturn) {
-                    try {
-                        event(new \App\Events\SaleReturned($saleReturn));
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] SaleReturned dispatch failed: '.$e->getMessage());
-                    }
-                });
-                \App\Models\SaleReturn::updated(function ($saleReturn) {
-                    try {
-                        if (method_exists($saleReturn, 'wasChanged') && $saleReturn->wasChanged('GrandTotal')) {
-                            event(new \App\Events\SaleReturnUpdated($saleReturn));
-                        }
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] SaleReturnUpdated dispatch failed: '.$e->getMessage());
-                    }
-                });
-                \App\Models\SaleReturn::deleted(function ($saleReturn) {
-                    try {
-                        event(new \App\Events\SaleReturnDeleted($saleReturn));
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] SaleReturnDeleted dispatch failed: '.$e->getMessage());
-                    }
-                });
-            }
-            if (class_exists(\App\Models\PurchaseReturn::class)) {
-                \App\Models\PurchaseReturn::created(function ($purchaseReturn) {
-                    try {
-                        event(new \App\Events\PurchaseReturnCreated($purchaseReturn));
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] PurchaseReturnCreated dispatch failed: '.$e->getMessage());
-                    }
-                });
-                \App\Models\PurchaseReturn::updated(function ($purchaseReturn) {
-                    try {
-                        if (method_exists($purchaseReturn, 'wasChanged') && $purchaseReturn->wasChanged('GrandTotal')) {
-                            event(new \App\Events\PurchaseReturnUpdated($purchaseReturn));
-                        }
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] PurchaseReturnUpdated dispatch failed: '.$e->getMessage());
-                    }
-                });
-                \App\Models\PurchaseReturn::deleted(function ($purchaseReturn) {
-                    try {
-                        event(new \App\Events\PurchaseReturnDeleted($purchaseReturn));
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] PurchaseReturnDeleted dispatch failed: '.$e->getMessage());
-                    }
-                });
-            }
-            if (class_exists(\App\Models\PaymentSaleReturns::class)) {
-                \App\Models\PaymentSaleReturns::created(function ($payment) {
-                    try {
-                        event(new \App\Events\PaymentSaleReturnCreated($payment));
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] PaymentSaleReturnCreated dispatch failed: '.$e->getMessage());
-                    }
-                });
-                \App\Models\PaymentSaleReturns::updated(function ($payment) {
-                    try {
-                        if (method_exists($payment, 'wasChanged') && $payment->wasChanged('deleted_at') && ! is_null($payment->deleted_at)) {
-                            event(new \App\Events\PaymentSaleReturnDeleted($payment));
-                        }
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] PaymentSaleReturnDeleted dispatch failed: '.$e->getMessage());
-                    }
-                });
-            }
-            if (class_exists(\App\Models\PaymentPurchaseReturns::class)) {
-                \App\Models\PaymentPurchaseReturns::created(function ($payment) {
-                    try {
-                        event(new \App\Events\PaymentPurchaseReturnCreated($payment));
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] PaymentPurchaseReturnCreated dispatch failed: '.$e->getMessage());
-                    }
-                });
-                \App\Models\PaymentPurchaseReturns::updated(function ($payment) {
-                    try {
-                        if (method_exists($payment, 'wasChanged') && $payment->wasChanged('deleted_at') && ! is_null($payment->deleted_at)) {
-                            event(new \App\Events\PaymentPurchaseReturnDeleted($payment));
-                        }
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] PaymentPurchaseReturnDeleted dispatch failed: '.$e->getMessage());
-                    }
-                });
-            }
-            if (class_exists(\App\Models\CashRegister::class)) {
-                \App\Models\CashRegister::created(function ($cashRegister) {
-                    try {
-                        event(new \App\Events\CashRegisterOpened($cashRegister));
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] CashRegisterOpened dispatch failed: '.$e->getMessage());
-                    }
-                });
-            }
-            // Dispatch PaymentCreated when a PaymentSale is created
-            if (class_exists(\App\Models\PaymentSale::class)) {
-                \App\Models\PaymentSale::created(function ($payment) {
-                    try {
-                        event(new \App\Events\PaymentCreated($payment));
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] PaymentCreated dispatch failed: '.$e->getMessage());
-                    }
-                });
-                \App\Models\PaymentSale::updated(function ($payment) {
-                    try {
-                        if (method_exists($payment, 'wasChanged') && $payment->wasChanged('deleted_at') && ! is_null($payment->deleted_at)) {
-                            event(new \App\Events\PaymentDeleted($payment));
-                        }
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] PaymentDeleted dispatch failed: '.$e->getMessage());
-                    }
-                });
-            }
-            if (class_exists(\App\Models\PaymentPurchase::class)) {
-                \App\Models\PaymentPurchase::created(function ($payment) {
-                    try {
-                        event(new \App\Events\PaymentPurchaseCreated($payment));
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] PaymentPurchaseCreated dispatch failed: '.$e->getMessage());
-                    }
-                });
-                \App\Models\PaymentPurchase::updated(function ($payment) {
-                    try {
-                        if (method_exists($payment, 'wasChanged') && $payment->wasChanged('deleted_at') && ! is_null($payment->deleted_at)) {
-                            event(new \App\Events\PaymentPurchaseDeleted($payment));
-                        }
-                    } catch (\Throwable $e) {
-                        Log::warning('[AccountingV2] PaymentPurchaseDeleted dispatch failed: '.$e->getMessage());
-                    }
-                });
-            }
+            event($event);
         } catch (\Throwable $e) {
-            Log::warning('[AccountingV2] Observer registration failed: '.$e->getMessage());
+            Log::error('[AccountingV2] '.class_basename($event).' dispatch failed: '.$e->getMessage(), ['exception' => $e]);
         }
     }
 }

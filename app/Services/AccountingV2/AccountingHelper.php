@@ -16,217 +16,283 @@ use Illuminate\Support\Facades\Schema;
  */
 class AccountingHelper
 {
+    /* ------------------------------------------------------------------
+     | Documents: sale, sale return, purchase, purchase return, expense.
+     |
+     | A document is always posted whole from its current database state.
+     | An edit reverses everything posted for it and posts it again; a
+     | delete only reverses (reversal nets what was posted, so repeating it
+     | is harmless). Posting waits for the surrounding transaction to
+     | commit: the header row is saved, and its event fires, before its
+     | detail lines exist, and COGS needs the lines.
+     * ------------------------------------------------------------------ */
+
+    /** Chart-of-accounts codes used by automatic posting (created on demand). */
+    public const ACCOUNTS = [
+        'cash' => ['1000-CASH', 'Cash', 'asset'],
+        'ar' => ['1100-AR', 'Accounts Receivable', 'asset'],
+        'inventory' => ['1200-INV', 'Inventory', 'asset'],
+        'vat_in' => ['1300-VAT-IN', 'VAT Recoverable', 'asset'],
+        'ap' => ['2100-AP', 'Accounts Payable', 'liability'],
+        'vat_out' => ['2200-VAT-OUT', 'VAT Payable', 'liability'],
+        'revenue' => ['4000-REV', 'Sales Revenue', 'income'],
+        'returns' => ['4010-RET', 'Sales Returns', 'income'],
+        'shipping_income' => ['4020-SHIP', 'Shipping Income', 'income'],
+        'cogs' => ['5100-COGS', 'Cost of Goods Sold', 'expense'],
+        'expense' => ['EXP', 'Expenses', 'expense'],
+    ];
+
     public static function fromSale($sale): void
     {
-        self::safe(function () use ($sale) {
-            $arCoaId = self::getOrCreateCoa('1100-AR', 'Accounts Receivable', 'asset');
-            $revCoaId = self::getOrCreateCoa('4000-REV', 'Sales Revenue', 'income');
-            $amount = (float) ($sale->GrandTotal ?? 0);
-            if ($amount <= 0) {
-                return;
-            }
-            self::createBalancedEntry([
-                'journal' => [
-                    'date' => self::dateFrom($sale->date ?? null),
-                    'description' => 'Sale #'.($sale->Ref ?? $sale->id ?? ''),
-                    'reference_type' => 'sale',
-                    'reference_id' => $sale->id ?? null,
-                ],
-                'lines' => [
-                    ['coa_id' => $arCoaId,  'debit' => $amount, 'credit' => 0,       'memo' => 'Accounts Receivable'],
-                    ['coa_id' => $revCoaId, 'debit' => 0,       'credit' => $amount, 'memo' => 'Sales Revenue'],
-                ],
-            ]);
-        });
-    }
-
-    public static function fromPurchase($purchase): void
-    {
-        self::safe(function () use ($purchase) {
-            $invCoaId = self::getOrCreateCoa('1200-INV', 'Inventory', 'asset');
-            $apCoaId = self::getOrCreateCoa('2100-AP', 'Accounts Payable', 'liability');
-            $amount = (float) ($purchase->GrandTotal ?? 0);
-            if ($amount <= 0) {
-                return;
-            }
-            self::createBalancedEntry([
-                'journal' => [
-                    'date' => self::dateFrom($purchase->date ?? null),
-                    'description' => 'Purchase #'.($purchase->Ref ?? $purchase->id ?? ''),
-                    'reference_type' => 'purchase',
-                    'reference_id' => $purchase->id ?? null,
-                ],
-                'lines' => [
-                    ['coa_id' => $invCoaId, 'debit' => $amount, 'credit' => 0,       'memo' => 'Inventory'],
-                    ['coa_id' => $apCoaId,  'debit' => 0,       'credit' => $amount, 'memo' => 'Accounts Payable'],
-                ],
-            ]);
-        });
-    }
-
-    public static function fromSaleReturn($saleReturn): void
-    {
-        self::safe(function () use ($saleReturn) {
-            $arCoaId = self::getOrCreateCoa('1100-AR', 'Accounts Receivable', 'asset');
-            $retCoaId = self::getOrCreateCoa('4010-RET', 'Sales Returns', 'income');
-            $amount = (float) ($saleReturn->GrandTotal ?? 0);
-            if ($amount <= 0) {
-                return;
-            }
-            self::createBalancedEntry([
-                'journal' => [
-                    'date' => self::dateFrom($saleReturn->date ?? null),
-                    'description' => 'Sale Return #'.($saleReturn->Ref ?? $saleReturn->id ?? ''),
-                    'reference_type' => 'sale_return',
-                    'reference_id' => $saleReturn->id ?? null,
-                ],
-                'lines' => [
-                    ['coa_id' => $retCoaId, 'debit' => $amount, 'credit' => 0,       'memo' => 'Sales Return'],
-                    ['coa_id' => $arCoaId,  'debit' => 0,       'credit' => $amount, 'memo' => 'Reduce A/R'],
-                ],
-            ]);
-        });
+        self::afterCommit(fn () => self::postSale((int) ($sale->id ?? 0)));
     }
 
     public static function fromSaleAdjustment($sale): void
     {
-        self::safe(function () use ($sale) {
-            $current = self::getPostedAmount('sale', $sale->id ?? 0);
-            $target = (float) ($sale->GrandTotal ?? 0);
-            $delta = round($target - $current, 6);
-            if (abs($delta) <= 0.0001) {
-                return;
-            }
-            $arCoaId = self::getOrCreateCoa('1100-AR', 'Accounts Receivable', 'asset');
-            $revCoaId = self::getOrCreateCoa('4000-REV', 'Sales Revenue', 'income');
-            if ($delta > 0) {
-                self::createBalancedEntry([
-                    'journal' => [
-                        'date' => self::dateFrom($sale->date ?? null),
-                        'description' => 'Sale Adjustment #'.($sale->Ref ?? $sale->id ?? ''),
-                        'reference_type' => 'sale',
-                        'reference_id' => $sale->id ?? null,
-                    ],
-                    'lines' => [
-                        ['coa_id' => $arCoaId,  'debit' => $delta, 'credit' => 0,      'memo' => 'A/R Adj'],
-                        ['coa_id' => $revCoaId, 'debit' => 0,      'credit' => $delta, 'memo' => 'Revenue Adj'],
-                    ],
-                ]);
-            } else {
-                $delta = abs($delta);
-                self::createBalancedEntry([
-                    'journal' => [
-                        'date' => self::dateFrom($sale->date ?? null),
-                        'description' => 'Sale Adjustment #'.($sale->Ref ?? $sale->id ?? ''),
-                        'reference_type' => 'sale',
-                        'reference_id' => $sale->id ?? null,
-                    ],
-                    'lines' => [
-                        ['coa_id' => $revCoaId, 'debit' => $delta, 'credit' => 0,      'memo' => 'Revenue Adj'],
-                        ['coa_id' => $arCoaId,  'debit' => 0,      'credit' => $delta, 'memo' => 'A/R Adj'],
-                    ],
-                ]);
-            }
-        });
-    }
-
-    public static function fromPurchaseAdjustment($purchase): void
-    {
-        self::safe(function () use ($purchase) {
-            $current = self::getPostedAmount('purchase', $purchase->id ?? 0);
-            $target = (float) ($purchase->GrandTotal ?? 0);
-            $delta = round($target - $current, 6);
-            if (abs($delta) <= 0.0001) {
-                return;
-            }
-            $invCoaId = self::getOrCreateCoa('1200-INV', 'Inventory', 'asset');
-            $apCoaId = self::getOrCreateCoa('2100-AP', 'Accounts Payable', 'liability');
-            if ($delta > 0) {
-                self::createBalancedEntry([
-                    'journal' => [
-                        'date' => self::dateFrom($purchase->date ?? null),
-                        'description' => 'Purchase Adjustment #'.($purchase->Ref ?? $purchase->id ?? ''),
-                        'reference_type' => 'purchase',
-                        'reference_id' => $purchase->id ?? null,
-                    ],
-                    'lines' => [
-                        ['coa_id' => $invCoaId, 'debit' => $delta, 'credit' => 0,      'memo' => 'Inventory Adj'],
-                        ['coa_id' => $apCoaId,  'debit' => 0,      'credit' => $delta, 'memo' => 'A/P Adj'],
-                    ],
-                ]);
-            } else {
-                $delta = abs($delta);
-                self::createBalancedEntry([
-                    'journal' => [
-                        'date' => self::dateFrom($purchase->date ?? null),
-                        'description' => 'Purchase Adjustment #'.($purchase->Ref ?? $purchase->id ?? ''),
-                        'reference_type' => 'purchase',
-                        'reference_id' => $purchase->id ?? null,
-                    ],
-                    'lines' => [
-                        ['coa_id' => $apCoaId,  'debit' => $delta, 'credit' => 0,      'memo' => 'A/P Adj'],
-                        ['coa_id' => $invCoaId, 'debit' => 0,      'credit' => $delta, 'memo' => 'Inventory Adj'],
-                    ],
-                ]);
-            }
-        });
-    }
-
-    public static function fromExpenseAdjustment($expense): void
-    {
-        self::safe(function () use ($expense) {
-            $current = self::getPostedAmount('expense', $expense->id ?? 0);
-            $target = (float) ($expense->amount ?? $expense->total ?? 0);
-            $delta = round($target - $current, 6);
-            if (abs($delta) <= 0.0001) {
-                return;
-            }
-            $cashCoaId = self::getOrCreateCoaForLegacyAccount($expense->account_id);
-            $expenseCoaId = self::getOrCreateCoa('EXP', 'Expenses', 'expense');
-            if ($delta > 0) {
-                self::createBalancedEntry([
-                    'journal' => [
-                        'date' => self::dateFrom($expense->date ?? null),
-                        'description' => 'Expense Adjustment #'.($expense->id ?? ''),
-                        'reference_type' => 'expense',
-                        'reference_id' => $expense->id ?? null,
-                    ],
-                    'lines' => [
-                        ['coa_id' => $expenseCoaId, 'debit' => $delta, 'credit' => 0,      'memo' => 'Expense Adj'],
-                        ['coa_id' => $cashCoaId,    'debit' => 0,      'credit' => $delta, 'memo' => 'Cash Adj'],
-                    ],
-                ]);
-            } else {
-                $delta = abs($delta);
-                self::createBalancedEntry([
-                    'journal' => [
-                        'date' => self::dateFrom($expense->date ?? null),
-                        'description' => 'Expense Adjustment #'.($expense->id ?? ''),
-                        'reference_type' => 'expense',
-                        'reference_id' => $expense->id ?? null,
-                    ],
-                    'lines' => [
-                        ['coa_id' => $cashCoaId,    'debit' => $delta, 'credit' => 0,      'memo' => 'Cash Adj'],
-                        ['coa_id' => $expenseCoaId, 'debit' => 0,      'credit' => $delta, 'memo' => 'Expense Adj'],
-                    ],
-                ]);
-            }
-        });
+        self::afterCommit(fn () => self::repost('sale', (int) ($sale->id ?? 0), fn ($id) => self::postSale($id)));
     }
 
     public static function reverseSale($sale): void
     {
-        self::reverseByReference('sale', $sale->id ?? 0, 'Reverse Sale #'.($sale->Ref ?? $sale->id ?? ''));
+        self::afterCommit(fn () => self::reverseByReference('sale', (int) ($sale->id ?? 0), 'Reverse Sale #'.($sale->Ref ?? $sale->id ?? '')));
+    }
+
+    public static function fromSaleReturn($saleReturn): void
+    {
+        self::afterCommit(fn () => self::postSaleReturn((int) ($saleReturn->id ?? 0)));
+    }
+
+    public static function fromSaleReturnAdjustment($saleReturn): void
+    {
+        self::afterCommit(fn () => self::repost('sale_return', (int) ($saleReturn->id ?? 0), fn ($id) => self::postSaleReturn($id)));
+    }
+
+    public static function reverseSaleReturn($saleReturn): void
+    {
+        self::afterCommit(fn () => self::reverseByReference('sale_return', (int) ($saleReturn->id ?? 0), 'Reverse Sale Return #'.($saleReturn->Ref ?? $saleReturn->id ?? '')));
+    }
+
+    public static function fromPurchase($purchase): void
+    {
+        self::afterCommit(fn () => self::postPurchase((int) ($purchase->id ?? 0)));
+    }
+
+    public static function fromPurchaseAdjustment($purchase): void
+    {
+        self::afterCommit(fn () => self::repost('purchase', (int) ($purchase->id ?? 0), fn ($id) => self::postPurchase($id)));
     }
 
     public static function reversePurchase($purchase): void
     {
-        self::reverseByReference('purchase', $purchase->id ?? 0, 'Reverse Purchase #'.($purchase->Ref ?? $purchase->id ?? ''));
+        self::afterCommit(fn () => self::reverseByReference('purchase', (int) ($purchase->id ?? 0), 'Reverse Purchase #'.($purchase->Ref ?? $purchase->id ?? '')));
+    }
+
+    public static function fromPurchaseReturn($purchaseReturn): void
+    {
+        self::afterCommit(fn () => self::postPurchaseReturn((int) ($purchaseReturn->id ?? 0)));
+    }
+
+    public static function fromPurchaseReturnAdjustment($purchaseReturn): void
+    {
+        self::afterCommit(fn () => self::repost('purchase_return', (int) ($purchaseReturn->id ?? 0), fn ($id) => self::postPurchaseReturn($id)));
+    }
+
+    public static function reversePurchaseReturn($purchaseReturn): void
+    {
+        self::afterCommit(fn () => self::reverseByReference('purchase_return', (int) ($purchaseReturn->id ?? 0), 'Reverse Purchase Return #'.($purchaseReturn->Ref ?? $purchaseReturn->id ?? '')));
+    }
+
+    public static function fromExpense($expense): void
+    {
+        self::afterCommit(fn () => self::postExpense((int) ($expense->id ?? 0)));
+    }
+
+    public static function fromExpenseAdjustment($expense): void
+    {
+        self::afterCommit(fn () => self::repost('expense', (int) ($expense->id ?? 0), fn ($id) => self::postExpense($id)));
     }
 
     public static function reverseExpense($expense): void
     {
-        self::reverseByReference('expense', $expense->id ?? 0, 'Reverse Expense #'.($expense->id ?? ''));
+        self::afterCommit(fn () => self::reverseByReference('expense', (int) ($expense->id ?? 0), 'Reverse Expense #'.($expense->id ?? '')));
+    }
+
+    /**
+     * Completed sale: Dr A/R (GrandTotal); Cr revenue (net of VAT and shipping),
+     * Cr VAT payable, Cr shipping income; Dr COGS / Cr inventory at cost.
+     */
+    public static function postSale(int $saleId): void
+    {
+        self::safe(function () use ($saleId) {
+            $sale = DB::table('sales')->where('id', $saleId)->first();
+            if (! $sale || $sale->deleted_at !== null || $sale->statut !== 'completed') {
+                return;
+            }
+            [$grand, $tax, $ship] = self::totals($sale);
+            if ($grand <= 0) {
+                return;
+            }
+            $cost = self::costOfLines('sale_details', 'sale_id', $saleId);
+            self::createBalancedEntry([
+                'journal' => self::journal($sale->date, 'Sale #'.($sale->Ref ?? $saleId), 'sale', $saleId),
+                'lines' => array_merge(
+                    [self::dr('ar', $grand, 'Accounts Receivable'), self::cr('revenue', $grand - $tax - $ship, 'Sales Revenue (net)')],
+                    $tax != 0.0 ? [self::cr('vat_out', $tax, 'VAT Payable')] : [],
+                    $ship != 0.0 ? [self::cr('shipping_income', $ship, 'Shipping')] : [],
+                    $cost > 0 ? [self::dr('cogs', $cost, 'Cost of Goods Sold'), self::cr('inventory', $cost, 'Inventory relief')] : [],
+                ),
+            ]);
+        });
+    }
+
+    /** Received sale return: mirror of a sale, and the goods go back into inventory at cost. */
+    public static function postSaleReturn(int $returnId): void
+    {
+        self::safe(function () use ($returnId) {
+            $return = DB::table('sale_returns')->where('id', $returnId)->first();
+            if (! $return || $return->deleted_at !== null || $return->statut !== 'received') {
+                return;
+            }
+            [$grand, $tax, $ship] = self::totals($return);
+            if ($grand <= 0) {
+                return;
+            }
+            $cost = self::costOfLines('sale_return_details', 'sale_return_id', $returnId);
+            self::createBalancedEntry([
+                'journal' => self::journal($return->date, 'Sale Return #'.($return->Ref ?? $returnId), 'sale_return', $returnId),
+                'lines' => array_merge(
+                    [self::dr('returns', $grand - $tax - $ship, 'Sales Return (net)'), self::cr('ar', $grand, 'Reduce A/R')],
+                    $tax != 0.0 ? [self::dr('vat_out', $tax, 'VAT Payable reversed')] : [],
+                    $ship != 0.0 ? [self::dr('shipping_income', $ship, 'Shipping reversed')] : [],
+                    $cost > 0 ? [self::dr('inventory', $cost, 'Back to inventory'), self::cr('cogs', $cost, 'COGS reversed')] : [],
+                ),
+            ]);
+        });
+    }
+
+    /** Received purchase: Dr inventory (net of VAT), Dr VAT recoverable; Cr A/P. */
+    public static function postPurchase(int $purchaseId): void
+    {
+        self::safe(function () use ($purchaseId) {
+            $purchase = DB::table('purchases')->where('id', $purchaseId)->first();
+            if (! $purchase || $purchase->deleted_at !== null || $purchase->statut !== 'received') {
+                return;
+            }
+            [$grand, $tax] = self::totals($purchase);
+            if ($grand <= 0) {
+                return;
+            }
+            self::createBalancedEntry([
+                'journal' => self::journal($purchase->date, 'Purchase #'.($purchase->Ref ?? $purchaseId), 'purchase', $purchaseId),
+                'lines' => array_merge(
+                    [self::dr('inventory', $grand - $tax, 'Inventory'), self::cr('ap', $grand, 'Accounts Payable')],
+                    $tax != 0.0 ? [self::dr('vat_in', $tax, 'VAT Recoverable')] : [],
+                ),
+            ]);
+        });
+    }
+
+    /** Completed purchase return: Dr A/P; Cr inventory (net of VAT), Cr VAT recoverable. */
+    public static function postPurchaseReturn(int $returnId): void
+    {
+        self::safe(function () use ($returnId) {
+            $return = DB::table('purchase_returns')->where('id', $returnId)->first();
+            if (! $return || $return->deleted_at !== null || $return->statut !== 'completed') {
+                return;
+            }
+            [$grand, $tax] = self::totals($return);
+            if ($grand <= 0) {
+                return;
+            }
+            self::createBalancedEntry([
+                'journal' => self::journal($return->date, 'Purchase Return #'.($return->Ref ?? $returnId), 'purchase_return', $returnId),
+                'lines' => array_merge(
+                    [self::dr('ap', $grand, 'Reduce A/P'), self::cr('inventory', $grand - $tax, 'Inventory out')],
+                    $tax != 0.0 ? [self::cr('vat_in', $tax, 'VAT Recoverable reversed')] : [],
+                ),
+            ]);
+        });
+    }
+
+    /** Expense: Dr expenses; Cr the paying account (or Cash when none was chosen). */
+    public static function postExpense(int $expenseId): void
+    {
+        self::safe(function () use ($expenseId) {
+            $expense = DB::table('expenses')->where('id', $expenseId)->first();
+            if (! $expense || $expense->deleted_at !== null) {
+                return;
+            }
+            $amount = round((float) $expense->amount, 2);
+            if ($amount <= 0) {
+                return;
+            }
+            $cashCoaId = self::getOrCreateCoaForLegacyAccount($expense->account_id) ?: self::coa('cash');
+            self::createBalancedEntry([
+                'journal' => self::journal($expense->date, 'Expense #'.($expense->Ref ?? $expenseId), 'expense', $expenseId),
+                'lines' => [
+                    self::dr('expense', $amount, 'Expense'),
+                    ['coa_id' => $cashCoaId, 'debit' => 0, 'credit' => $amount, 'memo' => 'Cash'],
+                ],
+            ]);
+        });
+    }
+
+    /** Edit: take back everything posted for the document, then post it as it is now. */
+    protected static function repost(string $referenceType, int $id, callable $post): void
+    {
+        self::reverseByReference($referenceType, $id, 'Re-post '.$referenceType.' #'.$id);
+        $post($id);
+    }
+
+    /** Run after the surrounding transaction commits (immediately when there is none). */
+    protected static function afterCommit(callable $fn): void
+    {
+        self::safe(fn () => DB::afterCommit(fn () => self::safe($fn)));
+    }
+
+    /** [GrandTotal, TaxNet, shipping] rounded to 2 decimals. */
+    protected static function totals(object $document): array
+    {
+        return [round((float) $document->GrandTotal, 2), round((float) ($document->TaxNet ?? 0), 2), round((float) ($document->shipping ?? 0), 2)];
+    }
+
+    /** Cost of a document's lines: quantity × variant cost (else product cost); services carry none. */
+    protected static function costOfLines(string $table, string $foreignKey, int $id): float
+    {
+        return round((float) DB::table("$table as d")
+            ->join('products as p', 'p.id', '=', 'd.product_id')
+            ->leftJoin('product_variants as v', 'v.id', '=', 'd.product_variant_id')
+            ->where("d.$foreignKey", $id)
+            ->where('p.type', '!=', 'is_service')
+            ->sum(DB::raw('d.quantity * COALESCE(NULLIF(v.cost, 0), p.cost, 0)')), 2);
+    }
+
+    protected static function journal($date, string $description, string $type, int $id): array
+    {
+        return ['date' => self::dateFrom($date), 'description' => $description, 'reference_type' => $type, 'reference_id' => $id];
+    }
+
+    public static function coa(string $key): int
+    {
+        [$code, $name, $type] = self::ACCOUNTS[$key];
+
+        return self::getOrCreateCoa($code, $name, $type);
+    }
+
+    /** A debit line; a negative amount becomes a credit. */
+    protected static function dr(string $key, float $amount, string $memo): array
+    {
+        $amount = round($amount, 2);
+
+        return ['coa_id' => self::coa($key), 'debit' => max($amount, 0), 'credit' => max(-$amount, 0), 'memo' => $memo];
+    }
+
+    /** A credit line; a negative amount becomes a debit. */
+    protected static function cr(string $key, float $amount, string $memo): array
+    {
+        $amount = round($amount, 2);
+
+        return ['coa_id' => self::coa($key), 'debit' => max(-$amount, 0), 'credit' => max($amount, 0), 'memo' => $memo];
     }
 
     protected static function reverseByReference(string $referenceType, int $referenceId, string $desc): void
@@ -304,30 +370,6 @@ class AccountingHelper
         }) ?: 0.0;
     }
 
-    public static function fromExpense($expense): void
-    {
-        self::safe(function () use ($expense) {
-            $cashCoaId = self::getOrCreateCoaForLegacyAccount($expense->account_id);
-            $expenseCoaId = self::getOrCreateCoa('EXP', 'Expenses', 'expense');
-            $amount = (float) ($expense->amount ?? $expense->total ?? 0);
-            if ($amount <= 0) {
-                return;
-            }
-            self::createBalancedEntry([
-                'journal' => [
-                    'date' => self::dateFrom($expense->date ?? null),
-                    'description' => 'Expense #'.($expense->id ?? ''),
-                    'reference_type' => 'expense',
-                    'reference_id' => $expense->id ?? null,
-                ],
-                'lines' => [
-                    ['coa_id' => $expenseCoaId, 'debit' => $amount, 'credit' => 0, 'memo' => 'Expense'],
-                    ['coa_id' => $cashCoaId,    'debit' => 0,      'credit' => $amount, 'memo' => 'Cash'],
-                ],
-            ]);
-        });
-    }
-
     public static function fromPaymentSale($payment): void
     {
         self::safe(function () use ($payment) {
@@ -382,58 +424,15 @@ class AccountingHelper
         });
     }
 
+    /** Nets out what was posted for the payment, so a repeated delete event cannot reverse twice. */
     public static function reversePaymentSale($payment): void
     {
-        self::safe(function () use ($payment) {
-            $cashCoaId = self::getOrCreateCoaForLegacyAccount($payment->account_id);
-            if (! $cashCoaId) {
-                $cashCoaId = self::getOrCreateCoa('1000-CASH', 'Cash', 'asset');
-            }
-            $arCoaId = self::getOrCreateCoa('1100-AR', 'Accounts Receivable', 'asset');
-            $amount = (float) ($payment->montant ?? $payment->amount ?? 0);
-            if ($amount <= 0) {
-                return;
-            }
-            self::createBalancedEntry([
-                'journal' => [
-                    'date' => self::dateFrom($payment->date ?? null),
-                    'description' => 'Reversal Payment Sale #'.($payment->id ?? ''),
-                    'reference_type' => 'payment_sale',
-                    'reference_id' => $payment->id ?? null,
-                ],
-                'lines' => [
-                    ['coa_id' => $arCoaId,   'debit' => $amount, 'credit' => 0, 'memo' => 'Reinstate A/R'],
-                    ['coa_id' => $cashCoaId, 'debit' => 0,       'credit' => $amount, 'memo' => 'Cash Out'],
-                ],
-            ]);
-        });
+        self::reverseByReference('payment_sale', (int) ($payment->id ?? 0), 'Reversal Payment Sale #'.($payment->id ?? ''));
     }
 
     public static function reversePaymentPurchase($payment): void
     {
-        self::safe(function () use ($payment) {
-            $cashCoaId = self::getOrCreateCoaForLegacyAccount($payment->account_id);
-            if (! $cashCoaId) {
-                $cashCoaId = self::getOrCreateCoa('1000-CASH', 'Cash', 'asset');
-            }
-            $apCoaId = self::getOrCreateCoa('2100-AP', 'Accounts Payable', 'liability');
-            $amount = (float) ($payment->montant ?? $payment->amount ?? 0);
-            if ($amount <= 0) {
-                return;
-            }
-            self::createBalancedEntry([
-                'journal' => [
-                    'date' => self::dateFrom($payment->date ?? null),
-                    'description' => 'Reversal Payment Purchase #'.($payment->id ?? ''),
-                    'reference_type' => 'payment_purchase',
-                    'reference_id' => $payment->id ?? null,
-                ],
-                'lines' => [
-                    ['coa_id' => $cashCoaId, 'debit' => $amount, 'credit' => 0, 'memo' => 'Cash In'],
-                    ['coa_id' => $apCoaId,  'debit' => 0,       'credit' => $amount, 'memo' => 'Reinstate A/P'],
-                ],
-            ]);
-        });
+        self::reverseByReference('payment_purchase', (int) ($payment->id ?? 0), 'Reversal Payment Purchase #'.($payment->id ?? ''));
     }
 
     public static function fromDeposit($deposit): void
@@ -484,124 +483,6 @@ class AccountingHelper
         });
     }
 
-    public static function fromPurchaseReturn($purchaseReturn): void
-    {
-        self::safe(function () use ($purchaseReturn) {
-            $apCoaId = self::getOrCreateCoa('2100-AP', 'Accounts Payable', 'liability');
-            $retCoaId = self::getOrCreateCoa('5010-PRET', 'Purchase Returns', 'expense');
-            $amount = (float) ($purchaseReturn->GrandTotal ?? 0);
-            if ($amount <= 0) {
-                return;
-            }
-            self::createBalancedEntry([
-                'journal' => [
-                    'date' => self::dateFrom($purchaseReturn->date ?? null),
-                    'description' => 'Purchase Return #'.($purchaseReturn->Ref ?? $purchaseReturn->id ?? ''),
-                    'reference_type' => 'purchase_return',
-                    'reference_id' => $purchaseReturn->id ?? null,
-                ],
-                'lines' => [
-                    ['coa_id' => $apCoaId,  'debit' => $amount, 'credit' => 0,       'memo' => 'Reduce A/P'],
-                    ['coa_id' => $retCoaId, 'debit' => 0,       'credit' => $amount, 'memo' => 'Purchase Return'],
-                ],
-            ]);
-        });
-    }
-
-    public static function fromPurchaseReturnAdjustment($purchaseReturn): void
-    {
-        self::safe(function () use ($purchaseReturn) {
-            $current = self::getPostedAmount('purchase_return', $purchaseReturn->id ?? 0);
-            $target = (float) ($purchaseReturn->GrandTotal ?? 0);
-            $delta = round($target - $current, 6);
-            if (abs($delta) <= 0.0001) {
-                return;
-            }
-            $apCoaId = self::getOrCreateCoa('2100-AP', 'Accounts Payable', 'liability');
-            $retCoaId = self::getOrCreateCoa('5010-PRET', 'Purchase Returns', 'expense');
-            if ($delta > 0) {
-                self::createBalancedEntry([
-                    'journal' => [
-                        'date' => self::dateFrom($purchaseReturn->date ?? null),
-                        'description' => 'Purchase Return Adjustment #'.($purchaseReturn->Ref ?? $purchaseReturn->id ?? ''),
-                        'reference_type' => 'purchase_return',
-                        'reference_id' => $purchaseReturn->id ?? null,
-                    ],
-                    'lines' => [
-                        ['coa_id' => $apCoaId,  'debit' => $delta, 'credit' => 0,      'memo' => 'A/P Adj'],
-                        ['coa_id' => $retCoaId, 'debit' => 0,      'credit' => $delta, 'memo' => 'Return Adj'],
-                    ],
-                ]);
-            } else {
-                $delta = abs($delta);
-                self::createBalancedEntry([
-                    'journal' => [
-                        'date' => self::dateFrom($purchaseReturn->date ?? null),
-                        'description' => 'Purchase Return Adjustment #'.($purchaseReturn->Ref ?? $purchaseReturn->id ?? ''),
-                        'reference_type' => 'purchase_return',
-                        'reference_id' => $purchaseReturn->id ?? null,
-                    ],
-                    'lines' => [
-                        ['coa_id' => $retCoaId, 'debit' => $delta, 'credit' => 0,      'memo' => 'Return Adj'],
-                        ['coa_id' => $apCoaId,  'debit' => 0,      'credit' => $delta, 'memo' => 'A/P Adj'],
-                    ],
-                ]);
-            }
-        });
-    }
-
-    public static function reversePurchaseReturn($purchaseReturn): void
-    {
-        self::reverseByReference('purchase_return', $purchaseReturn->id ?? 0, 'Reverse Purchase Return #'.($purchaseReturn->Ref ?? $purchaseReturn->id ?? ''));
-    }
-
-    public static function fromSaleReturnAdjustment($saleReturn): void
-    {
-        self::safe(function () use ($saleReturn) {
-            $current = self::getPostedAmount('sale_return', $saleReturn->id ?? 0);
-            $target = (float) ($saleReturn->GrandTotal ?? 0);
-            $delta = round($target - $current, 6);
-            if (abs($delta) <= 0.0001) {
-                return;
-            }
-            $arCoaId = self::getOrCreateCoa('1100-AR', 'Accounts Receivable', 'asset');
-            $retCoaId = self::getOrCreateCoa('4010-RET', 'Sales Returns', 'income');
-            if ($delta > 0) {
-                self::createBalancedEntry([
-                    'journal' => [
-                        'date' => self::dateFrom($saleReturn->date ?? null),
-                        'description' => 'Sale Return Adjustment #'.($saleReturn->Ref ?? $saleReturn->id ?? ''),
-                        'reference_type' => 'sale_return',
-                        'reference_id' => $saleReturn->id ?? null,
-                    ],
-                    'lines' => [
-                        ['coa_id' => $retCoaId, 'debit' => $delta, 'credit' => 0,      'memo' => 'Return Adj'],
-                        ['coa_id' => $arCoaId,  'debit' => 0,      'credit' => $delta, 'memo' => 'A/R Adj'],
-                    ],
-                ]);
-            } else {
-                $delta = abs($delta);
-                self::createBalancedEntry([
-                    'journal' => [
-                        'date' => self::dateFrom($saleReturn->date ?? null),
-                        'description' => 'Sale Return Adjustment #'.($saleReturn->Ref ?? $saleReturn->id ?? ''),
-                        'reference_type' => 'sale_return',
-                        'reference_id' => $saleReturn->id ?? null,
-                    ],
-                    'lines' => [
-                        ['coa_id' => $arCoaId,  'debit' => $delta, 'credit' => 0,      'memo' => 'A/R Adj'],
-                        ['coa_id' => $retCoaId, 'debit' => 0,      'credit' => $delta, 'memo' => 'Return Adj'],
-                    ],
-                ]);
-            }
-        });
-    }
-
-    public static function reverseSaleReturn($saleReturn): void
-    {
-        self::reverseByReference('sale_return', $saleReturn->id ?? 0, 'Reverse Sale Return #'.($saleReturn->Ref ?? $saleReturn->id ?? ''));
-    }
-
     public static function fromPaymentSaleReturn($payment): void
     {
         self::safe(function () use ($payment) {
@@ -631,29 +512,7 @@ class AccountingHelper
 
     public static function reversePaymentSaleReturn($payment): void
     {
-        self::safe(function () use ($payment) {
-            $cashCoaId = self::getOrCreateCoaForLegacyAccount($payment->account_id);
-            if (! $cashCoaId) {
-                $cashCoaId = self::getOrCreateCoa('1000-CASH', 'Cash', 'asset');
-            }
-            $arCoaId = self::getOrCreateCoa('1100-AR', 'Accounts Receivable', 'asset');
-            $amount = (float) ($payment->montant ?? $payment->amount ?? 0);
-            if ($amount <= 0) {
-                return;
-            }
-            self::createBalancedEntry([
-                'journal' => [
-                    'date' => self::dateFrom($payment->date ?? null),
-                    'description' => 'Reversal Payment Sale Return #'.($payment->id ?? ''),
-                    'reference_type' => 'payment_sale_return',
-                    'reference_id' => $payment->id ?? null,
-                ],
-                'lines' => [
-                    ['coa_id' => $cashCoaId, 'debit' => $amount, 'credit' => 0,       'memo' => 'Cash Reinstated'],
-                    ['coa_id' => $arCoaId,   'debit' => 0,       'credit' => $amount, 'memo' => 'Reinstate Customer Credit'],
-                ],
-            ]);
-        });
+        self::reverseByReference('payment_sale_return', (int) ($payment->id ?? 0), 'Reversal Payment Sale Return #'.($payment->id ?? ''));
     }
 
     public static function fromPaymentPurchaseReturn($payment): void
@@ -685,88 +544,90 @@ class AccountingHelper
 
     public static function reversePaymentPurchaseReturn($payment): void
     {
-        self::safe(function () use ($payment) {
-            $cashCoaId = self::getOrCreateCoaForLegacyAccount($payment->account_id);
-            if (! $cashCoaId) {
-                $cashCoaId = self::getOrCreateCoa('1000-CASH', 'Cash', 'asset');
-            }
-            $apCoaId = self::getOrCreateCoa('2100-AP', 'Accounts Payable', 'liability');
-            $amount = (float) ($payment->montant ?? $payment->amount ?? 0);
-            if ($amount <= 0) {
-                return;
-            }
-            self::createBalancedEntry([
-                'journal' => [
-                    'date' => self::dateFrom($payment->date ?? null),
-                    'description' => 'Reversal Payment Purchase Return #'.($payment->id ?? ''),
-                    'reference_type' => 'payment_purchase_return',
-                    'reference_id' => $payment->id ?? null,
-                ],
-                'lines' => [
-                    ['coa_id' => $apCoaId,   'debit' => $amount, 'credit' => 0,       'memo' => 'Reinstate Supplier Credit'],
-                    ['coa_id' => $cashCoaId, 'debit' => 0,       'credit' => $amount, 'memo' => 'Cash Reversed'],
-                ],
-            ]);
-        });
+        self::reverseByReference('payment_purchase_return', (int) ($payment->id ?? 0), 'Reversal Payment Purchase Return #'.($payment->id ?? ''));
     }
 
+    /**
+     * Opening a shift posts nothing. The float is cash already sitting in the
+     * cashier's drawer account (moved there from the treasury by a transfer),
+     * so the old Dr Cash / Cr Retained Earnings entry invented equity on every
+     * shift and counted the same cash again.
+     */
     public static function fromCashRegisterOpening($cashRegister): void
     {
-        self::safe(function () use ($cashRegister) {
-            $amount = (float) ($cashRegister->opening_balance ?? 0);
-            if ($amount <= 0) {
-                return;
-            }
-            $cashCoaId = self::getOrCreateCoa('1000-CASH', 'Cash', 'asset');
-            $equityCoaId = self::getOrCreateCoa(Config::get('accounting_v2.codes.retained_earnings', '3100'), 'Retained Earnings', 'equity');
-            self::createBalancedEntry([
-                'journal' => [
-                    'date' => self::dateFrom($cashRegister->opened_at ?? $cashRegister->created_at ?? null),
-                    'description' => 'Cash Register Opening #'.($cashRegister->id ?? ''),
-                    'reference_type' => 'cash_register_open',
-                    'reference_id' => $cashRegister->id ?? null,
-                ],
-                'lines' => [
-                    ['coa_id' => $cashCoaId,   'debit' => $amount, 'credit' => 0,       'memo' => 'Opening Float'],
-                    ['coa_id' => $equityCoaId, 'debit' => 0,       'credit' => $amount, 'memo' => 'Opening Balance'],
-                ],
-            ]);
-        });
     }
 
+    /**
+     * Post a journal entry, never throwing into the business flow: a rejected
+     * entry is logged as an error with its reference (see postEntry()).
+     */
     public static function createBalancedEntry(array $data): void
     {
-        self::safe(function () use ($data) {
-            if (! Schema::hasTable('acc_journal_entries') || ! Schema::hasTable('acc_journal_entry_lines')) {
-                return; // not installed yet
-            }
+        self::safe(fn () => self::postEntry($data));
+    }
 
-            DB::transaction(function () use ($data) {
-                $journalId = DB::table('acc_journal_entries')->insertGetId([
-                    'date' => $data['journal']['date'] ?? Carbon::now()->toDateString(),
-                    'reference_type' => $data['journal']['reference_type'] ?? null,
-                    'reference_id' => $data['journal']['reference_id'] ?? null,
-                    'description' => $data['journal']['description'] ?? null,
-                    'status' => Config::get('accounting_v2.auto_post_journals', true) ? 'posted' : 'draft',
-                    'posted_at' => Config::get('accounting_v2.auto_post_journals', true) ? Carbon::now() : null,
+    /**
+     * Validate and insert a journal entry with its lines in one transaction.
+     * Every line needs an existing chart account and a non-negative debit or
+     * credit (not both); total debits must equal total credits. Throws
+     * InvalidArgumentException before anything is written otherwise.
+     */
+    public static function postEntry(array $data): ?int
+    {
+        if (! Schema::hasTable('acc_journal_entries') || ! Schema::hasTable('acc_journal_entry_lines')) {
+            return null; // not installed yet
+        }
+
+        $ref = ($data['journal']['reference_type'] ?? 'manual').'#'.($data['journal']['reference_id'] ?? '-');
+        $lines = array_values(array_filter($data['lines'] ?? [], fn ($l) => round((float) ($l['debit'] ?? 0), 2) != 0.0 || round((float) ($l['credit'] ?? 0), 2) != 0.0));
+        if (count($lines) < 2) {
+            throw new \InvalidArgumentException("[AccountingV2] Journal {$ref} needs at least two non-zero lines.");
+        }
+        $debit = 0.0;
+        $credit = 0.0;
+        foreach ($lines as $i => $line) {
+            $d = round((float) ($line['debit'] ?? 0), 2);
+            $c = round((float) ($line['credit'] ?? 0), 2);
+            $coa = (int) ($line['coa_id'] ?? 0);
+            if ($d < 0 || $c < 0 || ($d > 0 && $c > 0)) {
+                throw new \InvalidArgumentException("[AccountingV2] Journal {$ref} line {$i}: debit {$d} / credit {$c} is not a valid line.");
+            }
+            if ($coa <= 0 || ! DB::table('acc_chart_of_accounts')->where('id', $coa)->exists()) {
+                throw new \InvalidArgumentException("[AccountingV2] Journal {$ref} line {$i}: chart account '".($line['coa_id'] ?? '')."' does not exist.");
+            }
+            $debit += $d;
+            $credit += $c;
+        }
+        if (abs(round($debit - $credit, 2)) > 0.001) {
+            throw new \InvalidArgumentException("[AccountingV2] Journal {$ref} is unbalanced: debit {$debit} ≠ credit {$credit}.");
+        }
+
+        return DB::transaction(function () use ($data, $lines) {
+            $posted = Config::get('accounting_v2.auto_post_journals', true);
+            $journalId = DB::table('acc_journal_entries')->insertGetId([
+                'date' => $data['journal']['date'] ?? Carbon::now()->toDateString(),
+                'reference_type' => $data['journal']['reference_type'] ?? null,
+                'reference_id' => $data['journal']['reference_id'] ?? null,
+                'description' => $data['journal']['description'] ?? null,
+                'status' => $posted ? 'posted' : 'draft',
+                'posted_at' => $posted ? Carbon::now() : null,
+                'created_at' => Carbon::now(),
+                'updated_at' => Carbon::now(),
+            ]);
+            foreach ($lines as $line) {
+                DB::table('acc_journal_entry_lines')->insert([
+                    'journal_entry_id' => $journalId,
+                    'coa_id' => (int) $line['coa_id'],
+                    'account_id' => $line['account_id'] ?? null,
+                    'debit' => round((float) ($line['debit'] ?? 0), 2),
+                    'credit' => round((float) ($line['credit'] ?? 0), 2),
+                    'memo' => $line['memo'] ?? null,
                     'created_at' => Carbon::now(),
                     'updated_at' => Carbon::now(),
                 ]);
+            }
 
-                $lines = $data['lines'] ?? [];
-                foreach ($lines as $line) {
-                    DB::table('acc_journal_entry_lines')->insert([
-                        'journal_entry_id' => $journalId,
-                        'coa_id' => $line['coa_id'] ?? null,
-                        'account_id' => $line['account_id'] ?? null,
-                        'debit' => (float) ($line['debit'] ?? 0),
-                        'credit' => (float) ($line['credit'] ?? 0),
-                        'memo' => $line['memo'] ?? null,
-                        'created_at' => Carbon::now(),
-                        'updated_at' => Carbon::now(),
-                    ]);
-                }
-            });
+            return $journalId;
         });
     }
 
@@ -836,6 +697,11 @@ class AccountingHelper
         }
     }
 
+    /**
+     * Ledger automation must never break a sale or a payment, but a failure is
+     * an accounting error someone has to fix: log it at error level with the
+     * exception, never swallow it silently.
+     */
     protected static function safe(callable $fn): void
     {
         try {
@@ -844,7 +710,7 @@ class AccountingHelper
             }
             $fn();
         } catch (\Throwable $e) {
-            Log::warning('[AccountingV2] '.$e->getMessage());
+            Log::error('[AccountingV2] '.$e->getMessage(), ['exception' => $e]);
         }
     }
 
@@ -853,7 +719,7 @@ class AccountingHelper
         try {
             return $fn();
         } catch (\Throwable $e) {
-            Log::warning('[AccountingV2] '.$e->getMessage());
+            Log::error('[AccountingV2] '.$e->getMessage(), ['exception' => $e]);
 
             return null;
         }

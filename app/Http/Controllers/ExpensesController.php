@@ -356,7 +356,8 @@ class ExpensesController extends BaseController
                 Account::whereKey($account->id)->increment('balance', $expense->amount);
             }
 
-            Expense::whereId($id)->update([
+            // Through the model so the ledger observer sees the edit.
+            $expense->fill([
                 'date' => $request['expense']['date'],
                 'payment_method_id' => $request['expense']['payment_method_id'],
                 'warehouse_id' => $request['expense']['warehouse_id'],
@@ -364,7 +365,7 @@ class ExpensesController extends BaseController
                 'account_id' => $request['expense']['account_id'] ? $request['expense']['account_id'] : null,
                 'details' => $request['expense']['details'],
                 'amount' => $request['expense']['amount'],
-            ]);
+            ])->save();
 
             $account = Account::find($request['expense']['account_id']);
             if ($account) {
@@ -418,7 +419,8 @@ class ExpensesController extends BaseController
         }
         $this->refuseLinkedExpense($expense);
 
-        Expense::whereId($id)->update(['deleted_at' => Carbon::now()]);
+        // Through the model so the ledger observer reverses the journal.
+        $expense->forceFill(['deleted_at' => Carbon::now()])->save();
 
         if ($expense->account_id) {
             Account::whereKey($expense->account_id)->increment('balance', $expense->amount);
