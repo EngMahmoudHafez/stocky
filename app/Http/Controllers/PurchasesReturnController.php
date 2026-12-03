@@ -20,6 +20,8 @@ use App\Models\User;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
 use App\Services\BatchService;
+use App\Services\Inventory\StockBatch;
+use App\Services\Inventory\WarehouseAccess;
 use App\Services\SerialNumberService;
 use App\utils\helpers;
 use ArPHP\I18N\Arabic;
@@ -27,6 +29,7 @@ use Carbon\Carbon;
 use DB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use PDF;
 
 class PurchasesReturnController extends BaseController
@@ -182,15 +185,27 @@ class PurchasesReturnController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'create', PurchaseReturn::class);
 
-        \DB::transaction(function () use ($request) {
+        $this->validateReturnLines($request);
+        $request->validate(['purchase_id' => ['required', 'integer']], ['purchase_id.required' => __('inventory.purchase_required')]);
+
+        // Goods go back from the warehouse the purchase brought them into —
+        // never from a warehouse_id the client sends — and only what that
+        // purchase still has left after earlier returns.
+        $purchase = $this->returnablePurchase($request, $request->purchase_id);
+        $this->ensureReturnable($purchase, $request['details'], null);
+
+        \DB::transaction(function () use ($request, $purchase) {
+            Purchase::whereKey($purchase->id)->lockForUpdate()->first();
+            $this->ensureReturnable($purchase, $request['details'], null);
+
             $order = new PurchaseReturn;
 
             $order->date = $request->date;
             $order->time = now()->toTimeString();
             $order->Ref = $this->getNumberOrder();
-            $order->purchase_id = $request->purchase_id;
-            $order->provider_id = $request->supplier_id;
-            $order->warehouse_id = $request->warehouse_id;
+            $order->purchase_id = $purchase->id;
+            $order->provider_id = $request->supplier_id ?: $purchase->provider_id;
+            $order->warehouse_id = $purchase->warehouse_id;
             $order->tax_rate = $request->tax_rate;
             $order->TaxNet = $request->TaxNet;
             $order->discount = $request->discount;
@@ -206,7 +221,6 @@ class PurchasesReturnController extends BaseController
             $data = $request['details'];
             $persistedDetails = [];
             foreach ($data as $key => $value) {
-                $unit = Unit::where('id', $value['purchase_unit_id'])->first();
                 $persistedDetails[$key] = PurchaseReturnDetails::create([
                     'purchase_return_id' => $order->id,
                     'quantity' => $value['quantity'],
@@ -219,46 +233,16 @@ class PurchasesReturnController extends BaseController
                     'product_id' => $value['product_id'],
                     'product_variant_id' => $value['product_variant_id'],
                     'total' => $value['subtotal'],
-                    'imei_number' => $value['imei_number'],
+                    'imei_number' => $value['imei_number'] ?? null,
                 ]);
+            }
 
-                if ($order->statut == 'completed') {
-                    if ($value['product_variant_id'] !== null) {
-
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $order->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse->qte -= $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $product_warehouse->qte -= $value['quantity'] * $unit->operator_value;
-                            }
-
-                            $product_warehouse->save();
-                        }
-
-                    } else {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $order->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse->qte -= $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $product_warehouse->qte -= $value['quantity'] * $unit->operator_value;
-                            }
-
-                            $product_warehouse->save();
-                        }
-                    }
-                }
-
+            // Stock: a completed return takes its lines (base units) out of the
+            // purchase's warehouse; refused if those goods are no longer there.
+            if ($order->statut == 'completed') {
+                $stock = new StockBatch('purchase_return', $order->id);
+                $this->addReturnStock($stock, $order->warehouse_id, $persistedDetails, -1);
+                $stock->apply(['reason' => 'create']);
             }
 
             // Pharmacy: consume batches when the return is completed (mirror sale flow).
@@ -285,54 +269,120 @@ class PurchasesReturnController extends BaseController
         return response()->json(['success' => true]);
     }
 
+    /** Every line needs a product, a quantity above zero and a cost that is not negative. */
+    private function validateReturnLines(Request $request): void
+    {
+        $request->validate([
+            'details' => ['required', 'array', 'min:1'],
+            'details.*.product_id' => ['required', 'integer'],
+            'details.*.quantity' => ['required', 'numeric', 'gt:0'],
+            'details.*.Unit_cost' => ['required', 'numeric', 'min:0'],
+        ]);
+    }
+
+    /** The live purchase a return belongs to, after checking the user may use its warehouse. */
+    private function returnablePurchase(Request $request, $purchaseId): Purchase
+    {
+        $purchase = Purchase::whereNull('deleted_at')->find($purchaseId);
+        if (! $purchase) {
+            throw ValidationException::withMessages(['purchase_id' => __('inventory.purchase_required')]);
+        }
+        WarehouseAccess::authorize($request->user('api'), $purchase->warehouse_id);
+
+        return $purchase;
+    }
+
+    /**
+     * Each item returned (in base units) must fit in what the purchase
+     * brought in minus the other live returns of that purchase.
+     */
+    private function ensureReturnable(Purchase $purchase, iterable $lines, ?int $exceptReturnId): void
+    {
+        $key = fn ($line) => (int) $line['product_id'].'|'.(int) ($line['product_variant_id'] ?? 0);
+        $base = fn ($line) => StockBatch::purchaseBaseQuantity((float) $line['quantity'], $line['purchase_unit_id'] ?? null, (int) $line['product_id']);
+
+        $left = [];
+        foreach (PurchaseDetail::where('purchase_id', $purchase->id)->get() as $detail) {
+            $left[$key($detail)] = ($left[$key($detail)] ?? 0) + $base($detail);
+        }
+        $returned = PurchaseReturnDetails::query()
+            ->join('purchase_returns', 'purchase_returns.id', '=', 'purchase_return_details.purchase_return_id')
+            ->where('purchase_returns.purchase_id', $purchase->id)
+            ->whereNull('purchase_returns.deleted_at')
+            ->whereNull('purchase_return_details.deleted_at')
+            ->when($exceptReturnId, fn ($q) => $q->where('purchase_returns.id', '!=', $exceptReturnId))
+            ->get(['purchase_return_details.*']);
+        foreach ($returned as $detail) {
+            $left[$key($detail)] = ($left[$key($detail)] ?? 0) - $base($detail);
+        }
+
+        $wanted = [];
+        foreach ($lines as $line) {
+            $wanted[$key($line)] = ($wanted[$key($line)] ?? 0) + $base($line);
+        }
+        foreach ($wanted as $k => $qty) {
+            [$productId, $variantId] = array_map('intval', explode('|', $k));
+            $name = (string) Product::whereKey($productId)->value('name');
+            if ($variantId) {
+                $name .= ' ('.ProductVariant::whereKey($variantId)->value('name').')';
+            }
+            if (! array_key_exists($k, $left)) {
+                throw ValidationException::withMessages(['details' => __('inventory.return_not_in_purchase', ['item' => $name])]);
+            }
+            if ($qty > $left[$k] + 1e-6) {
+                throw ValidationException::withMessages(['details' => __('inventory.return_exceeds', [
+                    'item' => $name, 'left' => rtrim(rtrim(number_format(max($left[$k], 0), 3, '.', ''), '0'), '.'),
+                ])]);
+            }
+        }
+    }
+
+    /** Queue the stock change of return lines, converted to base units. */
+    private function addReturnStock(StockBatch $stock, int $warehouseId, iterable $lines, int $sign): void
+    {
+        foreach ($lines as $line) {
+            $base = StockBatch::purchaseBaseQuantity((float) $line['quantity'], $line['purchase_unit_id'] ?? null, (int) $line['product_id']);
+            $stock->add($warehouseId, (int) $line['product_id'], $line['product_variant_id'] ?? null, $sign * $base);
+        }
+    }
+
+    /** Warehouse + own-record checks before a stored return is changed. */
+    private function authorizeReturnChange(Request $request, PurchaseReturn $return): void
+    {
+        WarehouseAccess::authorize($request->user('api'), $return->warehouse_id);
+        if (! $request->user('api')->hasRecordView()) {
+            $this->authorizeForUser($request->user('api'), 'check_record', $return);
+        }
+    }
+
     // ------------ Update Purchase Return --------------\\
 
     public function update(Request $request, $id)
     {
         $this->authorizeForUser($request->user('api'), 'update', PurchaseReturn::class);
 
-        \DB::transaction(function () use ($request, $id) {
-            $user = Auth::user();
-            // New way: Check user's record_view field (user-level boolean)
-            // Backward compatibility: If record_view is null, fall back to role permission check
-            $view_records = $user->hasRecordView();
-            $current_PurchaseReturn = PurchaseReturn::findOrFail($id);
+        $this->validateReturnLines($request);
+        // The warehouse checks used to `return response()->json(.., 403)` from
+        // inside the transaction closure, which was ignored ("updated" anyway).
+        $current = PurchaseReturn::whereNull('deleted_at')->findOrFail($id);
+        $this->authorizeReturnChange($request, $current);
+        $purchase = $current->purchase_id ? $this->returnablePurchase($request, $current->purchase_id) : null;
+        if ($purchase) {
+            $this->ensureReturnable($purchase, $request['details'], (int) $id);
+        }
 
-            /**
-             * Warehouses restriction
-             * Allow if:
-             * - user has access to all warehouses (is_all_warehouses = 1)
-             * - OR sale warehouse_id is in user's assigned warehouses
-            */
-            $user_auth = auth()->user();
-
-            if (! $user_auth->is_all_warehouses) {
-                $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)
-                    ->pluck('warehouse_id')
-                    ->toArray();
-
-                if (empty($current_PurchaseReturn->warehouse_id) || ! in_array($current_PurchaseReturn->warehouse_id, $warehouses_id)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                    ], 403);
-                }
-            }
-
-            // Check If User Has Permission view All Records
-            if (! $view_records) {
-                // Check If User->id === PurchaseReturn->id
-                $this->authorizeForUser($request->user('api'), 'check_record', $current_PurchaseReturn);
-            }
+        \DB::transaction(function () use ($request, $id, $purchase) {
+            $current_PurchaseReturn = PurchaseReturn::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
+            // Legacy returns without a purchase keep their own warehouse.
+            $warehouseId = $purchase ? (int) $purchase->warehouse_id : (int) $current_PurchaseReturn->warehouse_id;
 
             $old_Return_Details = PurchaseReturnDetails::where('purchase_return_id', $id)->get();
             $New_Return_Details = $request['details'];
-            $length = count($New_Return_Details);
 
             // Get Ids details
             $new_products_id = [];
             foreach ($New_Return_Details as $new_detail) {
-                $new_products_id[] = $new_detail['id'];
+                $new_products_id[] = $new_detail['id'] ?? 0;
             }
 
             // Pharmacy: reverse old batch consumption (restore qty back to product_batches)
@@ -342,107 +392,18 @@ class PurchasesReturnController extends BaseController
                 $batchService->reverseForPurchaseReturnDetails($old_Return_Details);
             }
 
-            // Init Data with old Parametre
-            $old_products_id = [];
-            foreach ($old_Return_Details as $key => $value) {
-                $old_products_id[] = $value->id;
-
-                // check if detail has purchase_unit_id Or Null
-                if ($value['purchase_unit_id'] !== null) {
-                    $unit = Unit::where('id', $value['purchase_unit_id'])->first();
-                } else {
-                    $product_unit_purchase_id = Product::with('unitPurchase')
-                        ->where('id', $value['product_id'])
-                        ->first();
-                    $unit = Unit::where('id', $product_unit_purchase_id['unitPurchase']->id)->first();
+            $old_products_id = $old_Return_Details->pluck('id')->all();
+            foreach ($old_Return_Details as $old_detail) {
+                if (! in_array($old_detail->id, $new_products_id)) {
+                    $old_detail->delete();
                 }
-
-                if ($value['purchase_unit_id'] !== null) {
-                    if ($current_PurchaseReturn->statut == 'completed') {
-                        if ($value['product_variant_id'] !== null) {
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_PurchaseReturn->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->where('product_variant_id', $value['product_variant_id'])
-                                ->first();
-
-                            if ($unit && $product_warehouse) {
-                                if ($unit->operator == '/') {
-                                    $product_warehouse->qte += $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $product_warehouse->qte += $value['quantity'] * $unit->operator_value;
-                                }
-                                $product_warehouse->save();
-                            }
-
-                        } else {
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_PurchaseReturn->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-
-                            if ($unit && $product_warehouse) {
-                                if ($unit->operator == '/') {
-                                    $product_warehouse->qte += $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $product_warehouse->qte += $value['quantity'] * $unit->operator_value;
-                                }
-                                $product_warehouse->save();
-                            }
-                        }
-                    }
-
-                    // Delete Detail
-                    if (! in_array($old_products_id[$key], $new_products_id)) {
-                        $PurchaseReturnDetails = PurchaseReturnDetails::findOrFail($value->id);
-                        $PurchaseReturnDetails->delete();
-                    }
-                }
-
             }
 
             // Update Data with New request
             $newPersistedDetails = [];
             foreach ($New_Return_Details as $key => $product_detail) {
 
-                if ($product_detail['no_unit'] !== 0) {
-                    $unit_prod = Unit::where('id', $product_detail['purchase_unit_id'])->first();
-
-                    if ($request->statut == 'completed') {
-                        if ($product_detail['product_variant_id'] !== null) {
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $request->warehouse_id)
-                                ->where('product_id', $product_detail['product_id'])
-                                ->where('product_variant_id', $product_detail['product_variant_id'])
-                                ->first();
-
-                            if ($unit_prod && $product_warehouse) {
-                                if ($unit_prod->operator == '/') {
-                                    $product_warehouse->qte -= $product_detail['quantity'] / $unit_prod->operator_value;
-                                } else {
-                                    $product_warehouse->qte -= $product_detail['quantity'] * $unit_prod->operator_value;
-                                }
-                                $product_warehouse->save();
-                            }
-
-                        } else {
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $request->warehouse_id)
-                                ->where('product_id', $product_detail['product_id'])
-                                ->first();
-
-                            if ($unit_prod && $product_warehouse) {
-                                if ($unit_prod->operator == '/') {
-                                    $product_warehouse->qte -= $product_detail['quantity'] / $unit_prod->operator_value;
-                                } else {
-                                    $product_warehouse->qte -= $product_detail['quantity'] * $unit_prod->operator_value;
-                                }
-                                $product_warehouse->save();
-                            }
-                        }
-                    }
-
+                if (($product_detail['no_unit'] ?? 1) !== 0) {
                     $orderDetails['purchase_return_id'] = $id;
                     $orderDetails['cost'] = $product_detail['Unit_cost'];
                     $orderDetails['purchase_unit_id'] = $product_detail['purchase_unit_id'];
@@ -454,9 +415,9 @@ class PurchasesReturnController extends BaseController
                     $orderDetails['product_id'] = $product_detail['product_id'];
                     $orderDetails['product_variant_id'] = $product_detail['product_variant_id'];
                     $orderDetails['total'] = $product_detail['subtotal'];
-                    $orderDetails['imei_number'] = $product_detail['imei_number'];
+                    $orderDetails['imei_number'] = $product_detail['imei_number'] ?? null;
 
-                    if (! in_array($product_detail['id'], $old_products_id)) {
+                    if (! in_array($product_detail['id'] ?? 0, $old_products_id)) {
                         $persistedDetail = PurchaseReturnDetails::Create($orderDetails);
                     } else {
                         PurchaseReturnDetails::where('id', $product_detail['id'])->update($orderDetails);
@@ -466,6 +427,17 @@ class PurchasesReturnController extends BaseController
                 }
 
             }
+
+            // Stock: put back what the stored return had taken out and take out
+            // what it holds now, netted per item (refused below zero).
+            $stock = new StockBatch('purchase_return', (int) $id);
+            if ($current_PurchaseReturn->statut == 'completed') {
+                $this->addReturnStock($stock, (int) $current_PurchaseReturn->warehouse_id, $old_Return_Details, +1);
+            }
+            if ($request['statut'] == 'completed') {
+                $this->addReturnStock($stock, $warehouseId, PurchaseReturnDetails::where('purchase_return_id', $id)->get(), -1);
+            }
+            $stock->apply(['reason' => 'edit']);
 
             // Pharmacy: re-apply batch consumption now that PurchaseReturnDetails rows exist.
             // We must keep the input row + persisted detail pairs in lockstep, because rows
@@ -480,7 +452,7 @@ class PurchasesReturnController extends BaseController
                         $alignedPersisted[] = $newPersistedDetails[$key];
                     }
                 }
-                $current_PurchaseReturn->warehouse_id = (int) $request->warehouse_id;
+                $current_PurchaseReturn->warehouse_id = $warehouseId;
                 $batchService->applyForPurchaseReturnWithAutoFallback(
                     $current_PurchaseReturn,
                     $alignedInput,
@@ -501,6 +473,7 @@ class PurchasesReturnController extends BaseController
                 'date' => $request['date'],
                 'notes' => $request['notes'],
                 'statut' => $request['statut'],
+                'warehouse_id' => $warehouseId,
                 'tax_rate' => $request['tax_rate'],
                 'TaxNet' => $request['TaxNet'],
                 'discount' => $request['discount'],
@@ -521,128 +494,7 @@ class PurchasesReturnController extends BaseController
         $this->authorizeForUser($request->user('api'), 'delete', PurchaseReturn::class);
 
         \DB::transaction(function () use ($id, $request) {
-            $user = Auth::user();
-            // New way: Check user's record_view field (user-level boolean)
-            // Backward compatibility: If record_view is null, fall back to role permission check
-            $view_records = $user->hasRecordView();
-            $current_PurchaseReturn = PurchaseReturn::findOrFail($id);
-
-             /**
-             * Warehouses restriction
-             * Allow if:
-             * - user has access to all warehouses (is_all_warehouses = 1)
-             * - OR sale warehouse_id is in user's assigned warehouses
-            */
-            $user_auth = auth()->user();
-
-            if (! $user_auth->is_all_warehouses) {
-                $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)
-                    ->pluck('warehouse_id')
-                    ->toArray();
-
-                if (empty($current_PurchaseReturn->warehouse_id) || ! in_array($current_PurchaseReturn->warehouse_id, $warehouses_id)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                    ], 403);
-                }
-            }
-
-            $old_Return_Details = PurchaseReturnDetails::where('purchase_return_id', $id)->get();
-
-            // Check If User Has Permission view All Records
-            if (! $view_records) {
-                // Check If User->id === PurchaseReturn->id
-                $this->authorizeForUser($request->user('api'), 'check_record', $current_PurchaseReturn);
-            }
-
-            // Pharmacy: restore batches before deleting the return so the per-batch ledger
-            // mirrors the warehouse stock restore that follows.
-            $batchService = app(BatchService::class);
-            if ($batchService->isSupported() && $current_PurchaseReturn->statut == 'completed') {
-                $batchService->reverseForPurchaseReturnDetails($old_Return_Details);
-            }
-
-            // Serial / IMEI: bring serials returned to supplier back to available.
-            if ($current_PurchaseReturn->statut == 'completed') {
-                $serialService = app(SerialNumberService::class);
-                if ($serialService->isSupported()) {
-                    $serialService->reverseForPurchaseReturn($current_PurchaseReturn);
-                }
-            }
-
-            foreach ($old_Return_Details as $key => $value) {
-
-                // check if detail has purchase_unit_id Or Null
-                if ($value['purchase_unit_id'] !== null) {
-                    $unit = Unit::where('id', $value['purchase_unit_id'])->first();
-                } else {
-                    $product_unit_purchase_id = Product::with('unitPurchase')
-                        ->where('id', $value['product_id'])
-                        ->first();
-                    $unit = Unit::where('id', $product_unit_purchase_id['unitPurchase']->id)->first();
-                }
-
-                if ($current_PurchaseReturn->statut == 'completed') {
-                    if ($value['product_variant_id'] !== null) {
-
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $current_PurchaseReturn->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse->qte += $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $product_warehouse->qte += $value['quantity'] * $unit->operator_value;
-                            }
-                            $product_warehouse->save();
-                        }
-
-                    } else {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $current_PurchaseReturn->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse->qte += $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $product_warehouse->qte += $value['quantity'] * $unit->operator_value;
-                            }
-                            $product_warehouse->save();
-                        }
-                    }
-                }
-
-            }
-            $current_PurchaseReturn->details()->delete();
-            $current_PurchaseReturn->update([
-                'deleted_at' => Carbon::now(),
-            ]);
-
-            // get all payments
-            $payments = PaymentPurchaseReturns::where('purchase_return_id', $id)->get();
-
-            foreach ($payments as $payment) {
-
-                $account = Account::find($payment->account_id);
-
-                if ($account) {
-                    $account->update([
-                        'balance' => $account->balance - $payment->montant,
-                    ]);
-                }
-
-            }
-
-            PaymentPurchaseReturns::where('purchase_return_id', $id)->update([
-                'deleted_at' => Carbon::now(),
-            ]);
-
+            $this->deleteReturn($request, $id);
         }, 10);
 
         return response()->json(['success' => true]);
@@ -655,124 +507,74 @@ class PurchasesReturnController extends BaseController
 
         $this->authorizeForUser($request->user('api'), 'delete', PurchaseReturn::class);
 
+        $request->validate(['selectedIds' => ['required', 'array'], 'selectedIds.*' => ['integer']]);
+
         \DB::transaction(function () use ($request) {
-            $user = Auth::user();
-            // New way: Check user's record_view field (user-level boolean)
-            // Backward compatibility: If record_view is null, fall back to role permission check
-            $view_records = $user->hasRecordView();
-            $selectedIds = $request->selectedIds;
-
-            foreach ($selectedIds as $PurchaseReturn_id) {
-                $current_PurchaseReturn = PurchaseReturn::findOrFail($PurchaseReturn_id);
-
-                /**
-                 * Warehouses restriction
-                 * Allow if:
-                 * - user has access to all warehouses (is_all_warehouses = 1)
-                 * - OR sale warehouse_id is in user's assigned warehouses
-                */
-                $user_auth = auth()->user();
-
-                if (! $user_auth->is_all_warehouses) {
-                    $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)
-                        ->pluck('warehouse_id')
-                        ->toArray();
-
-                    if (empty($current_PurchaseReturn->warehouse_id) || ! in_array($current_PurchaseReturn->warehouse_id, $warehouses_id)) {
-                        return response()->json([
-                            'success' => false,
-                            'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                        ], 403);
-                    }
-                }
-
-                $old_Return_Details = PurchaseReturnDetails::where('purchase_return_id', $PurchaseReturn_id)->get();
-
-                // Check If User Has Permission view All Records
-                if (! $view_records) {
-                    // Check If User->id === current_PurchaseReturn->id
-                    $this->authorizeForUser($request->user('api'), 'check_record', $current_PurchaseReturn);
-                }
-
-                // Pharmacy: restore batches before deleting so the per-batch ledger
-                // mirrors the warehouse stock restore that follows.
-                $batchService = app(BatchService::class);
-                if ($batchService->isSupported() && $current_PurchaseReturn->statut == 'completed') {
-                    $batchService->reverseForPurchaseReturnDetails($old_Return_Details);
-                }
-
-                foreach ($old_Return_Details as $key => $value) {
-
-                    // check if detail has purchase_unit_id Or Null
-                    if ($value['purchase_unit_id'] !== null) {
-                        $unit = Unit::where('id', $value['purchase_unit_id'])->first();
-                    } else {
-                        $product_unit_purchase_id = Product::with('unitPurchase')
-                            ->where('id', $value['product_id'])
-                            ->first();
-                        $unit = Unit::where('id', $product_unit_purchase_id['unitPurchase']->id)->first();
-                    }
-
-                    if ($current_PurchaseReturn->statut == 'completed') {
-                        if ($value['product_variant_id'] !== null) {
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_PurchaseReturn->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->where('product_variant_id', $value['product_variant_id'])
-                                ->first();
-
-                            if ($unit && $product_warehouse) {
-                                if ($unit->operator == '/') {
-                                    $product_warehouse->qte += $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $product_warehouse->qte += $value['quantity'] * $unit->operator_value;
-                                }
-                                $product_warehouse->save();
-                            }
-
-                        } else {
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_PurchaseReturn->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-
-                            if ($unit && $product_warehouse) {
-                                if ($unit->operator == '/') {
-                                    $product_warehouse->qte += $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $product_warehouse->qte += $value['quantity'] * $unit->operator_value;
-                                }
-                                $product_warehouse->save();
-                            }
-                        }
-                    }
-
-                }
-                $current_PurchaseReturn->details()->delete();
-                $current_PurchaseReturn->update([
-                    'deleted_at' => Carbon::now(),
-                ]);
-
-                $Payment_purchase_return_data = PaymentPurchaseReturns::where('purchase_return_id', $PurchaseReturn_id)->get();
-                foreach ($Payment_purchase_return_data as $Payment_return) {
-                    $account = Account::find($Payment_return->account_id);
-
-                    if ($account) {
-                        $account->update([
-                            'balance' => $account->balance - $Payment_return->montant,
-                        ]);
-                    }
-
-                    $Payment_return->delete();
-                }
-
+            foreach ($request->selectedIds as $PurchaseReturn_id) {
+                $this->deleteReturn($request, $PurchaseReturn_id);
             }
-
         }, 10);
 
         return response()->json(['success' => true]);
 
+    }
+
+    /**
+     * Soft-delete one return inside the caller's transaction: a completed
+     * return's goods come back into its warehouse, batches/serials are
+     * restored, and its refunds are taken off the accounts again.
+     */
+    private function deleteReturn(Request $request, $id): void
+    {
+        $current_PurchaseReturn = PurchaseReturn::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
+        $this->authorizeReturnChange($request, $current_PurchaseReturn);
+
+        $old_Return_Details = PurchaseReturnDetails::where('purchase_return_id', $id)->get();
+
+        // Pharmacy: restore batches before deleting the return so the per-batch ledger
+        // mirrors the warehouse stock restore that follows.
+        $batchService = app(BatchService::class);
+        if ($batchService->isSupported() && $current_PurchaseReturn->statut == 'completed') {
+            $batchService->reverseForPurchaseReturnDetails($old_Return_Details);
+        }
+
+        // Serial / IMEI: bring serials returned to supplier back to available.
+        if ($current_PurchaseReturn->statut == 'completed') {
+            $serialService = app(SerialNumberService::class);
+            if ($serialService->isSupported()) {
+                $serialService->reverseForPurchaseReturn($current_PurchaseReturn);
+            }
+        }
+
+        if ($current_PurchaseReturn->statut == 'completed') {
+            $stock = new StockBatch('purchase_return', (int) $id);
+            $this->addReturnStock($stock, (int) $current_PurchaseReturn->warehouse_id, $old_Return_Details, +1);
+            $stock->apply(['reason' => 'delete']);
+        }
+
+        $current_PurchaseReturn->details()->delete();
+        $current_PurchaseReturn->update([
+            'deleted_at' => Carbon::now(),
+        ]);
+
+        // get all payments
+        $payments = PaymentPurchaseReturns::where('purchase_return_id', $id)->whereNull('deleted_at')->get();
+
+        foreach ($payments as $payment) {
+
+            $account = Account::find($payment->account_id);
+
+            if ($account) {
+                $account->update([
+                    'balance' => $account->balance - $payment->montant,
+                ]);
+            }
+
+        }
+
+        PaymentPurchaseReturns::where('purchase_return_id', $id)->update([
+            'deleted_at' => Carbon::now(),
+        ]);
     }
 
     // ---------------- Show Form Create Purchase Return ---------------\\
