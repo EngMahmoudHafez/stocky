@@ -101,6 +101,12 @@
       <td>{{ __('messages.Subtotal') }}</td>
       <td class="right">{{ $money($subtotal) }}</td>
     </tr>
+    @if(($discount ?? 0) > 0)
+    <tr>
+      <td>{{ __('messages.Discount') }}@if($order->coupon_code) ({{ $order->coupon_code }})@endif</td>
+      <td class="right">− {{ $money($discount) }}</td>
+    </tr>
+    @endif
     @if($tax > 0)
     <tr>
       <td>{{ __('messages.Tax') }} @if($tax_rate > 0)({{ rtrim(rtrim(number_format($tax_rate, 3), '0'), '.') }}%)@endif</td>

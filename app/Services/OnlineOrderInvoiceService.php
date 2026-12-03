@@ -57,6 +57,9 @@ class OnlineOrderInvoiceService
         $tax = (float) $order->tax;
         $shipping = (float) $order->shipping_cost;
         $total = (float) $order->total;
+        // Coupon / order discount: CheckoutService computes
+        // total = (subtotal − discount) + tax + shipping.
+        $discount = (float) ($order->discount ?? 0);
 
         $customer = [
             'name' => $order->customer_name ?: optional($order->client)->name,
@@ -69,7 +72,7 @@ class OnlineOrderInvoiceService
             'country' => $order->shipping_country ?: optional($order->client)->country,
         ];
 
-        $problems = $this->validateConsistency($subtotal, $tax, $shipping, $total, $computedSubtotal, $customer);
+        $problems = $this->validateConsistency($subtotal, $discount, $tax, $shipping, $total, $computedSubtotal, $customer);
 
         return [
             'order' => $order,
@@ -79,6 +82,7 @@ class OnlineOrderInvoiceService
             'customer' => $customer,
             'lines' => $lines,
             'subtotal' => $subtotal,
+            'discount' => $discount,
             'tax' => $tax,
             'tax_rate' => (float) $order->tax_rate,
             'shipping' => $shipping,
@@ -92,7 +96,7 @@ class OnlineOrderInvoiceService
      * Consistency checks: line sum matches subtotal, breakdown matches total,
      * and required customer fields exist. Returns a list of problem keys.
      */
-    private function validateConsistency(float $subtotal, float $tax, float $shipping, float $total, float $computedSubtotal, array $customer): array
+    private function validateConsistency(float $subtotal, float $discount, float $tax, float $shipping, float $total, float $computedSubtotal, array $customer): array
     {
         $problems = [];
         $tolerance = 0.02;
@@ -101,7 +105,7 @@ class OnlineOrderInvoiceService
             $problems[] = 'subtotal_mismatch';
         }
 
-        if (abs(($subtotal + $tax + $shipping) - $total) > $tolerance) {
+        if (abs((max(0, $subtotal - $discount) + $tax + $shipping) - $total) > $tolerance) {
             $problems[] = 'total_mismatch';
         }
 
