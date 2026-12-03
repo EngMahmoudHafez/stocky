@@ -1133,6 +1133,7 @@
   <pos-return-modal
     ref="posReturnModal"
     :warehouse-id="sale.warehouse_id"
+    :payment-methods="payment_methods"
     :currency="currentUser.currency"
     @return-success="onReturnSuccess"
   />
