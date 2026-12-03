@@ -123,15 +123,14 @@
       </a-table>
 
       <div class="inv-summary">
-        <!-- Summary labels hardcoded English in legacy's invoice too. -->
         <table>
-          <tr><td>Subtotal:</td><td>{{ money(subtotal) }}</td></tr>
-          <tr><td>Order Tax:</td><td>{{ money(quote.TaxNet) }}</td></tr>
+          <tr><td>{{ $t('SubTotal') }}:</td><td>{{ money(subtotal) }}</td></tr>
+          <tr><td>{{ $t('OrderTax') }}:</td><td>{{ money(quote.TaxNet) }}</td></tr>
           <tr v-if="Number(quote.discount) > 0">
-            <td>Discount:</td>
+            <td>{{ $t('Discount') }}:</td>
             <td class="neg">- {{ money(quote.discount) }}</td>
           </tr>
-          <tr><td>Shipping:</td><td>{{ money(quote.shipping) }}</td></tr>
+          <tr><td>{{ $t('Shipping') }}:</td><td>{{ money(quote.shipping) }}</td></tr>
           <tr class="grand"><td>{{ $t('Total') }}:</td><td>{{ money(quote.GrandTotal) }}</td></tr>
         </table>
       </div>
