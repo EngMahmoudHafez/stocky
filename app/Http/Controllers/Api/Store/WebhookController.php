@@ -183,7 +183,17 @@ class WebhookController extends Controller
         }
 
         if ($order->payment_status !== 'refunded') {
-            $order->update(['payment_status' => 'refunded']);
+            $changes = ['payment_status' => 'refunded'];
+            // Already turned into a Sale (confirmed/shipped/delivered): the
+            // Sale, stock and revenue do not follow a dashboard refund, so
+            // flag the order for an admin to review instead of diverging silently.
+            if (in_array($order->status, ['confirmed', 'shipped', 'delivered'], true)) {
+                $reasons = array_filter(explode(',', (string) $order->flag_reason));
+                $reasons[] = 'gateway_refund_after_confirm';
+                $changes += ['is_flagged' => true, 'flag_reason' => implode(',', array_unique($reasons))];
+                Log::warning("Store webhook ({$gateway}): order {$order->id} refunded on the gateway after it was {$order->status} — flagged for review.");
+            }
+            $order->update($changes);
             Log::info("Store webhook ({$gateway}): order {$order->id} marked refunded.");
         }
     }
