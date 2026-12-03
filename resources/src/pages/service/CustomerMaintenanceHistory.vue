@@ -5,8 +5,8 @@
     <a-card size="small" style="margin-bottom: 16px">
       <a-row :gutter="[12, 12]">
         <a-col :xs="24" :md="8">
-          <div class="filter-label">{{ $t('Customer') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-service-customermaintenancehistory-1">{{ $t('Customer') }}</label>
+          <a-select id="flt-pages-service-customermaintenancehistory-1"
             v-model:value="filters.client_id" :placeholder="$t('Choose_Customer')"
             :options="clients.map(c => ({ label: c.name, value: c.id }))"
             show-search option-filter-prop="label" allow-clear
@@ -14,12 +14,12 @@
           />
         </a-col>
         <a-col :xs="12" :md="5">
-          <div class="filter-label">{{ $t('From') }}</div>
-          <a-input v-model:value="filters.from" type="date" @change="reload" />
+          <label class="filter-label" for="flt-pages-service-customermaintenancehistory-2">{{ $t('From') }}</label>
+          <a-input id="flt-pages-service-customermaintenancehistory-2" v-model:value="filters.from" type="date" @change="reload" />
         </a-col>
         <a-col :xs="12" :md="5">
-          <div class="filter-label">{{ $t('To') }}</div>
-          <a-input v-model:value="filters.to" type="date" @change="reload" />
+          <label class="filter-label" for="flt-pages-service-customermaintenancehistory-3">{{ $t('To') }}</label>
+          <a-input id="flt-pages-service-customermaintenancehistory-3" v-model:value="filters.to" type="date" @change="reload" />
         </a-col>
       </a-row>
     </a-card>

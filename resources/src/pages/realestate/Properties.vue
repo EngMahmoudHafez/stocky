@@ -12,23 +12,23 @@
     <a-card size="small" style="margin-bottom: 16px">
       <a-row :gutter="[12, 12]">
         <a-col :xs="24" :md="8">
-          <div class="filter-label">{{ $t('Property_Type') }}</div>
-          <a-select v-model:value="categoryFilter" style="width: 100%" @change="crud.reload()">
+          <label class="filter-label" for="flt-pages-realestate-properties-1">{{ $t('Property_Type') }}</label>
+          <a-select id="flt-pages-realestate-properties-1" v-model:value="categoryFilter" style="width: 100%" @change="crud.reload()">
             <a-select-option value="">{{ $t('All') }}</a-select-option>
             <a-select-option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</a-select-option>
           </a-select>
         </a-col>
         <a-col :xs="12" :md="8">
-          <div class="filter-label">{{ $t('Purpose') }}</div>
-          <a-select v-model:value="purposeFilter" style="width: 100%" @change="crud.reload()">
+          <label class="filter-label" for="flt-pages-realestate-properties-2">{{ $t('Purpose') }}</label>
+          <a-select id="flt-pages-realestate-properties-2" v-model:value="purposeFilter" style="width: 100%" @change="crud.reload()">
             <a-select-option value="">{{ $t('All') }}</a-select-option>
             <a-select-option value="sale">{{ $t('For_Sale') }}</a-select-option>
             <a-select-option value="rent">{{ $t('For_Rent') }}</a-select-option>
           </a-select>
         </a-col>
         <a-col :xs="12" :md="8">
-          <div class="filter-label">{{ $t('Status') }}</div>
-          <a-select v-model:value="statusFilter" style="width: 100%" @change="crud.reload()">
+          <label class="filter-label" for="flt-pages-realestate-properties-3">{{ $t('Status') }}</label>
+          <a-select id="flt-pages-realestate-properties-3" v-model:value="statusFilter" style="width: 100%" @change="crud.reload()">
             <a-select-option value="">{{ $t('All') }}</a-select-option>
             <a-select-option value="available">{{ $t('Available') }}</a-select-option>
             <a-select-option value="sold">{{ $t('Sold') }}</a-select-option>

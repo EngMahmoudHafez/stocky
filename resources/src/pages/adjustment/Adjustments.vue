@@ -12,12 +12,12 @@
     <a-card size="small" style="margin-bottom: 16px">
       <a-row :gutter="[16, 8]">
         <a-col :xs="12" :md="8">
-          <div class="filter-label">{{ $t('date') }}</div>
-          <a-date-picker v-model:value="filters.date" value-format="YYYY-MM-DD" style="width: 100%" @change="crud.reload()" />
+          <label class="filter-label" for="flt-pages-adjustment-adjustments-1">{{ $t('date') }}</label>
+          <a-date-picker id="flt-pages-adjustment-adjustments-1" v-model:value="filters.date" value-format="YYYY-MM-DD" style="width: 100%" @change="crud.reload()" />
         </a-col>
         <a-col :xs="12" :md="8">
-          <div class="filter-label">{{ $t('warehouse') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-adjustment-adjustments-2">{{ $t('warehouse') }}</label>
+          <a-select id="flt-pages-adjustment-adjustments-2"
             v-model:value="filters.warehouse_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Warehouse')" :options="warehouseOptions"
             @change="crud.reload()"

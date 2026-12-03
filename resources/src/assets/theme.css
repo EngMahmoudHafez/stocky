@@ -101,3 +101,22 @@ body {
   overflow-wrap: anywhere;
   line-height: 1.25;
 }
+
+/* Filter captions are <label>s now (linked to their control with for/id);
+   labels are inline by default, so keep them on their own line as before. */
+label.filter-label {
+  display: block;
+}
+
+/* Phones: Ant's size="small" buttons are 24px tall — too small to hit
+   reliably with a thumb (row actions, table toolbars). Give them a 40px
+   touch target below the tablet breakpoint; desktop density is unchanged. */
+@media (max-width: 767px) {
+  .ant-btn.ant-btn-sm {
+    min-height: 40px;
+    padding-inline: 10px;
+  }
+  .ant-btn.ant-btn-sm.ant-btn-icon-only {
+    min-width: 40px;
+  }
+}

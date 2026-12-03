@@ -18,36 +18,36 @@
     <a-card size="small" style="margin-bottom: 16px">
       <a-row :gutter="[16, 8]">
         <a-col :xs="12" :md="8" :xl="4">
-          <div class="filter-label">{{ $t('date') }}</div>
-          <a-date-picker v-model:value="filters.date" value-format="YYYY-MM-DD" style="width: 100%" @change="crud.reload()" />
+          <label class="filter-label" for="flt-pages-purchase-return-purchasereturns-1">{{ $t('date') }}</label>
+          <a-date-picker id="flt-pages-purchase-return-purchasereturns-1" v-model:value="filters.date" value-format="YYYY-MM-DD" style="width: 100%" @change="crud.reload()" />
         </a-col>
         <a-col :xs="12" :md="8" :xl="5">
-          <div class="filter-label">{{ $t('Supplier') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-purchase-return-purchasereturns-2">{{ $t('Supplier') }}</label>
+          <a-select id="flt-pages-purchase-return-purchasereturns-2"
             v-model:value="filters.provider_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Supplier')" :options="supplierOptions"
             @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="8" :xl="5">
-          <div class="filter-label">{{ $t('Purchase_Ref') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-purchase-return-purchasereturns-3">{{ $t('Purchase_Ref') }}</label>
+          <a-select id="flt-pages-purchase-return-purchasereturns-3"
             v-model:value="filters.purchase_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Purchase_Ref')" :options="purchaseOptions"
             @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="8" :xl="5">
-          <div class="filter-label">{{ $t('warehouse') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-purchase-return-purchasereturns-4">{{ $t('warehouse') }}</label>
+          <a-select id="flt-pages-purchase-return-purchasereturns-4"
             v-model:value="filters.warehouse_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Warehouse')" :options="warehouseOptions"
             @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="8" :xl="5">
-          <div class="filter-label">{{ $t('PaymentStatus') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-purchase-return-purchasereturns-5">{{ $t('PaymentStatus') }}</label>
+          <a-select id="flt-pages-purchase-return-purchasereturns-5"
             v-model:value="filters.payment_statut" style="width: 100%" allow-clear
             :placeholder="$t('PaymentStatus')" :options="paymentStatusOptions" @change="crud.reload()"
           />
@@ -82,7 +82,7 @@
         </template>
         <template v-else-if="column.key === 'actions'">
           <a-dropdown :trigger="['click']">
-            <a-button type="text" size="small">
+            <a-button type="text" size="small" :aria-label="$t('Actions')" aria-haspopup="menu">
               <template #icon><MoreOutlined style="font-size: 18px" /></template>
             </a-button>
             <template #overlay>

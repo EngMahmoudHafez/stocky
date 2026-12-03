@@ -10,8 +10,8 @@
     </PageHeader>
 
     <a-card size="small" style="margin-bottom: 16px">
-      <div class="filter-label">{{ $t('Status') }}</div>
-      <a-select v-model:value="statusFilter" style="width: 240px; max-width: 100%" @change="crud.reload()">
+      <label class="filter-label" for="flt-pages-recruit-recruitinterviews-1">{{ $t('Status') }}</label>
+      <a-select id="flt-pages-recruit-recruitinterviews-1" v-model:value="statusFilter" style="width: 240px; max-width: 100%" @change="crud.reload()">
         <a-select-option value="">{{ $t('All') }}</a-select-option>
         <a-select-option v-for="s in STATUSES" :key="s" :value="s">
           <span style="text-transform: capitalize">{{ formatLabel(s) }}</span>

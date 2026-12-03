@@ -21,16 +21,16 @@
       <a-card size="small" style="margin-bottom: 16px">
         <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end">
           <div style="min-width: 220px">
-            <div class="filter-label">{{ $t('warehouse') }}</div>
-            <a-select
+            <label class="filter-label" for="flt-pages-realtimesalescounter-1">{{ $t('warehouse') }}</label>
+            <a-select id="flt-pages-realtimesalescounter-1"
               v-model:value="warehouseId" style="width: 100%" allow-clear show-search
               option-filter-prop="label" :placeholder="$t('All_Warehouses')"
               :options="warehouseOptions" @change="fetchCounterData(true)"
             />
           </div>
           <div style="min-width: 160px">
-            <div class="filter-label">{{ $t('Updates_every') }}</div>
-            <a-select
+            <label class="filter-label" for="flt-pages-realtimesalescounter-2">{{ $t('Updates_every') }}</label>
+            <a-select id="flt-pages-realtimesalescounter-2"
               v-model:value="refreshSeconds" style="width: 100%"
               :options="[10, 30, 60, 120].map(s => ({ value: s, label: s + ' ' + $t('Seconds') }))"
               @change="restartTimer"

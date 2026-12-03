@@ -3,8 +3,8 @@
     <PageHeader :title="$t('Property_Inquiries')" :breadcrumb="[$t('Real_Estate'), $t('Property_Inquiries')]" />
 
     <a-card size="small" style="margin-bottom: 16px">
-      <div class="filter-label">{{ $t('Status') }}</div>
-      <a-select v-model:value="statusFilter" style="width: 240px; max-width: 100%" @change="crud.reload()">
+      <label class="filter-label" for="flt-pages-realestate-propertyinquiries-1">{{ $t('Status') }}</label>
+      <a-select id="flt-pages-realestate-propertyinquiries-1" v-model:value="statusFilter" style="width: 240px; max-width: 100%" @change="crud.reload()">
         <a-select-option value="">{{ $t('All') }}</a-select-option>
         <a-select-option value="new">{{ $t('New') }}</a-select-option>
         <a-select-option value="read">{{ $t('Read') }}</a-select-option>

@@ -229,7 +229,7 @@
                         </template>
                       </a-button>
                       <a-dropdown :trigger="['click']">
-                        <a-button type="text" size="small"><template #icon><MoreOutlined /></template></a-button>
+                        <a-button type="text" size="small" :aria-label="$t('Actions')" aria-haspopup="menu"><template #icon><MoreOutlined /></template></a-button>
                         <template #overlay>
                           <a-menu @click="({ key }) => rowAction(key, record)">
                             <a-menu-item key="open"><EyeOutlined /> Preview</a-menu-item>

@@ -46,8 +46,8 @@
         <a-card size="small" style="margin-bottom: 16px">
           <a-row :gutter="[16, 8]">
             <a-col :xs="24" :md="10">
-              <div class="filter-label">{{ $t('Warehouse') }}</div>
-              <a-select
+              <label class="filter-label" for="flt-pages-warehouses-1">{{ $t('Warehouse') }}</label>
+              <a-select id="flt-pages-warehouses-1"
                 v-model:value="locFilters.warehouse_id" style="width: 100%" allow-clear show-search
                 option-filter-prop="label" :placeholder="$t('Choose_Warehouse')" :options="warehouseOptions"
                 @change="locCrud.reload()"

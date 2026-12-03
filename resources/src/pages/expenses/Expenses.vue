@@ -15,40 +15,40 @@
     <a-card size="small" style="margin-bottom: 16px">
       <a-row :gutter="[16, 8]">
         <a-col :xs="12" :md="4">
-          <div class="filter-label">{{ $t('date') }}</div>
-          <a-date-picker v-model:value="filters.date" value-format="YYYY-MM-DD" style="width: 100%" @change="crud.reload()" />
+          <label class="filter-label" for="flt-pages-expenses-expenses-1">{{ $t('date') }}</label>
+          <a-date-picker id="flt-pages-expenses-expenses-1" v-model:value="filters.date" value-format="YYYY-MM-DD" style="width: 100%" @change="crud.reload()" />
         </a-col>
         <a-col :xs="12" :md="4">
-          <div class="filter-label">{{ $t('Reference') }}</div>
-          <a-input v-model:value="filters.Ref" :placeholder="$t('Reference')" allow-clear @change="crud.reload()" />
+          <label class="filter-label" for="flt-pages-expenses-expenses-2">{{ $t('Reference') }}</label>
+          <a-input id="flt-pages-expenses-expenses-2" v-model:value="filters.Ref" :placeholder="$t('Reference')" allow-clear @change="crud.reload()" />
         </a-col>
         <a-col :xs="12" :md="4">
-          <div class="filter-label">{{ $t('Paymentchoice') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-expenses-expenses-3">{{ $t('Paymentchoice') }}</label>
+          <a-select id="flt-pages-expenses-expenses-3"
             v-model:value="filters.payment_method_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('PleaseSelect')" :options="paymentMethodOptions"
             @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="4">
-          <div class="filter-label">{{ $t('Account') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-expenses-expenses-4">{{ $t('Account') }}</label>
+          <a-select id="flt-pages-expenses-expenses-4"
             v-model:value="filters.account_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Account')" :options="accountOptions"
             @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="4">
-          <div class="filter-label">{{ $t('warehouse') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-expenses-expenses-5">{{ $t('warehouse') }}</label>
+          <a-select id="flt-pages-expenses-expenses-5"
             v-model:value="filters.warehouse_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Warehouse')" :options="warehouseOptions"
             @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="4">
-          <div class="filter-label">{{ $t('Expense_Category') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-expenses-expenses-6">{{ $t('Expense_Category') }}</label>
+          <a-select id="flt-pages-expenses-expenses-6"
             v-model:value="filters.expense_category_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Category')" :options="categoryOptions"
             @change="crud.reload()"

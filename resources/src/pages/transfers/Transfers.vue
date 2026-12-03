@@ -12,23 +12,23 @@
     <a-card size="small" style="margin-bottom: 16px">
       <a-row :gutter="[16, 8]">
         <a-col :xs="12" :md="8">
-          <div class="filter-label">{{ $t('Status') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-transfers-transfers-1">{{ $t('Status') }}</label>
+          <a-select id="flt-pages-transfers-transfers-1"
             v-model:value="filters.statut" style="width: 100%" allow-clear
             :placeholder="$t('Choose_Status')" :options="statusOptions" @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="8">
-          <div class="filter-label">{{ $t('FromWarehouse') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-transfers-transfers-2">{{ $t('FromWarehouse') }}</label>
+          <a-select id="flt-pages-transfers-transfers-2"
             v-model:value="filters.from_warehouse_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Warehouse')" :options="warehouseOptions"
             @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="8">
-          <div class="filter-label">{{ $t('ToWarehouse') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-transfers-transfers-3">{{ $t('ToWarehouse') }}</label>
+          <a-select id="flt-pages-transfers-transfers-3"
             v-model:value="filters.to_warehouse_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Warehouse')" :options="warehouseOptions"
             @change="crud.reload()"

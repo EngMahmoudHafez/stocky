@@ -18,12 +18,12 @@
     <a-card size="small" style="margin-bottom: 16px">
       <a-space wrap>
         <div>
-          <div class="filter-label">{{ $t('Date_From') }}</div>
-          <a-date-picker v-model:value="dateFrom" value-format="YYYY-MM-DD" />
+          <label class="filter-label" for="flt-pages-marketing-marketingreports-1">{{ $t('Date_From') }}</label>
+          <a-date-picker id="flt-pages-marketing-marketingreports-1" v-model:value="dateFrom" value-format="YYYY-MM-DD" />
         </div>
         <div>
-          <div class="filter-label">{{ $t('Date_To') }}</div>
-          <a-date-picker v-model:value="dateTo" value-format="YYYY-MM-DD" />
+          <label class="filter-label" for="flt-pages-marketing-marketingreports-2">{{ $t('Date_To') }}</label>
+          <a-date-picker id="flt-pages-marketing-marketingreports-2" v-model:value="dateTo" value-format="YYYY-MM-DD" />
         </div>
         <a-button type="primary" style="margin-top: 21px" :loading="loading" @click="load">
           <template #icon><SearchOutlined /></template>
