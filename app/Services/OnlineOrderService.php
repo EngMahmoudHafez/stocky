@@ -1,0 +1,285 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\OnlineOrder;
+use App\Models\Product;
+use App\Models\product_warehouse;
+use App\Models\Sale;
+use App\Models\SaleDetail;
+use App\Models\Setting;
+use App\Models\Unit;
+use App\Models\Warehouse;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Lifecycle of an online order once it exists: confirm (→ one Sale + stock
+ * deduction) and cancel. Every state change re-reads the order with a row
+ * lock inside the transaction, so two admins (or an admin and a gateway
+ * callback) acting at the same moment cannot both apply it.
+ */
+class OnlineOrderService
+{
+    public function __construct(private StockService $stock)
+    {
+    }
+
+    /**
+     * Confirm a pending order: create its Sale (+ payment when already paid),
+     * deduct stock from the chosen warehouse and link the Sale on the order.
+     * Idempotent: confirming an already-confirmed order returns its Sale.
+     *
+     * @return array{sale: Sale, already_confirmed: bool}
+     */
+    public function confirm(int $orderId, ?int $requestedWarehouseId = null): array
+    {
+        if ($requestedWarehouseId && ! Warehouse::whereKey($requestedWarehouseId)->whereNull('deleted_at')->exists()) {
+            throw new CheckoutException('Selected warehouse not found.', 422);
+        }
+
+        return DB::transaction(function () use ($orderId, $requestedWarehouseId) {
+            $order = OnlineOrder::whereKey($orderId)->lockForUpdate()->firstOrFail();
+
+            if ($order->status !== 'pending') {
+                $saleId = (int) ($order->getAttribute('sale_id') ?? 0);
+                if ($order->status === 'confirmed' && $saleId && ($sale = Sale::find($saleId))) {
+                    return ['sale' => $sale, 'already_confirmed' => true];
+                }
+
+                throw new CheckoutException('Only pending orders can be confirmed.', 422);
+            }
+
+            $warehouseId = $this->confirmWarehouseId($order, $requestedWarehouseId);
+            $order->load('items');
+
+            $needs = $this->baseNeeds($order);
+            $shortages = $this->lockAndFindShortages($needs, $warehouseId);
+            if ($shortages) {
+                throw new CheckoutException('Insufficient stock for one or more items.', 422, ['items' => $shortages]);
+            }
+
+            $sale = $this->createSale($order, $warehouseId);
+
+            foreach ($needs as $need) {
+                $this->stock->move($warehouseId, $need['product_id'], $need['product_variant_id'], -$need['qty'], 'online_order', (int) $order->id, [
+                    'label' => $need['name'],
+                    'reason' => 'Online order '.$order->ref.' → sale '.$sale->Ref,
+                ]);
+            }
+
+            $order->status = 'confirmed';
+            $order->warehouse_id = $warehouseId;
+            $order->setAttribute('sale_id', $sale->id);
+            $order->save();
+
+            return ['sale' => $sale, 'already_confirmed' => false];
+        });
+    }
+
+    /**
+     * Warehouse the sale is booked under and stock is drawn from: the
+     * admin's explicit choice, then the order's booked warehouse, then the
+     * store default, then the first warehouse.
+     */
+    private function confirmWarehouseId(OnlineOrder $order, ?int $requested): int
+    {
+        $warehouseId = (int) ($requested ?: ($order->warehouse_id ?: (DB::table('store_settings')->value('default_warehouse_id') ?: 0)));
+        if (! $warehouseId) {
+            $warehouseId = (int) Warehouse::whereNull('deleted_at')->value('id');
+        }
+        if (! $warehouseId) {
+            throw new CheckoutException('No warehouse configured.', 422);
+        }
+
+        return $warehouseId;
+    }
+
+    /**
+     * Base-unit quantity per product/variant (pre-order lines excluded),
+     * summed across duplicate lines of the same variant, in a stable order
+     * so concurrent confirms lock rows in the same sequence.
+     *
+     * @return array<string, array{product_id:int, product_variant_id:?int, qty:float, name:string}>
+     */
+    public function baseNeeds(OnlineOrder $order): array
+    {
+        $needs = [];
+        foreach ($order->items as $it) {
+            if ($it->is_preorder || ! $it->product_id) {
+                continue;
+            }
+            $product = Product::find($it->product_id);
+            $qty = $this->stock->toBaseUnits((float) $it->qty, $this->saleUnitForProduct($product));
+            $key = $it->product_id.':'.($it->product_variant_id ?: 'p');
+            if (! isset($needs[$key])) {
+                $name = $product?->name ?? ('#'.$it->product_id);
+                if ($it->product_variant_id && ($vName = DB::table('product_variants')->where('id', $it->product_variant_id)->value('name'))) {
+                    $name .= ' - '.$vName;
+                }
+                $needs[$key] = [
+                    'product_id' => (int) $it->product_id,
+                    'product_variant_id' => $it->product_variant_id ? (int) $it->product_variant_id : null,
+                    'qty' => 0.0,
+                    'name' => $name,
+                ];
+            }
+            $needs[$key]['qty'] += $qty;
+        }
+        uasort($needs, fn ($a, $b) => [$a['product_id'], $a['product_variant_id'] ?? 0] <=> [$b['product_id'], $b['product_variant_id'] ?? 0]);
+
+        return $needs;
+    }
+
+    /** Lock the stock rows in the warehouse and list what cannot be fulfilled. */
+    private function lockAndFindShortages(array $needs, int $warehouseId): array
+    {
+        if (StockService::oversellingAllowed()) {
+            return [];
+        }
+
+        $shortages = [];
+        foreach ($needs as $need) {
+            $have = (float) product_warehouse::where('warehouse_id', $warehouseId)
+                ->where('product_id', $need['product_id'])
+                ->when($need['product_variant_id'], fn ($q) => $q->where('product_variant_id', $need['product_variant_id']), fn ($q) => $q->whereNull('product_variant_id'))
+                ->whereNull('deleted_at')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get()
+                ->sum('qte');
+
+            if ($have + 1e-9 < $need['qty']) {
+                $shortages[] = [
+                    'product_id' => $need['product_id'],
+                    'product_variant_id' => $need['product_variant_id'],
+                    'name' => $need['name'],
+                    'required' => $need['qty'],
+                    'available' => $have,
+                ];
+            }
+        }
+
+        return $shortages;
+    }
+
+    private function createSale(OnlineOrder $order, int $warehouseId): Sale
+    {
+        $alreadyPaid = ($order->payment_status ?? '') === 'paid';
+        $grandTotal = (float) $order->total;
+
+        $sale = Sale::create([
+            'date' => $order->date ?: now()->toDateString(),
+            'time' => $order->time ?: now()->format('H:i:s'),
+            'Ref' => $this->nextSaleRef(),
+            'is_pos' => 0,
+            'client_id' => $order->client_id,
+            'warehouse_id' => $warehouseId,
+            'statut' => 'completed',
+            'shipping_status' => null,
+            'discount' => (float) ($order->discount ?? 0),
+            'shipping' => (float) ($order->shipping_cost ?? 0),
+            'TaxNet' => (float) ($order->tax ?? 0),
+            'tax_rate' => (float) ($order->tax_rate ?? 0),
+            'GrandTotal' => $grandTotal,
+            'paid_amount' => $alreadyPaid ? $grandTotal : 0,
+            'payment_statut' => $alreadyPaid ? 'paid' : 'unpaid',
+            'notes' => null,
+            'user_id' => optional(Auth::user())->id,
+        ]);
+
+        if ($alreadyPaid) {
+            DB::table('payment_sales')->insert([
+                'user_id' => optional(Auth::user())->id ?? 0,
+                'date' => $sale->date,
+                'Ref' => $this->nextPaymentRef(),
+                'sale_id' => $sale->id,
+                'account_id' => null,
+                'montant' => $grandTotal,
+                'change' => 0,
+                'payment_method_id' => $this->resolvePaymentMethodId($order->payment_method ?? 'cod'),
+                'notes' => 'Auto-created from online order '.($order->ref ?? '#'.$order->id),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        foreach ($order->items as $it) {
+            $product = Product::find($it->product_id);
+            $unit = $this->saleUnitForProduct($product);
+            $unitPrice = (float) $it->price;
+            $qty = (float) $it->qty;
+
+            SaleDetail::create([
+                'date' => $sale->date,
+                'sale_id' => $sale->id,
+                'sale_unit_id' => $unit ? $unit->id : null,
+                'quantity' => $qty,
+                'price' => $unitPrice,
+                'TaxNet' => isset($it->TaxNet) ? (float) $it->TaxNet : (float) ($product->TaxNet ?? 0),
+                'tax_method' => $it->tax_method ?? ($product->tax_method ?? null),
+                'discount' => isset($it->discount) ? (float) $it->discount : (float) ($product->discount ?? 0),
+                'discount_method' => $it->discount_method ?? ($product->discount_method ?? null),
+                'product_id' => (int) $it->product_id,
+                'product_variant_id' => $it->product_variant_id ?: null,
+                'total' => round($unitPrice * $qty, 2),
+            ]);
+        }
+
+        return $sale;
+    }
+
+    public function saleUnitForProduct(?Product $p): ?Unit
+    {
+        if (! $p) {
+            return null;
+        }
+        $unitId = $p->unit_sale_id ?? $p->unit_id ?? null;
+
+        return $unitId ? Unit::find($unitId) : null;
+    }
+
+    /** Map the online payment_method to a payment_methods.id (created on the fly when missing). */
+    private function resolvePaymentMethodId(string $method): int
+    {
+        $nameMap = ['credit_card' => 'Credit Card', 'mobile_money' => 'Mobile Money', 'cod' => 'Cash on Delivery'];
+        $name = $nameMap[$method] ?? $nameMap['cod'];
+
+        // Credit Card is id=1 in the original seed.
+        if ($method === 'credit_card') {
+            return 1;
+        }
+
+        $row = DB::table('payment_methods')->whereNull('deleted_at')->whereRaw('LOWER(name) = ?', [strtolower($name)])->first();
+        if ($row) {
+            return (int) $row->id;
+        }
+
+        return (int) DB::table('payment_methods')->insertGetId(['name' => $name, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    private function nextPaymentRef(): string
+    {
+        $prefix = 'INV/SL';
+        $last = DB::table('payment_sales')->where('Ref', 'like', $prefix.'_%')->whereNull('deleted_at')->orderByDesc('id')->first();
+        $parts = $last ? explode('_', $last->Ref) : [];
+        $seq = isset($parts[1]) && is_numeric($parts[1]) ? ((int) $parts[1] + 1) : 1;
+
+        return $prefix.'_'.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+    }
+
+    private function nextSaleRef(): string
+    {
+        $setting = Setting::whereNull('deleted_at')->first();
+        $prefix = ! empty($setting->sale_prefix) ? $setting->sale_prefix : 'SL';
+        $last = DB::table('sales')->where('Ref', 'like', $prefix.'_%')->latest('id')->first();
+        if (! $last) {
+            return $prefix.'_0001';
+        }
+        $parts = explode('_', $last->Ref);
+
+        return isset($parts[1]) && is_numeric($parts[1])
+            ? $parts[0].'_'.str_pad((string) ($parts[1] + 1), 4, '0', STR_PAD_LEFT)
+            : $prefix.'_0001';
+    }
+}
