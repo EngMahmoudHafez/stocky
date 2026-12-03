@@ -23,6 +23,7 @@ use App\Models\User;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
 use App\Services\BatchService;
+use App\Services\Inventory\PurchaseCost;
 use App\Services\Inventory\StockBatch;
 use App\Services\Inventory\WarehouseAccess;
 use App\Services\SerialNumberService;
@@ -260,8 +261,11 @@ class PurchasesController extends BaseController
             // Stock: a received purchase adds its lines (in base units) to the
             // purchase's warehouse, through StockService (locked + ledger).
             if ($order->statut == 'received') {
+                $lines = PurchaseDetail::where('purchase_id', $order->id)->get();
+                // Moving-average cost first: it needs the stock on hand before the receipt.
+                (new PurchaseCost)->apply((float) $order->discount, (float) $order->shipping, $lines, +1);
                 $stock = new StockBatch('purchase', $order->id);
-                $this->addPurchaseStock($stock, $order->warehouse_id, PurchaseDetail::where('purchase_id', $order->id)->get(), +1);
+                $this->addPurchaseStock($stock, $order->warehouse_id, $lines, +1);
                 $stock->apply(['reason' => 'create']);
             }
 
@@ -446,11 +450,15 @@ class PurchasesController extends BaseController
             // difference moves and it is refused if it would leave a branch
             // below zero (e.g. cutting a line below what was already sold).
             $stock = new StockBatch('purchase', (int) $id);
+            $cost = new PurchaseCost;
             if ($current_Purchase->statut == 'received') {
+                $cost->apply((float) $current_Purchase->discount, (float) $current_Purchase->shipping, $old_purchase_details, -1);
                 $this->addPurchaseStock($stock, $current_Purchase->warehouse_id, $old_purchase_details, -1);
             }
             if ($request['statut'] == 'received') {
-                $this->addPurchaseStock($stock, (int) $request['warehouse_id'], PurchaseDetail::where('purchase_id', $id)->get(), +1);
+                $newLines = PurchaseDetail::where('purchase_id', $id)->get();
+                $cost->apply((float) $request['discount'], (float) $request['shipping'], $newLines, +1);
+                $this->addPurchaseStock($stock, (int) $request['warehouse_id'], $newLines, +1);
             }
             $stock->apply(['reason' => 'edit']);
 
@@ -580,6 +588,7 @@ class PurchasesController extends BaseController
         $old_purchase_details = PurchaseDetail::where('purchase_id', $id)->get();
 
         if ($current_Purchase->statut == 'received') {
+            (new PurchaseCost)->apply((float) $current_Purchase->discount, (float) $current_Purchase->shipping, $old_purchase_details, -1);
             $stock = new StockBatch('purchase', (int) $id);
             $this->addPurchaseStock($stock, $current_Purchase->warehouse_id, $old_purchase_details, -1);
             $stock->apply(['reason' => 'delete']);
@@ -1932,8 +1941,10 @@ class PurchasesController extends BaseController
             PurchaseDetail::insert($orderDetails);
 
             if ($order->statut == 'received') {
+                $lines = PurchaseDetail::where('purchase_id', $order->id)->get();
+                (new PurchaseCost)->apply((float) $order->discount, (float) $order->shipping, $lines, +1);
                 $stock = new StockBatch('purchase', $order->id);
-                $this->addPurchaseStock($stock, (int) $order->warehouse_id, PurchaseDetail::where('purchase_id', $order->id)->get(), +1);
+                $this->addPurchaseStock($stock, (int) $order->warehouse_id, $lines, +1);
                 $stock->apply(['reason' => 'import']);
             }
 
