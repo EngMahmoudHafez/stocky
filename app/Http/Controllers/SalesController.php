@@ -267,6 +267,15 @@ class SalesController extends BaseController
 
         $sale = \DB::transaction(function () use ($request, $guard, $lines, $calc) {
             $helpers = new helpers;
+
+            // Converting a quotation: lock it so a double click / two users
+            // cannot turn the same quotation into two invoices.
+            $quotation = null;
+            if ($request->filled('quotation_id')) {
+                $quotation = Quotation::whereKey((int) $request->quotation_id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail();
+                $this->assertQuotationNotConverted($quotation);
+            }
+
             $client = $guard->lockClient((int) $request->client_id);
             $points = $guard->pointsDiscount($client, $request->used_points, $request->discount_from_points);
             $order = new Sale;
@@ -293,10 +302,8 @@ class SalesController extends BaseController
 
             // Sale created from a quotation: remember the link so the
             // quotations list can flag it and hide "Convert to Invoice".
-            if ($request->filled('quotation_id') && Schema::hasColumn('quotations', 'converted_sale_id')) {
-                Quotation::where('id', $request->quotation_id)
-                    ->whereNull('converted_sale_id')
-                    ->update(['converted_sale_id' => $order->id]);
+            if ($quotation) {
+                $quotation->forceFill(['converted_sale_id' => $order->id])->save();
             }
 
             $data = $lines;
@@ -1730,6 +1737,21 @@ class SalesController extends BaseController
 
     }
 
+    /** 422 when the quotation already became an invoice (that is not deleted). */
+    private function assertQuotationNotConverted(Quotation $quotation): void
+    {
+        if (! $quotation->converted_sale_id) {
+            return;
+        }
+        $ref = Sale::whereKey($quotation->converted_sale_id)->whereNull('deleted_at')->value('Ref');
+        if ($ref === null) {
+            return; // the invoice it became was deleted: converting again is allowed
+        }
+        throw \Illuminate\Validation\ValidationException::withMessages(['quotation_id' => app()->getLocale() === 'en'
+            ? "This quotation was already converted to invoice {$ref}."
+            : "تم تحويل عرض السعر هذا إلى الفاتورة {$ref} من قبل."]);
+    }
+
     // ------------- Reference Number Order SALE -----------\\
 
     public function getNumberOrder()
@@ -2915,6 +2937,7 @@ if ((int) $user_auth->is_all_warehouses === 1) {
         $Quotation = Quotation::with('details.product.unitSale')
             ->where('deleted_at', '=', null)
             ->findOrFail($id);
+        $this->assertQuotationNotConverted($Quotation);
 
         /**
          * Warehouses restriction

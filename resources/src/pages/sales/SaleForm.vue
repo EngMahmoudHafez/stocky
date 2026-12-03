@@ -1401,7 +1401,9 @@ onMounted(async () => {
       // switches to paid/partial, which prefills via onPaymentStatusChange.
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    // e.g. "this quotation was already converted to invoice SL_0042"
+    const firstError = e?.data?.errors ? Object.values(e.data.errors).flat()[0] : null;
+    message.error(String(firstError || e?.data?.message || t('InvalidData')));
     router.push('/sales');
     return;
   } finally {
