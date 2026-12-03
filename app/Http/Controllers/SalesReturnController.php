@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
 use App\Services\BatchService;
+use App\Services\LoyaltyService;
 use App\Services\SaleReturnRules;
 use App\Services\SaleStock;
 use App\Services\SerialNumberService;
@@ -231,16 +232,6 @@ class SalesReturnController extends BaseController
 
             $order->save();
 
-            // Loyalty: take back the points earned on the returned pieces.
-            if ($sale && $calc['points'] > 0 && $request->statut == 'received') {
-                $client = Client::whereKey($order->client_id)->lockForUpdate()->first();
-                $take = $client ? min($calc['points'], max((float) $client->points, 0)) : 0;
-                if ($take > 0) {
-                    $client->decrement('points', $take);
-                    $order->forceFill(['points_reversed' => $take])->save();
-                }
-            }
-
             $data = $lines;
             $persistedDetails = [];
             foreach ($data as $key => $value) {
@@ -272,6 +263,9 @@ class SalesReturnController extends BaseController
             if ($order->statut == 'received') {
                 app(SaleStock::class)->move((int) $order->warehouse_id, $data, 1, 'sale_return', $order->id);
             }
+
+            // Loyalty: take back the points earned on the returned pieces (ledgered).
+            app(LoyaltyService::class)->revokeForReturn($order);
 
             // Pharmacy: credit batches when the return is received (mirror sale flow inversely).
             if ($order->statut == 'received') {
@@ -356,20 +350,6 @@ class SalesReturnController extends BaseController
                 : null;
             $calc = app(SaleReturnRules::class)->compute($sale, $new_return_details, $request->only(['discount', 'tax_rate', 'shipping']), (int) $id);
 
-            // Loyalty: give back what this return took, then take the new amount.
-            $client = Client::whereKey($current_SaleReturn->client_id)->lockForUpdate()->first();
-            if ($client && (float) $current_SaleReturn->points_reversed > 0) {
-                $client->increment('points', (float) $current_SaleReturn->points_reversed);
-                $client->refresh();
-            }
-            $pointsTaken = 0.0;
-            if ($client && $calc['points'] > 0 && $request['statut'] == 'received') {
-                $pointsTaken = min($calc['points'], max((float) $client->points, 0));
-                if ($pointsTaken > 0) {
-                    $client->decrement('points', $pointsTaken);
-                }
-            }
-            $current_SaleReturn->forceFill(['points_reversed' => $pointsTaken]);
             $length = count($new_return_details);
 
             // Get Ids details
@@ -489,6 +469,9 @@ class SalesReturnController extends BaseController
                 'payment_statut' => $payment_statut,
             ]);
 
+            // Loyalty: re-computed for the edited quantities / status (ledgered).
+            app(LoyaltyService::class)->revokeForReturn($current_SaleReturn);
+
         }, 10);
 
         return response()->json(['success' => true]);
@@ -552,7 +535,7 @@ class SalesReturnController extends BaseController
             if ($current_SaleReturn->statut == 'received') {
                 app(SaleStock::class)->move((int) $current_SaleReturn->warehouse_id, $old_return_details, -1, 'sale_return', (int) $id, ['allow_negative' => true]);
             }
-            $this->restoreReversedPoints($current_SaleReturn);
+            app(LoyaltyService::class)->restoreForReturn($current_SaleReturn);
 
             $current_SaleReturn->details()->delete();
             $current_SaleReturn->update([
@@ -636,7 +619,7 @@ class SalesReturnController extends BaseController
                 if ($current_SaleReturn->statut == 'received') {
                     app(SaleStock::class)->move((int) $current_SaleReturn->warehouse_id, $old_return_details, -1, 'sale_return', (int) $SaleReturn_id, ['allow_negative' => true]);
                 }
-                $this->restoreReversedPoints($current_SaleReturn);
+                app(LoyaltyService::class)->restoreForReturn($current_SaleReturn);
 
                 $current_SaleReturn->details()->delete();
                 $current_SaleReturn->update([
@@ -665,15 +648,6 @@ class SalesReturnController extends BaseController
         }, 10);
 
         return response()->json(['success' => true]);
-    }
-
-    /** Deleting a return gives the customer back the loyalty points it took. */
-    private function restoreReversedPoints(SaleReturn $return): void
-    {
-        $points = (float) ($return->points_reversed ?? 0);
-        if ($points > 0 && ($client = Client::whereKey($return->client_id)->lockForUpdate()->first())) {
-            $client->increment('points', $points);
-        }
     }
 
     // ------------- GET Payments Sale Return-----------\\
