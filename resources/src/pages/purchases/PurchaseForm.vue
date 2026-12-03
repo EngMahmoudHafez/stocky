@@ -77,7 +77,7 @@
             <template v-if="column.key === 'product'">
               <div style="font-weight: 500">{{ record.name }}</div>
               <div class="muted">{{ record.code }}</div>
-              <a-tag v-if="record.is_batch_tracked" color="warning" style="margin-top: 2px">Batch</a-tag>
+              <a-tag v-if="record.is_batch_tracked" color="warning" style="margin-top: 2px">{{ $t('Batch_Tracked_Tag') }}</a-tag>
             </template>
             <template v-else-if="column.key === 'net_cost'">
               <a-input-number :value="record.Unit_cost" :min="0" :aria-label="$t('ProductCost')"

@@ -30,41 +30,41 @@
           >
             <a-menu-item-group :title="$t('CompanyName')">
               <a-menu-item key="general"><ShopOutlined /> {{ $t('General') }}</a-menu-item>
-              <a-menu-item key="localization"><GlobalOutlined /> Localization</a-menu-item>
-              <a-menu-item key="zatca"><AuditOutlined /> ZATCA</a-menu-item>
+              <a-menu-item key="localization"><GlobalOutlined /> {{ $t('Localization') }}</a-menu-item>
+              <a-menu-item key="zatca"><AuditOutlined /> {{ $t('SysSettings_ZATCA') }}</a-menu-item>
             </a-menu-item-group>
             <a-menu-item-group :title="$t('Sales')">
-              <a-menu-item key="defaults"><ControlOutlined /> Defaults</a-menu-item>
+              <a-menu-item key="defaults"><ControlOutlined /> {{ $t('Defaults') }}</a-menu-item>
               <a-menu-item key="features"><ThunderboltOutlined /> {{ $t('Features') }}</a-menu-item>
-              <a-menu-item key="prefixes"><NumberOutlined /> Prefixes</a-menu-item>
-              <a-menu-item key="invoice_pdf"><FilePdfOutlined /> Invoice PDF</a-menu-item>
-              <a-menu-item key="pharmacy"><MedicineBoxOutlined /> Pharmacy</a-menu-item>
+              <a-menu-item key="prefixes"><NumberOutlined /> {{ $t('Prefixes') }}</a-menu-item>
+              <a-menu-item key="invoice_pdf"><FilePdfOutlined /> {{ $t('SysSettings_Invoice_PDF') }}</a-menu-item>
+              <a-menu-item key="pharmacy"><MedicineBoxOutlined /> {{ $t('SysSettings_Pharmacy') }}</a-menu-item>
             </a-menu-item-group>
-            <a-menu-item-group :title="$t('System') || 'Workspace'">
+            <a-menu-item-group :title="$t('System')">
               <a-menu-item key="dashboard"><AppstoreOutlined /> {{ $t('Dashboard') }}</a-menu-item>
-              <a-menu-item key="modules"><AppstoreAddOutlined /> Modules</a-menu-item>
-              <a-menu-item key="sidebar"><MenuOutlined /> Sidebar Menu</a-menu-item>
-              <a-menu-item key="datatable"><TableOutlined /> DataTable</a-menu-item>
+              <a-menu-item key="modules"><AppstoreAddOutlined /> {{ $t('SysSettings_Modules') }}</a-menu-item>
+              <a-menu-item key="sidebar"><MenuOutlined /> {{ $t('SysSettings_Sidebar_Menu') }}</a-menu-item>
+              <a-menu-item key="datatable"><TableOutlined /> {{ $t('SysSettings_DataTable') }}</a-menu-item>
               <a-menu-item key="export"><ExportOutlined /> {{ $t('Export') }}</a-menu-item>
               <a-menu-item key="security"><SafetyOutlined /> {{ $t('Security') }}</a-menu-item>
               <a-menu-item key="backup"><CloudUploadOutlined /> {{ $t('Backup') }}</a-menu-item>
-              <a-menu-item key="system"><ToolOutlined /> Maintenance</a-menu-item>
-              <a-menu-item key="demo"><ExperimentOutlined /> Demo Data</a-menu-item>
+              <a-menu-item key="system"><ToolOutlined /> {{ $t('Maintenance') }}</a-menu-item>
+              <a-menu-item key="demo"><ExperimentOutlined /> {{ $t('SysSettings_Demo_Data') }}</a-menu-item>
               <a-menu-item key="calendar"><CalendarOutlined /> {{ $t('Calendar') }}</a-menu-item>
             </a-menu-item-group>
-            <a-menu-item-group :title="'POS'">
+            <a-menu-item-group :title="$t('SysSettings_POS')">
               <a-menu-item key="pos_settings"><ControlOutlined /> {{ $t('Pos_Settings') }}</a-menu-item>
               <a-menu-item key="pos_receipt"><FileTextOutlined /> {{ $t('POS_Receipt') }}</a-menu-item>
-              <a-menu-item key="network_printing"><PrinterOutlined /> Direct Network Printing</a-menu-item>
+              <a-menu-item key="network_printing"><PrinterOutlined /> {{ $t('Direct_Network_Printing') }}</a-menu-item>
             </a-menu-item-group>
-            <a-menu-item-group :title="'Integrations'">
-              <a-menu-item key="appearance"><SkinOutlined /> Appearance</a-menu-item>
-              <a-menu-item key="mail"><MailOutlined /> Mail</a-menu-item>
-              <a-menu-item key="sms"><MessageOutlined /> SMS</a-menu-item>
+            <a-menu-item-group :title="$t('SysSettings_Integrations')">
+              <a-menu-item key="appearance"><SkinOutlined /> {{ $t('SysSettings_Appearance') }}</a-menu-item>
+              <a-menu-item key="mail"><MailOutlined /> {{ $t('mail_settings') }}</a-menu-item>
+              <a-menu-item key="sms"><MessageOutlined /> {{ $t('sms_settings') }}</a-menu-item>
               <a-menu-item key="payment"><CreditCardOutlined /> {{ $t('Payment_Gateway') }}</a-menu-item>
-              <a-menu-item key="custom_fields"><FormOutlined /> Custom Fields</a-menu-item>
-              <a-menu-item key="backups"><DatabaseOutlined /> Backup archives</a-menu-item>
-              <a-menu-item key="devices"><LaptopOutlined /> Login Devices</a-menu-item>
+              <a-menu-item key="custom_fields"><FormOutlined /> {{ $t('CustomFields') }}</a-menu-item>
+              <a-menu-item key="backups"><DatabaseOutlined /> {{ $t('SysSettings_Backup_Archives') }}</a-menu-item>
+              <a-menu-item key="devices"><LaptopOutlined /> {{ $t('Login_Device_Management') }}</a-menu-item>
             </a-menu-item-group>
           </a-menu>
         </a-card>
@@ -111,7 +111,7 @@
                   </a-form-item>
                 </a-col>
                 <a-col :xs="24" :md="12">
-                  <a-form-item :label="$t('footer')" :help="'Shown in the app footer bar. Leave empty for the default copyright line.'">
+                  <a-form-item :label="$t('footer')" :help="$t('SysSettings_Footer_Help')">
                     <a-input v-model:value="setting.footer" :placeholder="`© ${new Date().getFullYear()} M.H · Implemented by M.H`" />
                   </a-form-item>
                 </a-col>
@@ -135,12 +135,12 @@
                   </a-form-item>
                 </a-col>
                 <a-col :xs="24" :md="12">
-                  <a-form-item label="Sidebar logo width (px)">
+                  <a-form-item :label="$t('SysSettings_Logo_Width')">
                     <a-slider v-model:value="setting.sidebar_logo_width" :min="16" :max="200" />
                   </a-form-item>
                 </a-col>
                 <a-col :xs="24" :md="12">
-                  <a-form-item label="Sidebar logo height (px)">
+                  <a-form-item :label="$t('SysSettings_Logo_Height')">
                     <a-slider v-model:value="setting.sidebar_logo_height" :min="16" :max="120" />
                   </a-form-item>
                 </a-col>
@@ -149,15 +149,15 @@
             <a-divider style="margin: 8px 0 0" />
             <div class="setting-row">
               <div>
-                <div class="setting-label">Show logo in sidebar</div>
-                <div class="setting-help">Display the company logo in the sidebar header.</div>
+                <div class="setting-label">{{ $t('SysSettings_Show_Logo') }}</div>
+                <div class="setting-help">{{ $t('SysSettings_Show_Logo_Help') }}</div>
               </div>
               <a-switch :checked="asBool(setting.sidebar_show_logo)" @change="v => (setting.sidebar_show_logo = !!v)" />
             </div>
             <div class="setting-row">
               <div>
-                <div class="setting-label">Show company name in sidebar</div>
-                <div class="setting-help">Display the company name in the sidebar header next to the logo.</div>
+                <div class="setting-label">{{ $t('SysSettings_Show_Name') }}</div>
+                <div class="setting-help">{{ $t('SysSettings_Show_Name_Help') }}</div>
               </div>
               <a-switch :checked="!asBool(setting.hide_site_name)" @change="v => (setting.hide_site_name = !v)" />
             </div>
@@ -219,21 +219,21 @@
             <div class="setting-row">
               <div>
                 <div class="setting-label">{{ $t('Show_Languages') }}</div>
-                <div class="setting-help">Show the language switcher in the top bar.</div>
+                <div class="setting-help">{{ $t('SysSettings_Show_Languages_Help') }}</div>
               </div>
               <a-switch :checked="asBool(setting.show_language)" @change="v => (setting.show_language = v ? 1 : 0)" />
             </div>
             <div class="setting-row">
               <div>
                 <div class="setting-label">{{ $t('DarkMode') }}</div>
-                <div class="setting-help">Default theme for all users.</div>
+                <div class="setting-help">{{ $t('SysSettings_Dark_Mode_Help') }}</div>
               </div>
               <a-switch v-model:checked="setting.dark_mode" />
             </div>
             <div class="setting-row">
               <div>
-                <div class="setting-label">RTL</div>
-                <div class="setting-help">Right-to-left layout for Arabic and similar languages.</div>
+                <div class="setting-label">{{ $t('SysSettings_RTL') }}</div>
+                <div class="setting-help">{{ $t('SysSettings_RTL_Help') }}</div>
               </div>
               <a-switch v-model:checked="setting.rtl" />
             </div>
@@ -295,13 +295,8 @@
             </div>
             <div v-if="auth.adminPathEnabled('/products/vehicle-fitment')" class="setting-row">
               <div>
-                <div class="setting-label">Vehicle Fitment &amp; My Garage</div>
-                <div class="setting-help">
-                  Vehicle selector (Make / Model / Year) with a customer "My Garage" on the
-                  online store and POS: listings are filtered to compatible parts and
-                  incompatible parts cannot be purchased. Manage the catalog under
-                  Products &rarr; Vehicle Fitment.
-                </div>
+                <div class="setting-label">{{ $t('SysSettings_Vehicle_Fitment') }}</div>
+                <div class="setting-help">{{ $t('SysSettings_Vehicle_Fitment_Help') }}</div>
               </div>
               <a-switch v-model:checked="setting.vehicle_fitment_enabled" />
             </div>
@@ -314,12 +309,8 @@
             </div>
             <div class="setting-row">
               <div>
-                <div class="setting-label">Allow overselling</div>
-                <div class="setting-help">
-                  Skip stock checks on all transactions — POS, sales, quotations, transfers,
-                  adjustments, damages and sales imports — letting quantities exceed the
-                  available stock (stock can go negative).
-                </div>
+                <div class="setting-label">{{ $t('SysSettings_Allow_Overselling') }}</div>
+                <div class="setting-help">{{ $t('SysSettings_Allow_Overselling_Help') }}</div>
               </div>
               <a-switch v-model:checked="setting.allow_overselling" />
             </div>
@@ -367,7 +358,7 @@
                   </a-form-item>
                 </a-col>
                 <a-col :xs="24" :md="8">
-                  <a-form-item :label="'Point to amount rate'">
+                  <a-form-item :label="$t('SysSettings_Point_Rate')">
                     <a-input-number v-model:value="setting.point_to_amount_rate" :min="0" :step="0.01" style="width: 100%" />
                   </a-form-item>
                 </a-col>
@@ -390,14 +381,14 @@
             <div class="setting-row">
               <div>
                 <div class="setting-label">{{ $t('Create_Quotation_with_Stock') }}</div>
-                <div class="setting-help">Quotations check available stock when created.</div>
+                <div class="setting-help">{{ $t('SysSettings_Quotation_Stock_Help') }}</div>
               </div>
               <a-switch :checked="asBool(setting.quotation_with_stock)" @change="v => (setting.quotation_with_stock = v ? 1 : 0)" />
             </div>
             <div class="setting-row">
               <div>
                 <div class="setting-label">{{ $t('Show_Items_Tax') }}</div>
-                <div class="setting-help">Show the total items tax line on POS receipts.</div>
+                <div class="setting-help">{{ $t('SysSettings_Items_Tax_Help') }}</div>
               </div>
               <a-switch :checked="asBool(pos_settings.show_items_tax)" @change="v => (pos_settings.show_items_tax = v ? 1 : 0)" />
             </div>
@@ -412,9 +403,9 @@
                     <a-select
                       v-model:value="setting.default_dashboard_date_range"
                       :options="[
-                        { label: 'Today', value: 'today' },
-                        { label: 'This Week', value: 'week' },
-                        { label: 'This Month', value: 'month' },
+                        { label: $t('Today'), value: 'today' },
+                        { label: $t('This_Week'), value: 'week' },
+                        { label: $t('This_Month'), value: 'month' },
                       ]"
                     />
                   </a-form-item>
@@ -424,7 +415,7 @@
                     <a-select
                       v-model:value="setting.dashboard_font_size"
                       :options="[
-                        { label: 'Default', value: '' },
+                        { label: $t('Default'), value: '' },
                         { label: '12px (Small)', value: '12' },
                         { label: '14px (Medium)', value: '14' },
                         { label: '16px (Large)', value: '16' },
@@ -461,13 +452,13 @@
           <template v-else-if="activeTab === 'datatable'">
             <a-alert
               type="info" show-icon style="margin-bottom: 16px; max-width: 680px"
-              message="Saved on this device"
-              description="These preferences apply to every list table in this browser and take effect immediately."
+              :message="$t('SysSettings_DT_Saved_Device')"
+              :description="$t('SysSettings_DT_Saved_Device_Help')"
             />
             <a-form layout="vertical" style="max-width: 680px">
               <a-row :gutter="16">
                 <a-col :xs="24" :md="12">
-                  <a-form-item label="Font family">
+                  <a-form-item :label="$t('SysSettings_Font_Family')">
                     <a-select
                       :value="dtStore.fontFamily"
                       :options="[
@@ -481,7 +472,7 @@
                   </a-form-item>
                 </a-col>
                 <a-col :xs="12" :md="6">
-                  <a-form-item label="Font size">
+                  <a-form-item :label="$t('SysSettings_Font_Size')">
                     <a-input-number
                       :value="dtStore.fontSize" :min="11" :max="18" style="width: 100%"
                       @change="v => dtStore.set({ fontSize: Number(v) || 13 })"
@@ -489,7 +480,7 @@
                   </a-form-item>
                 </a-col>
                 <a-col :xs="12" :md="6">
-                  <a-form-item label="Row density">
+                  <a-form-item :label="$t('SysSettings_Row_Density')">
                     <a-select
                       :value="dtStore.density"
                       :options="[
@@ -505,26 +496,26 @@
 
               <a-row :gutter="[16, 8]">
                 <a-col :xs="12" :md="8">
-                  <a-form-item label="Cell borders">
+                  <a-form-item :label="$t('SysSettings_Cell_Borders')">
                     <a-switch :checked="dtStore.bordered" @change="v => dtStore.set({ bordered: v })" />
                   </a-form-item>
                 </a-col>
                 <a-col :xs="12" :md="8">
-                  <a-form-item label="Striped rows">
+                  <a-form-item :label="$t('SysSettings_Striped_Rows')">
                     <a-switch :checked="dtStore.striped" @change="v => dtStore.set({ striped: v })" />
                   </a-form-item>
                 </a-col>
                 <a-col :xs="12" :md="8">
-                  <a-form-item label="Sortable columns">
+                  <a-form-item :label="$t('SysSettings_Sortable_Columns')">
                     <a-switch :checked="dtStore.autoSort" @change="v => dtStore.set({ autoSort: v })" />
                   </a-form-item>
                 </a-col>
               </a-row>
 
-              <a-divider orientation="left" style="margin: 8px 0 16px">Header (thead)</a-divider>
+              <a-divider orientation="left" style="margin: 8px 0 16px">{{ $t('SysSettings_Table_Header') }}</a-divider>
               <a-row :gutter="[16, 8]">
                 <a-col :xs="12" :md="6">
-                  <a-form-item label="Font weight">
+                  <a-form-item :label="$t('SysSettings_Font_Weight')">
                     <a-select
                       :value="dtStore.headerWeight"
                       :options="[
@@ -538,7 +529,7 @@
                   </a-form-item>
                 </a-col>
                 <a-col :xs="12" :md="6">
-                  <a-form-item label="Font size">
+                  <a-form-item :label="$t('SysSettings_Font_Size')">
                     <a-input-number
                       :value="dtStore.headerFontSize" :min="11" :max="18" style="width: 100%"
                       @change="v => dtStore.set({ headerFontSize: Number(v) || 14 })"
@@ -546,14 +537,14 @@
                   </a-form-item>
                 </a-col>
                 <a-col :xs="12" :md="6">
-                  <a-form-item label="Uppercase">
+                  <a-form-item :label="$t('SysSettings_Uppercase')">
                     <a-switch :checked="dtStore.headerUppercase" @change="v => dtStore.set({ headerUppercase: v })" />
                   </a-form-item>
                 </a-col>
               </a-row>
               <a-row :gutter="[16, 8]">
                 <a-col :xs="12" :md="6">
-                  <a-form-item label="Background color">
+                  <a-form-item :label="$t('SysSettings_Background_Color')">
                     <a-space>
                       <input
                         type="color" class="dt-color-input"
@@ -567,7 +558,7 @@
                   </a-form-item>
                 </a-col>
                 <a-col :xs="12" :md="6">
-                  <a-form-item label="Text color">
+                  <a-form-item :label="$t('SysSettings_Text_Color')">
                     <a-space>
                       <input
                         type="color" class="dt-color-input"
@@ -582,7 +573,7 @@
                 </a-col>
               </a-row>
 
-              <a-divider orientation="left" style="margin: 8px 0 16px">Toolbar components</a-divider>
+              <a-divider orientation="left" style="margin: 8px 0 16px">{{ $t('SysSettings_Toolbar_Components') }}</a-divider>
               <a-row :gutter="[16, 8]">
                 <a-col :xs="12" :md="8">
                   <a-form-item :label="$t('Search')">
@@ -590,7 +581,7 @@
                   </a-form-item>
                 </a-col>
                 <a-col :xs="12" :md="8">
-                  <a-form-item label="Column visibility">
+                  <a-form-item :label="$t('SysSettings_Column_Visibility')">
                     <a-switch :checked="dtStore.showColumns" @change="v => dtStore.set({ showColumns: v })" />
                   </a-form-item>
                 </a-col>
@@ -604,7 +595,7 @@
               <a-button size="small" @click="dtStore.reset()">{{ $t('Reset_to_Default') }}</a-button>
 
               <!-- Live preview -->
-              <a-divider orientation="left" style="margin: 20px 0 12px">Preview</a-divider>
+              <a-divider orientation="left" style="margin: 20px 0 12px">{{ $t('Preview') }}</a-divider>
               <a-table
                 :columns="dtPreviewColumns"
                 :data-source="dtPreviewRows"
@@ -632,42 +623,39 @@
           <template v-else-if="activeTab === 'export'">
             <div class="setting-row" style="border-top: none; padding-top: 0">
               <div>
-                <div class="setting-label">Export full data</div>
-                <div class="setting-help">
-                  On: exports and print fetch every row matching the current filters.
-                  Off: only the rows currently displayed on the page are exported.
-                </div>
+                <div class="setting-label">{{ $t('SysSettings_Export_Full') }}</div>
+                <div class="setting-help">{{ $t('SysSettings_Export_Full_Help') }}</div>
               </div>
               <a-switch :checked="exportForm.scope !== 'page'" @change="v => (exportForm.scope = v ? 'all' : 'page')" />
             </div>
             <div class="setting-row">
               <div>
-                <div class="setting-label">Include totals row</div>
-                <div class="setting-help">Append a bold totals row for money/number columns to PDF, Excel and print exports.</div>
+                <div class="setting-label">{{ $t('SysSettings_Totals_Row') }}</div>
+                <div class="setting-help">{{ $t('SysSettings_Totals_Row_Help') }}</div>
               </div>
               <a-switch v-model:checked="exportForm.totals" />
             </div>
             <div class="setting-row">
               <div>
-                <div class="setting-label">PDF orientation</div>
-                <div class="setting-help">Page orientation for exported PDF files.</div>
+                <div class="setting-label">{{ $t('SysSettings_PDF_Orientation') }}</div>
+                <div class="setting-help">{{ $t('SysSettings_PDF_Orientation_Help') }}</div>
               </div>
               <a-radio-group v-model:value="exportForm.pdf_orientation" size="small">
-                <a-radio-button value="landscape">Landscape</a-radio-button>
-                <a-radio-button value="portrait">Portrait</a-radio-button>
+                <a-radio-button value="landscape">{{ $t('Landscape') }}</a-radio-button>
+                <a-radio-button value="portrait">{{ $t('Portrait') }}</a-radio-button>
               </a-radio-group>
             </div>
             <div class="setting-row">
               <div>
-                <div class="setting-label">Add date to file names</div>
-                <div class="setting-help">Append today's date to exported file names, e.g. Sales_Report_2026-08-04.pdf.</div>
+                <div class="setting-label">{{ $t('SysSettings_Filename_Date') }}</div>
+                <div class="setting-help">{{ $t('SysSettings_Filename_Date_Help') }}</div>
               </div>
               <a-switch v-model:checked="exportForm.filename_date" />
             </div>
             <div class="setting-row">
               <div>
-                <div class="setting-label">Company &amp; date in PDF header</div>
-                <div class="setting-help">Print the company name and generation date/time under the report title in PDF exports.</div>
+                <div class="setting-label">{{ $t('SysSettings_PDF_Meta') }}</div>
+                <div class="setting-help">{{ $t('SysSettings_PDF_Meta_Help') }}</div>
               </div>
               <a-switch v-model:checked="exportForm.pdf_meta" />
             </div>
@@ -696,7 +684,7 @@
             <div class="setting-row" style="border-top: none; padding-top: 0">
               <div>
                 <div class="setting-label">{{ $t('Enable_ZATCA_QR_on_Sales_Receipts') }}</div>
-                <div class="setting-help">Adds the KSA e-invoicing QR code to sales receipts.</div>
+                <div class="setting-help">{{ $t('SysSettings_ZATCA_Help') }}</div>
               </div>
               <a-switch v-model:checked="setting.zatca_enabled" />
             </div>
@@ -752,10 +740,10 @@
           <template v-else-if="activeTab === 'backup'">
             <div class="setting-row" style="border-top: none; padding-top: 0">
               <div>
-                <div class="setting-label">Cloud backup destination</div>
+                <div class="setting-label">{{ $t('SysSettings_Cloud_Backup') }}</div>
                 <div class="setting-help">
-                  Copy generated backups to cloud storage.
-                  <router-link to="/settings/backup">Manage backup archives</router-link>
+                  {{ $t('SysSettings_Cloud_Backup_Help') }}
+                  <router-link to="/settings/backup">{{ $t('SysSettings_Manage_Backups') }}</router-link>
                 </div>
               </div>
               <a-switch v-model:checked="setting.backup_cloud_enabled" />
@@ -763,7 +751,7 @@
             <a-form v-if="setting.backup_cloud_enabled" layout="vertical" style="max-width: 680px; margin-top: 12px">
               <a-row :gutter="16">
                 <a-col :xs="24" :md="12">
-                  <a-form-item label="Provider">
+                  <a-form-item :label="$t('SysSettings_Provider')">
                     <a-select
                       v-model:value="setting.backup_cloud_provider" allow-clear
                       :options="[
@@ -775,7 +763,7 @@
                   </a-form-item>
                 </a-col>
                 <a-col :xs="24" :md="12">
-                  <a-form-item label="Path">
+                  <a-form-item :label="$t('SysSettings_Path')">
                     <a-input v-model:value="setting.backup_cloud_path" />
                   </a-form-item>
                 </a-col>
@@ -796,7 +784,7 @@
                 <a-col :xs="24" :md="12"><a-form-item label="Refresh token"><a-input-password v-model:value="setting.backup_gdrive_refresh_token" /></a-form-item></a-col>
               </a-row>
               <a-row :gutter="16" v-if="setting.backup_cloud_provider === 'dropbox'">
-                <a-col :xs="24" :md="12"><a-form-item label="Path"><a-input v-model:value="setting.backup_dropbox_path" /></a-form-item></a-col>
+                <a-col :xs="24" :md="12"><a-form-item :label="$t('SysSettings_Path')"><a-input v-model:value="setting.backup_dropbox_path" /></a-form-item></a-col>
                 <a-col :xs="24" :md="12"><a-form-item label="Access token"><a-input-password v-model:value="setting.backup_dropbox_access_token" /></a-form-item></a-col>
               </a-row>
             </a-form>
@@ -806,16 +794,16 @@
           <template v-else-if="activeTab === 'security'">
             <div class="setting-row" style="border-top: none; padding-top: 0">
               <div>
-                <div class="setting-label">Inactivity auto-logout</div>
-                <div class="setting-help">Sign users out after a period of inactivity.</div>
+                <div class="setting-label">{{ $t('SysSettings_Auto_Logout') }}</div>
+                <div class="setting-help">{{ $t('SysSettings_Auto_Logout_Help') }}</div>
               </div>
               <a-space>
                 <a-radio-group v-model:value="sessionTimeoutPreset" size="small">
-                  <a-radio-button value="off">Off</a-radio-button>
+                  <a-radio-button value="off">{{ $t('SysSettings_Off') }}</a-radio-button>
                   <a-radio-button value="15">15m</a-radio-button>
                   <a-radio-button value="30">30m</a-radio-button>
                   <a-radio-button value="60">60m</a-radio-button>
-                  <a-radio-button value="custom">Custom</a-radio-button>
+                  <a-radio-button value="custom">{{ $t('Custom') }}</a-radio-button>
                 </a-radio-group>
                 <a-input-number
                   v-if="sessionTimeoutPreset === 'custom'"
@@ -826,8 +814,8 @@
             </div>
             <div class="setting-row">
               <div>
-                <div class="setting-label">Login devices</div>
-                <div class="setting-help">Review active sessions and sign out other devices.</div>
+                <div class="setting-label">{{ $t('Login_Device_Management') }}</div>
+                <div class="setting-help">{{ $t('SysSettings_Login_Devices_Help') }}</div>
               </div>
               <a-button size="small" @click="onMenuClick({ key: 'devices' })">{{ $t('View') }}</a-button>
             </div>
@@ -837,22 +825,22 @@
           <template v-else-if="activeTab === 'system'">
             <div class="setting-row" style="border-top: none; padding-top: 0">
               <div>
-                <div class="setting-label">Debug mode</div>
-                <div class="setting-help">Verbose error output. Keep off in production.</div>
+                <div class="setting-label">{{ $t('SysSettings_Debug_Mode') }}</div>
+                <div class="setting-help">{{ $t('SysSettings_Debug_Mode_Help') }}</div>
               </div>
               <a-switch v-model:checked="setting.debug_mode" />
             </div>
             <div class="setting-row">
               <div>
-                <div class="setting-label">Offline sync (POS)</div>
-                <div class="setting-help">Queue POS sales while offline and sync when back online.</div>
+                <div class="setting-label">{{ $t('SysSettings_Offline_Sync') }}</div>
+                <div class="setting-help">{{ $t('SysSettings_Offline_Sync_Help') }}</div>
               </div>
               <a-switch v-model:checked="setting.offline_sync_enabled" />
             </div>
             <div class="setting-row">
               <div>
                 <div class="setting-label">{{ $t('Clear_Cache') }}</div>
-                <div class="setting-help">Clears compiled views, config and route caches.</div>
+                <div class="setting-help">{{ $t('SysSettings_Clear_Cache_Help') }}</div>
               </div>
               <a-button :loading="clearingCache" @click="clearCache"><ClearOutlined /> {{ $t('Clear_Cache') }}</a-button>
             </div>
@@ -864,12 +852,12 @@
             <template v-else>
             <a-alert
               :type="calendarForm.google_calendar_connected ? 'success' : 'info'" show-icon
-              :message="calendarForm.google_calendar_connected ? 'Google Calendar connected' : 'Google Calendar not connected'"
+              :message="calendarForm.google_calendar_connected ? $t('SysSettings_GCal_Connected') : $t('SysSettings_GCal_Not_Connected')"
               style="margin-bottom: 16px; max-width: 680px"
             >
               <template #description>
-                <a v-if="!calendarForm.google_calendar_connected && calendarForm.google_calendar_connect_url" :href="calendarForm.google_calendar_connect_url">Connect</a>
-                <a v-else-if="calendarForm.google_calendar_connected && calendarForm.google_calendar_disconnect_url" :href="calendarForm.google_calendar_disconnect_url">Disconnect</a>
+                <a v-if="!calendarForm.google_calendar_connected && calendarForm.google_calendar_connect_url" :href="calendarForm.google_calendar_connect_url">{{ $t('Connect') }}</a>
+                <a v-else-if="calendarForm.google_calendar_connected && calendarForm.google_calendar_disconnect_url" :href="calendarForm.google_calendar_disconnect_url">{{ $t('Disconnect') }}</a>
               </template>
             </a-alert>
             <a-form layout="vertical" style="max-width: 680px">
@@ -998,34 +986,34 @@ function onMenuClick({ key }) {
 }
 
 const currentSection = computed(() => ({
-  general: { title: t('General'), desc: 'Company identity shown across the app and on printed documents.' },
-  localization: { title: 'Localization', desc: 'Language, currency, time zone and number formats.' },
-  zatca: { title: 'ZATCA', desc: 'KSA e-invoicing details printed on sales receipts.' },
-  defaults: { title: 'Defaults', desc: 'Preselected values for new sales, purchases and the POS.' },
-  features: { title: t('Features'), desc: 'Turn optional capabilities on or off.' },
-  prefixes: { title: 'Prefixes', desc: 'Reference-number prefixes for each document type.' },
-  invoice_pdf: { title: 'Invoice PDF', desc: 'Customize the PDF templates — colors, fonts, layout, sections and labels — with a live preview.' },
-  pharmacy: { title: 'Pharmacy', desc: 'Batch and expiry tracking for pharmacies.' },
-  dashboard: { title: t('Dashboard'), desc: 'What the dashboard shows by default.' },
-  modules: { title: 'Modules', desc: 'Enable or disable business modules — Hospital, Fleet, Projects, HRM and more — for all users.' },
-  sidebar: { title: 'Sidebar Menu', desc: 'Drag and drop to rearrange the navigation for all users.' },
-  datatable: { title: 'DataTable', desc: 'How list tables look on this device: font, size, density and toolbar components.' },
-  export: { title: t('Export'), desc: 'Defaults for PDF, Excel and print exports on list and report pages, for all users.' },
-  demo: { title: 'Demo Data', desc: 'Generate realistic sample data for testing, and remove it safely.' },
-  security: { title: t('Security'), desc: 'Session limits and device access.' },
-  backup: { title: t('Backup'), desc: 'Where generated backups are stored.' },
-  system: { title: 'Maintenance', desc: 'Debugging and maintenance tools.' },
-  calendar: { title: t('Calendar'), desc: 'Sync bookings with Google Calendar.' },
-  appearance: { title: 'Appearance', desc: 'Branding and login page look.' },
-  pos_settings: { title: t('Pos_Settings'), desc: 'Point-of-sale behavior and hardware.' },
-  pos_receipt: { title: t('POS_Receipt'), desc: 'Receipt layout and printed content.' },
-  network_printing: { title: 'Direct Network Printing', desc: 'Send receipts straight to a network thermal printer (RAW / port 9100) without the OS print dialog.' },
-  mail: { title: 'Mail', desc: 'Outgoing email (SMTP) configuration.' },
-  sms: { title: 'SMS', desc: 'SMS provider configuration.' },
-  payment: { title: t('Payment_Gateway'), desc: 'Online payment provider keys.' },
-  custom_fields: { title: 'Custom fields', desc: 'Extra fields on customers, suppliers and documents.' },
-  backups: { title: t('Backup'), desc: 'Generate and download database backups.' },
-  devices: { title: 'Login devices', desc: 'Active sessions across devices and browsers.' },
+  general: { title: t('General'), desc: t('SysSettings_general_Desc') },
+  localization: { title: t('Localization'), desc: t('SysSettings_localization_Desc') },
+  zatca: { title: t('SysSettings_ZATCA'), desc: t('SysSettings_zatca_Desc') },
+  defaults: { title: t('Defaults'), desc: t('SysSettings_defaults_Desc') },
+  features: { title: t('Features'), desc: t('SysSettings_features_Desc') },
+  prefixes: { title: t('Prefixes'), desc: t('SysSettings_prefixes_Desc') },
+  invoice_pdf: { title: t('SysSettings_Invoice_PDF'), desc: t('SysSettings_invoice_pdf_Desc') },
+  pharmacy: { title: t('SysSettings_Pharmacy'), desc: t('SysSettings_pharmacy_Desc') },
+  dashboard: { title: t('Dashboard'), desc: t('SysSettings_dashboard_Desc') },
+  modules: { title: t('SysSettings_Modules'), desc: t('SysSettings_modules_Desc') },
+  sidebar: { title: t('SysSettings_Sidebar_Menu'), desc: t('SysSettings_sidebar_Desc') },
+  datatable: { title: t('SysSettings_DataTable'), desc: t('SysSettings_datatable_Desc') },
+  export: { title: t('Export'), desc: t('SysSettings_export_Desc') },
+  demo: { title: t('SysSettings_Demo_Data'), desc: t('SysSettings_demo_Desc') },
+  security: { title: t('Security'), desc: t('SysSettings_security_Desc') },
+  backup: { title: t('Backup'), desc: t('SysSettings_backup_Desc') },
+  system: { title: t('Maintenance'), desc: t('SysSettings_system_Desc') },
+  calendar: { title: t('Calendar'), desc: t('SysSettings_calendar_Desc') },
+  appearance: { title: t('SysSettings_Appearance'), desc: t('SysSettings_appearance_Desc') },
+  pos_settings: { title: t('Pos_Settings'), desc: t('SysSettings_pos_settings_Desc') },
+  pos_receipt: { title: t('POS_Receipt'), desc: t('SysSettings_pos_receipt_Desc') },
+  network_printing: { title: t('Direct_Network_Printing'), desc: t('SysSettings_network_printing_Desc') },
+  mail: { title: t('mail_settings'), desc: t('SysSettings_mail_Desc') },
+  sms: { title: t('sms_settings'), desc: t('SysSettings_sms_Desc') },
+  payment: { title: t('Payment_Gateway'), desc: t('SysSettings_payment_Desc') },
+  custom_fields: { title: t('CustomFields'), desc: t('SysSettings_custom_fields_Desc') },
+  backups: { title: t('SysSettings_Backup_Archives'), desc: t('SysSettings_backups_Desc') },
+  devices: { title: t('Login_Device_Management'), desc: t('SysSettings_devices_Desc') },
 }[activeTab.value] || { title: '', desc: '' }));
 
 const setting = ref({});

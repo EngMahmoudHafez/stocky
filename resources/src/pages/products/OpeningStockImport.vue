@@ -59,7 +59,7 @@
           </a-alert>
 
           <a-alert v-if="warningMessages.length" type="warning" style="margin-top: 16px" show-icon>
-            <template #message>Warnings</template>
+            <template #message>{{ $t('Warnings') }}</template>
             <template #description>
               <ul style="margin: 0; padding-left: 18px">
                 <li v-for="(w, idx) in warningMessages" :key="'warn-' + idx">{{ w }}</li>
@@ -76,7 +76,7 @@
             <a-button :href="exampleHref" target="_blank" rel="noopener">
               <DownloadOutlined /> Download example
             </a-button>
-            <a-button :disabled="uploading" @click="resetAll">Reset</a-button>
+            <a-button :disabled="uploading" @click="resetAll">{{ $t('Reset') }}</a-button>
           </div>
       </div>
     </a-card>

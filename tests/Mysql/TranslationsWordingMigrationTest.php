@@ -47,6 +47,36 @@ class TranslationsWordingMigrationTest extends MysqlTestCase
         $this->assertSame(1, DB::table('translations')->where(['locale' => 'ar', 'key' => 'Error_Server'])->count());
     }
 
+    public function test_it_applies_the_egyptian_glossary_to_seeded_legacy_rows(): void
+    {
+        DB::table('translations')->delete();
+        $this->seedRow('ar', 'Customers', 'الزبائن');
+        $this->seedRow('ar', 'Warehouse', 'المستودع');
+        $this->seedRow('ar', 'warehouse', 'المستودع');
+        $this->seedRow('ar', 'Damages', 'الأضرار');
+        $this->seedRow('ar', 'SalesReturn', 'عائد المبيعات');
+        $this->seedRow('ar', 'Delete_Text', ' !لن تتمكن من التراجع عن هذا');
+        $this->seedRow('ar', 'City', 'City');
+        $this->seedRow('en', 'Customers', 'Customers');
+
+        $this->migration()->up();
+
+        $this->assertSame('العملاء', $this->value('ar', 'Customers'));
+        // The key column is case-sensitive: both casings are rewritten.
+        $this->assertSame('المخزن', $this->value('ar', 'Warehouse'));
+        $this->assertSame('المخزن', $this->value('ar', 'warehouse'));
+        $this->assertSame('التالف', $this->value('ar', 'Damages'));
+        $this->assertSame('مرتجع مبيعات', $this->value('ar', 'SalesReturn'));
+        $this->assertSame('لن تتمكن من التراجع عن هذا الإجراء!', $this->value('ar', 'Delete_Text'));
+        $this->assertSame('المدينة', $this->value('ar', 'City'));
+        // English rows the migration doesn't list are untouched.
+        $this->assertSame('Customers', $this->value('en', 'Customers'));
+        // Browser-tab titles and system-settings strings are present in both locales.
+        $this->assertSame('إضافة منتج', $this->value('ar', 'Add Product'));
+        $this->assertSame('Add Product', $this->value('en', 'Add Product'));
+        $this->assertNotNull($this->value('ar', 'SysSettings_Modules'));
+    }
+
     public function test_client_customized_rows_are_never_overwritten(): void
     {
         $this->seedRow('ar', 'Error_Server', 'نص العميل', customized: true);
