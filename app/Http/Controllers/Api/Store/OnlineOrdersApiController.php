@@ -264,7 +264,7 @@ class OnlineOrdersApiController extends Controller
 
     public function update(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageOrders', StoreSetting::class);
         $data = $request->validate([
             'status' => ['required', \Illuminate\Validation\Rule::in(OnlineOrder::STATUSES)],
             // Confirm only: the warehouse the admin books the sale under.

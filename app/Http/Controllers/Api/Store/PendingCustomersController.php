@@ -40,7 +40,7 @@ class PendingCustomersController extends BaseController
 
     public function approve(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageOrders', StoreSetting::class);
 
         $ecomClient = EcommerceClient::findOrFail($id);
         $ecomClient->status = 1;
@@ -57,7 +57,7 @@ class PendingCustomersController extends BaseController
 
     public function reject(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageOrders', StoreSetting::class);
 
         $ecomClient = EcommerceClient::findOrFail($id);
         $email = $ecomClient->email;
@@ -73,7 +73,7 @@ class PendingCustomersController extends BaseController
 
     public function approveAll(Request $request)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageOrders', StoreSetting::class);
 
         $pending = EcommerceClient::where('status', 0)
             ->whereNull('deleted_at')

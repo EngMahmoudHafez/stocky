@@ -127,7 +127,7 @@ class SettingsApiController extends Controller
      */
     public function update(Request $request)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageSettings', StoreSetting::class);
 
         // --- Normalize boolean to 0/1 so in:0,1 passes ---
         if ($request->has('enabled')) {
@@ -436,7 +436,7 @@ class SettingsApiController extends Controller
      */
     public function updateMenus(Request $request)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageSettings', StoreSetting::class);
 
         $data = $request->validate(['menus' => 'nullable']);
         $menus = $this->normalizeMenus($data['menus'] ?? []);

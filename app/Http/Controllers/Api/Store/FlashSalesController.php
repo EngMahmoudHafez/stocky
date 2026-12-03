@@ -62,7 +62,7 @@ class FlashSalesController extends Controller
 
     public function store(Request $request)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageCatalog', StoreSetting::class);
 
         $data = $this->validateData($request);
 
@@ -84,7 +84,7 @@ class FlashSalesController extends Controller
 
     public function update(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageCatalog', StoreSetting::class);
 
         $sale = FlashSale::findOrFail($id);
         $data = $this->validateData($request);
@@ -105,7 +105,7 @@ class FlashSalesController extends Controller
 
     public function destroy(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageCatalog', StoreSetting::class);
 
         FlashSale::findOrFail($id)->delete();
 

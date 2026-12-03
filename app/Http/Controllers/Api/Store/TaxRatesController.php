@@ -38,7 +38,7 @@ class TaxRatesController extends Controller
 
     public function store(Request $request)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageSettings', StoreSetting::class);
 
         $data = $this->validateData($request);
         $rate = TaxRate::create($data);
@@ -48,7 +48,7 @@ class TaxRatesController extends Controller
 
     public function update(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageSettings', StoreSetting::class);
 
         $rate = TaxRate::findOrFail($id);
         $rate->update($this->validateData($request));
@@ -58,7 +58,7 @@ class TaxRatesController extends Controller
 
     public function destroy(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageSettings', StoreSetting::class);
 
         TaxRate::findOrFail($id)->delete();
 

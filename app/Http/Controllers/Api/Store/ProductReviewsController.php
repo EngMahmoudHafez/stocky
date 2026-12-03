@@ -57,7 +57,7 @@ class ProductReviewsController extends Controller
 
     public function setStatus(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageCatalog', StoreSetting::class);
 
         $data = $request->validate([
             'status' => ['required', Rule::in(ProductReview::STATUSES)],
@@ -72,7 +72,7 @@ class ProductReviewsController extends Controller
 
     public function destroy(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageCatalog', StoreSetting::class);
 
         ProductReview::findOrFail($id)->delete();
 
