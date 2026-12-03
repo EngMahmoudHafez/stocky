@@ -12,16 +12,16 @@
     <a-card size="small" style="margin-bottom: 16px">
       <a-row :gutter="[16, 8]">
         <a-col :xs="12" :md="8">
-          <div class="filter-label">{{ $t('date') }}</div>
-          <a-date-picker v-model:value="filters.date" value-format="YYYY-MM-DD" style="width: 100%" @change="crud.reload()" />
+          <label class="filter-label" for="flt-pages-damages-damages-1">{{ $t('date') }}</label>
+          <a-date-picker id="flt-pages-damages-damages-1" v-model:value="filters.date" value-format="YYYY-MM-DD" style="width: 100%" @change="crud.reload()" />
         </a-col>
         <a-col :xs="12" :md="8">
-          <div class="filter-label">{{ $t('Reference') }}</div>
-          <a-input v-model:value="filters.Ref" :placeholder="$t('Reference')" allow-clear @change="crud.reload()" />
+          <label class="filter-label" for="flt-pages-damages-damages-2">{{ $t('Reference') }}</label>
+          <a-input id="flt-pages-damages-damages-2" v-model:value="filters.Ref" :placeholder="$t('Reference')" allow-clear @change="crud.reload()" />
         </a-col>
         <a-col :xs="12" :md="8">
-          <div class="filter-label">{{ $t('warehouse') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-damages-damages-3">{{ $t('warehouse') }}</label>
+          <a-select id="flt-pages-damages-damages-3"
             v-model:value="filters.warehouse_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Warehouse')" :options="warehouseOptions"
             @change="crud.reload()"
@@ -106,6 +106,7 @@ import { useCrudTable } from '../../composables/useCrudTable';
 import { useFormat } from '../../composables/useFormat';
 import { useAuthStore } from '../../stores/auth';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { dateTime, number } = useFormat();
@@ -137,7 +138,7 @@ const columns = computed(() => [
 
 function downloadPdf(record) {
   http.download(`damage_pdf/${record.id}`, `Damage-${record.Ref}.pdf`)
-    .catch(() => message.error(t('InvalidData')));
+    .catch((e) => message.error(apiError(e)));
 }
 
 /* ------------------------------------------------------------ details modal */
@@ -158,7 +159,7 @@ async function showDetails(record) {
     const data = await http.get(`damages/detail/${record.id}`);
     detail.value = { damage: data.damage || {}, details: data.details || [] };
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     detailsOpen.value = false;
   } finally {
     detailsLoading.value = false;

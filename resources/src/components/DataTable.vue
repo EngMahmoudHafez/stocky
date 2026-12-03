@@ -8,6 +8,7 @@
         v-if="searchable && dt.showSearch"
         :value="crud.search.value"
         :placeholder="$t('Search_this_table')"
+        :aria-label="$t('Search_this_table')"
         allow-clear
         style="max-width: 280px"
         @update:value="v => (crud.search.value = v)"
@@ -39,8 +40,8 @@
               </a-checkbox>
             </div>
           </template>
-          <a-tooltip :title="$t('Columns') || 'Columns'" placement="left">
-            <a-button>
+          <a-tooltip :title="$t('Columns')" placement="left">
+            <a-button :aria-label="$t('Columns')" aria-haspopup="true">
               <template #icon><SettingOutlined /></template>
             </a-button>
           </a-tooltip>
@@ -48,7 +49,7 @@
 
         <!-- Refresh -->
         <a-tooltip v-if="dt.showRefresh" :title="$t('Refresh')">
-          <a-button @click="crud.fetchRows()">
+          <a-button :aria-label="$t('Refresh')" @click="crud.fetchRows()">
             <template #icon><ReloadOutlined :spin="crud.loading.value" /></template>
           </a-button>
         </a-tooltip>

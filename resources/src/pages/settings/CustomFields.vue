@@ -104,6 +104,7 @@ import { useI18n } from 'vue-i18n';
 import { PlusOutlined, EditOutlined, DeleteOutlined, ExclamationCircleOutlined } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -125,7 +126,7 @@ async function loadAll() {
     const data = await http.get('custom-fields', { entity_type: entityTab.value });
     fields.value = data.custom_fields || [];
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }
@@ -219,7 +220,7 @@ function remove(record) {
         message.success(t('Deleted_in_successfully'));
         loadAll();
       } catch (e) {
-        message.error(t('InvalidData'));
+        message.error(apiError(e));
       }
     },
   });

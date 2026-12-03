@@ -101,6 +101,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import DataTable from '../../components/DataTable.vue';
 import { useCrudTable } from '../../composables/useCrudTable';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -173,7 +174,7 @@ async function submit() {
       const firstVal = Object.values(errors)[0];
       message.error(String(Array.isArray(firstVal) ? firstVal[0] : firstVal) || t('InvalidData'));
     } else {
-      message.error(t('InvalidData'));
+      message.error(apiError(e));
     }
   } finally {
     submitting.value = false;

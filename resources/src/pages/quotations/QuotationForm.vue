@@ -279,6 +279,7 @@ import { useFormat } from '../../composables/useFormat';
 import { recomputeLine, computeSimpleTotals } from '../../lib/lineCalc';
 import { hasBatchSelectErrors, firstBatchSelectError } from '../../lib/batchValidation';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -358,7 +359,7 @@ async function loadProducts() {
     ) || [];
   } catch (e) {
     products.value = [];
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -423,7 +424,7 @@ async function onProductPicked(idx) {
     recomputeLine(line);
     lines.value.push(line);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -618,7 +619,7 @@ onMounted(async () => {
       quotationWithStock.value = data.quotation_with_stock || '';
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/quotations');
     return;
   } finally {

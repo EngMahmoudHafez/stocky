@@ -1489,3 +1489,40 @@ export const PERMISSION_GROUPS = [
         ]
     }
 ];
+
+/**
+ * Permission groups that belong to an optional module (config/modules.js key)
+ * or to a route tree a deployment can switch off with a path flag. The role
+ * editor hides these groups while the module is off — the role keeps any
+ * permission it already holds there (see PermissionForm).
+ */
+export const PERMISSION_GROUP_MODULES = {
+    'Asset Management': { module: 'assets' },
+    'Service_Maintenance': { module: 'service' },
+    'Commissions': { module: 'commissions' },
+    'Quotations': { path: '/quotations' },
+    'HRM': { module: 'hrm' },
+    'Projects Management': { module: 'projects' },
+    'School': { module: 'school' },
+    'Hospital (HMS)': { module: 'hospital' },
+    'Vehicle & Fleet': { module: 'fleet' },
+    'Document Archive': { module: 'documents' },
+    'Recruit': { module: 'recruit' },
+    'Meeting_Management': { module: 'meeting' },
+    'Marketing_Management': { module: 'marketing' },
+    'Real_Estate': { path: '/realestate' },
+    'Manufacturing (MRP)': { module: 'manufacturing' },
+    'Shopify': { module: 'shopify' },
+    'Online Store': { module: 'Store' },
+};
+
+/** PERMISSION_GROUPS minus the groups of switched-off modules, for this auth store. */
+export function enabledPermissionGroups(auth) {
+    return PERMISSION_GROUPS.filter(group => {
+        const owner = PERMISSION_GROUP_MODULES[group.label];
+        if (!owner) return true;
+        if (owner.module && !auth.moduleEnabled(owner.module)) return false;
+        if (owner.path && !auth.adminPathEnabled(owner.path)) return false;
+        return true;
+    });
+}

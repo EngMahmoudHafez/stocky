@@ -62,7 +62,7 @@
             <a-button href="/import/exemples/update_products.csv" target="_blank" rel="noopener">
               <DownloadOutlined /> Download example
             </a-button>
-            <a-button :disabled="!file || uploading" @click="clearFile()">Reset</a-button>
+            <a-button :disabled="!file || uploading" @click="clearFile()">{{ $t('Reset') }}</a-button>
           </div>
       </div>
     </a-card>

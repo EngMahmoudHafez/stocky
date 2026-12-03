@@ -149,6 +149,7 @@ import { useFormat } from '../../composables/useFormat';
 import { useAuthStore } from '../../stores/auth';
 import http from '../../lib/http';
 import { receiptStatusColor, receiptStatusLabel } from './receiptStatus';
+import { apiError } from '../../lib/apiError';
 
 const { t, locale } = useI18n();
 const { money, dateTime } = useFormat();
@@ -252,7 +253,7 @@ async function downloadPdf() {
   try {
     await http.download(`transfer_pdf/${transfer.value.id || route.params.id}`, `Transfer_${transfer.value.Ref || route.params.id}.pdf`);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     downloadingPdf.value = false;
   }
@@ -271,7 +272,7 @@ onMounted(async () => {
   try {
     await loadTransfer();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/transfers');
   } finally {
     loading.value = false;

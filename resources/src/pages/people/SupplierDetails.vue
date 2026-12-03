@@ -190,6 +190,7 @@ import { TAG_KEYS, documentTag } from '../../lib/statusTags';
 import { useFormat } from '../../composables/useFormat';
 import { useAuthStore } from '../../stores/auth';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money, roundMoney } = useFormat();
@@ -331,7 +332,7 @@ async function submitPay() {
     payOpen.value = false;
     loadSummary(); // refresh the KPI cards with the new due
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     paying.value = false;
   }

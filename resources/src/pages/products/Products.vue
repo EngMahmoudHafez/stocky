@@ -26,32 +26,32 @@
     <a-card size="small" style="margin-bottom: 16px">
       <a-row :gutter="[16, 8]">
         <a-col :xs="12" :md="8" :xl="5">
-          <div class="filter-label">{{ $t('CodeProduct') }}</div>
-          <a-input v-model:value="filters.code" :placeholder="$t('SearchByCode')" allow-clear @change="crud.reload()" />
+          <label class="filter-label" for="flt-pages-products-products-1">{{ $t('CodeProduct') }}</label>
+          <a-input id="flt-pages-products-products-1" v-model:value="filters.code" :placeholder="$t('SearchByCode')" allow-clear @change="crud.reload()" />
         </a-col>
         <a-col :xs="12" :md="8" :xl="5">
-          <div class="filter-label">{{ $t('ProductName') }}</div>
-          <a-input v-model:value="filters.name" :placeholder="$t('SearchByName')" allow-clear @change="crud.reload()" />
+          <label class="filter-label" for="flt-pages-products-products-2">{{ $t('ProductName') }}</label>
+          <a-input id="flt-pages-products-products-2" v-model:value="filters.name" :placeholder="$t('SearchByName')" allow-clear @change="crud.reload()" />
         </a-col>
         <a-col :xs="12" :md="8" :xl="5">
-          <div class="filter-label">{{ $t('Categorie') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-products-products-3">{{ $t('Categorie') }}</label>
+          <a-select id="flt-pages-products-products-3"
             v-model:value="filters.category_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Category')" :options="categoryOptions"
             @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="8" :xl="4">
-          <div class="filter-label">{{ $t('Brand') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-products-products-4">{{ $t('Brand') }}</label>
+          <a-select id="flt-pages-products-products-4"
             v-model:value="filters.brand_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Brand')" :options="brandOptions"
             @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="8" :xl="5">
-          <div class="filter-label">{{ $t('warehouse') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-products-products-5">{{ $t('warehouse') }}</label>
+          <a-select id="flt-pages-products-products-5"
             v-model:value="filters.warehouse_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Warehouse')" :options="warehouseOptions"
             @change="crud.reload()"
@@ -273,6 +273,7 @@ import { useAuthStore } from '../../stores/auth';
 import { exportExcel, exportPdf } from '../../lib/exporters';
 import http from '../../lib/http';
 import { t as tf } from '../../i18n';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money } = useFormat();
@@ -428,7 +429,7 @@ async function exportList(kind) {
     if (kind === 'xlsx') await exportExcel('products', exportColumns.value, rows);
     else await exportPdf(t('productsList'), exportColumns.value, rows);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     exporting.value = null;
   }

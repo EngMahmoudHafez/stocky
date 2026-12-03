@@ -42,42 +42,42 @@
     <a-card size="small" style="margin-bottom: 16px">
       <a-row :gutter="[16, 8]">
         <a-col :xs="12" :md="8" :xl="4">
-          <div class="filter-label">{{ $t('date') }}</div>
-          <a-date-picker v-model:value="filters.date" value-format="YYYY-MM-DD" style="width: 100%" @change="crud.reload()" />
+          <label class="filter-label" for="flt-pages-sales-sales-1">{{ $t('date') }}</label>
+          <a-date-picker id="flt-pages-sales-sales-1" v-model:value="filters.date" value-format="YYYY-MM-DD" style="width: 100%" @change="crud.reload()" />
         </a-col>
         <a-col :xs="12" :md="8" :xl="4">
-          <div class="filter-label">{{ $t('Customer') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-sales-sales-2">{{ $t('Customer') }}</label>
+          <a-select id="flt-pages-sales-sales-2"
             v-model:value="filters.client_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Customer')" :options="customerOptions"
             @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="8" :xl="4">
-          <div class="filter-label">{{ $t('warehouse') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-sales-sales-3">{{ $t('warehouse') }}</label>
+          <a-select id="flt-pages-sales-sales-3"
             v-model:value="filters.warehouse_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Warehouse')" :options="warehouseOptions"
             @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="8" :xl="4">
-          <div class="filter-label">{{ $t('Status') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-sales-sales-4">{{ $t('Status') }}</label>
+          <a-select id="flt-pages-sales-sales-4"
             v-model:value="filters.statut" style="width: 100%" allow-clear
             :placeholder="$t('Choose_Status')" :options="statusOptions" @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="8" :xl="4">
-          <div class="filter-label">{{ $t('PaymentStatus') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-sales-sales-5">{{ $t('PaymentStatus') }}</label>
+          <a-select id="flt-pages-sales-sales-5"
             v-model:value="filters.payment_statut" style="width: 100%" allow-clear
             :placeholder="$t('PaymentStatus')" :options="paymentStatusOptions" @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="8" :xl="4">
-          <div class="filter-label">{{ $t('Shipping_status') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-sales-sales-6">{{ $t('Shipping_status') }}</label>
+          <a-select id="flt-pages-sales-sales-6"
             v-model:value="filters.shipping_status" style="width: 100%" allow-clear
             :placeholder="$t('Shipping_status')" :options="shippingStatusOptions" @change="crud.reload()"
           />
@@ -117,7 +117,7 @@
         </template>
         <template v-else-if="column.key === 'actions'">
           <a-dropdown :trigger="['click']">
-            <a-button type="text" size="small">
+            <a-button type="text" size="small" :aria-label="$t('Actions')" aria-haspopup="menu">
               <template #icon><MoreOutlined style="font-size: 18px" /></template>
             </a-button>
             <template #overlay>
@@ -398,6 +398,7 @@ import {
 } from './saleVocab';
 import http from '../../lib/http';
 import { receiptFontHeadTags, whenPrintFontsReady } from '../../lib/receiptFont';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money, dateTime, roundMoney } = useFormat();
@@ -493,7 +494,7 @@ async function exportList(kind) {
     if (kind === 'xlsx') await exportExcel('sales', columns.value, rows);
     else await exportPdf(t('ListSales'), columns.value, rows);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     exporting.value = null;
   }
@@ -549,7 +550,7 @@ async function sendWhatsApp(record) {
 
 function invoicePdf(record) {
   http.download(`sale_pdf/${record.id}`, `Sale-${record.Ref}.pdf`)
-    .catch(() => message.error(t('InvalidData')));
+    .catch((e) => message.error(apiError(e)));
 }
 
 // qrcodejs loader shared by all receipt prints on this page. Same source
@@ -758,7 +759,7 @@ async function invoicePos(record) {
     w.focus();
     whenPrintFontsReady(w, () => { try { w.print(); } catch (e) {} });
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -787,13 +788,13 @@ async function showPayments(record) {
     await loadPayments(record.id);
     paymentsOpen.value = true;
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
 function paymentPdf(payment) {
   http.download(`payment_sale_pdf/${payment.id}`, `Payment-${payment.Ref}.pdf`)
-    .catch(() => message.error(t('InvalidData')));
+    .catch((e) => message.error(apiError(e)));
 }
 
 async function paymentNotify(endpoint, payment) {
@@ -820,7 +821,7 @@ function removePayment(payment) {
         await loadPayments(activeSale.value.id);
         crud.fetchRows();
       } catch (e) {
-        message.error(t('InvalidData'));
+        message.error(apiError(e));
       }
     },
   });
@@ -944,7 +945,7 @@ async function openShipment(record) {
     shipment.value = data.shipment || {};
     shipmentOpen.value = true;
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -987,7 +988,7 @@ async function openDocuments(record) {
     await loadDocuments(record.id);
     documentsOpen.value = true;
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -1033,7 +1034,7 @@ function removeDocument(doc) {
         await loadDocuments(activeSale.value.id);
         crud.fetchRows();
       } catch (e) {
-        message.error(t('InvalidData'));
+        message.error(apiError(e));
       }
     },
   });

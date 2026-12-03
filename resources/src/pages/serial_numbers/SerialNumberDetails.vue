@@ -87,6 +87,7 @@ import { ArrowLeftOutlined } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
 import { serialStatusColor } from './serialVocab';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -110,7 +111,7 @@ async function load() {
     serial.value = data.serial || {};
     movements.value = data.movements || [];
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/serial-numbers');
   } finally {
     loading.value = false;

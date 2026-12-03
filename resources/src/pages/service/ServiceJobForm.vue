@@ -566,6 +566,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
 import { uploadForm } from '../../lib/upload';
 import { useAuthStore } from '../../stores/auth';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const auth = useAuthStore();
@@ -759,7 +760,7 @@ async function bootstrap() {
     await loadChecklist();
     await loadJobIfNeeded();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
   isLoading.value = false;
 }
@@ -983,7 +984,7 @@ async function submit() {
       else router.push('/service/jobs');
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     SubmitProcessing.value = false;
   }
@@ -1128,7 +1129,7 @@ async function submitPayment() {
     await loadJobIfNeeded();
     message.success(t('Successfully_Created'));
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     paymentSaving.value = false;
   }

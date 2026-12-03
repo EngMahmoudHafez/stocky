@@ -53,6 +53,7 @@ import {
 } from '@ant-design/icons-vue';
 import { useFormat } from '../composables/useFormat';
 import http from '../lib/http';
+import { apiError } from '../lib/apiError';
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -81,7 +82,7 @@ const columns = computed(() => [
 
 function downloadPdf(payment) {
   http.download(`${props.pdfEndpoint}/${payment.id}`, `${props.pdfPrefix}_${payment.Ref}.pdf`)
-    .catch(() => message.error(t('InvalidData')));
+    .catch((e) => message.error(apiError(e)));
 }
 
 function remove(payment) {
@@ -98,7 +99,7 @@ function remove(payment) {
         message.success(t('Deleted_in_successfully'));
         emit('removed');
       } catch (e) {
-        message.error(t('InvalidData'));
+        message.error(apiError(e));
       }
     },
   });

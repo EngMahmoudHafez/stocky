@@ -86,6 +86,7 @@ import DataTable from '../../components/DataTable.vue';
 import { useCrudTable } from '../../composables/useCrudTable';
 import { PERSONALIZATION_VARIABLES } from './marketingVocab';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -146,7 +147,7 @@ async function duplicate(record) {
     message.success(t('Successfully_Created'));
     crud.fetchRows();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 

@@ -1,6 +1,7 @@
 import { computed } from 'vue';
 import dayjs from 'dayjs';
 import { useAuthStore } from '../stores/auth';
+import { i18n, isRtlLocale } from '../i18n';
 import { formatPriceDisplay, resolvePriceDecimals, roundAmount } from '../lib/priceFormat';
 
 const JALALI_MONTHS_FA = [
@@ -100,8 +101,14 @@ export function useFormat() {
         return formatPriceDisplay(value, precision, auth.user?.price_format);
     }
 
+    // Arabic writes the currency after the amount ("1,250.00 ج.م"); English
+    // keeps the symbol first ("ج.م 1,250.00" / "$ 1,250.00"). Reads the active
+    // locale on every call, so templates re-render on a language switch.
     function money(value, precision = decimals.value) {
-        return `${currency.value} ${number(value, precision)}`;
+        const amount = number(value, precision);
+        return isRtlLocale(i18n.global.locale.value)
+            ? `${amount} ${currency.value}`
+            : `${currency.value} ${amount}`;
     }
 
     function roundMoney(value, precision = decimals.value) {

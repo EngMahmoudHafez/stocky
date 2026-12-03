@@ -12,8 +12,8 @@
     <a-card size="small" style="margin-bottom: 16px">
       <a-row :gutter="[16, 8]">
         <a-col :xs="24" :md="6">
-          <div class="filter-label">{{ $t('Campaign_Type') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-marketing-campaigns-1">{{ $t('Campaign_Type') }}</label>
+          <a-select id="flt-pages-marketing-campaigns-1"
             v-model:value="typeFilter"
             style="width: 100%"
             :options="typeOptions"
@@ -21,8 +21,8 @@
           />
         </a-col>
         <a-col :xs="24" :md="6">
-          <div class="filter-label">{{ $t('Status') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-marketing-campaigns-2">{{ $t('Status') }}</label>
+          <a-select id="flt-pages-marketing-campaigns-2"
             v-model:value="statusFilter"
             style="width: 100%"
             :options="statusOptions"

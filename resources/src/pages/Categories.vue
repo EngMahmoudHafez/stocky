@@ -73,6 +73,7 @@ import DataTable from '../components/DataTable.vue';
 import { useCrudTable } from '../composables/useCrudTable';
 import { BOOTSTRAP_ICONS } from '../config/bootstrapIcons';
 import http from '../lib/http';
+import { apiError } from '../lib/apiError';
 
 const { t, locale } = useI18n();
 const crud = useCrudTable('categories', { rowsKey: 'categories' });
@@ -132,7 +133,7 @@ async function openEdit(record) {
     editMode.value = true;
     modalOpen.value = true;
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loadingId.value = null;
   }
@@ -162,7 +163,7 @@ async function submit() {
     modalOpen.value = false;
     crud.fetchRows();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }

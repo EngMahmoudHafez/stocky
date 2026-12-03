@@ -71,6 +71,7 @@ import { useI18n } from 'vue-i18n';
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -184,7 +185,7 @@ onMounted(async () => {
     await loadCategories();
     await loadItems();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     isLoading.value = false;
   }

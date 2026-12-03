@@ -15,6 +15,22 @@ function filterDisabledPaths(entries, pathEnabled) {
 }
 
 /**
+ * Drops nested entries tagged with a `module` that is switched off (e.g. the
+ * service reports under Reports while Service & Maintenance is disabled), and
+ * any sub-group left empty by that.
+ */
+function filterDisabledModules(entries, moduleEnabled) {
+    return entries.flatMap(entry => {
+        if (entry.module && !moduleEnabled(entry.module)) return [];
+        if (entry.children) {
+            const children = filterDisabledModules(entry.children, moduleEnabled);
+            return children.length ? [{ ...entry, children }] : [];
+        }
+        return [entry];
+    });
+}
+
+/**
  * The navigation actually rendered by the sidebars: the default MENU arranged
  * per the admin-saved order (Settings → Sidebar Menu). The saved order arrives
  * with get_user_auth (auth.user.sidebar_menu_order), so this recomputes both at
@@ -36,7 +52,10 @@ export const useMenuStore = defineStore('menu', {
             }
             // Drop top-level groups whose module the admin switched off
             // (Settings → Modules). Recomputes live when the toggles save.
-            const enabledGroups = arranged.filter(entry => auth.moduleEnabled(entry.key));
+            const enabledGroups = filterDisabledModules(
+                arranged.filter(entry => auth.moduleEnabled(entry.key)),
+                auth.moduleEnabled,
+            );
             return auth.user?.is_saas_tenant
                 ? enabledGroups
                 : filterDisabledPaths(enabledGroups, auth.adminPathEnabled);

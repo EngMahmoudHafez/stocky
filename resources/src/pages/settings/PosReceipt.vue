@@ -768,6 +768,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import BarcodeSvg from '../../components/BarcodeSvg.vue';
 import http from '../../lib/http';
 import { receiptFontHeadTags, whenPrintFontsReady } from '../../lib/receiptFont';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -923,7 +924,7 @@ async function submit() {
     message.success(t('Successfully_Updated'));
     await loadSettings();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 

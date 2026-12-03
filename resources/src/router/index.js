@@ -1,4 +1,6 @@
+import { watch } from 'vue';
 import { createRouter, createWebHistory } from 'vue-router';
+import { i18n } from '../i18n';
 import { useAuthStore } from '../stores/auth';
 import { moduleKeyForPath } from '../config/modules';
 import { featureKeyForPath, hasPlanFeature } from '../lib/saasAccess';
@@ -772,12 +774,20 @@ const router = createRouter({
     routes,
 });
 
+// Browser-tab title. meta.title is the English title doubling as the
+// translation key (rows ship in the phase-3 translations migration); a key
+// with no row simply shows the English text.
+function applyDocumentTitle(route) {
+    const key = route && route.meta && route.meta.title;
+    if (!key) return;
+    const title = i18n.global.t(key);
+    const suffix = window.__PAGE_TITLE_SUFFIX__ || '';
+    document.title = suffix ? `${title} — ${suffix}` : title;
+}
+
 router.beforeEach(async to => {
     progressStart();
-    if (to.meta.title) {
-        const suffix = window.__PAGE_TITLE_SUFFIX__ || '';
-        document.title = suffix ? `${to.meta.title} — ${suffix}` : to.meta.title;
-    }
+    applyDocumentTitle(to);
     if (to.meta.skipAuth) return true;
 
     const auth = useAuthStore();
@@ -823,5 +833,12 @@ router.beforeEach(async to => {
 // chunk resolved). onError catches failed chunks/guards so the bar never hangs.
 router.afterEach(() => progressDone());
 router.onError(() => progressDone());
+
+// Translations load asynchronously (and the user can switch language), so
+// re-title the current page whenever the active locale or its messages change.
+watch(
+    () => [i18n.global.locale.value, Object.keys(i18n.global.getLocaleMessage(i18n.global.locale.value) || {}).length],
+    () => applyDocumentTitle(router.currentRoute.value),
+);
 
 export default router;

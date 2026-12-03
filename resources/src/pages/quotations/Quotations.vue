@@ -42,28 +42,28 @@
     <a-card size="small" style="margin-bottom: 16px">
       <a-row :gutter="[16, 8]">
         <a-col :xs="12" :md="8" :xl="6">
-          <div class="filter-label">{{ $t('date') }}</div>
-          <a-date-picker v-model:value="filters.date" value-format="YYYY-MM-DD" style="width: 100%" @change="crud.reload()" />
+          <label class="filter-label" for="flt-pages-quotations-quotations-1">{{ $t('date') }}</label>
+          <a-date-picker id="flt-pages-quotations-quotations-1" v-model:value="filters.date" value-format="YYYY-MM-DD" style="width: 100%" @change="crud.reload()" />
         </a-col>
         <a-col :xs="12" :md="8" :xl="6">
-          <div class="filter-label">{{ $t('Customer') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-quotations-quotations-2">{{ $t('Customer') }}</label>
+          <a-select id="flt-pages-quotations-quotations-2"
             v-model:value="filters.client_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Customer')" :options="customerOptions"
             @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="8" :xl="6">
-          <div class="filter-label">{{ $t('warehouse') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-quotations-quotations-3">{{ $t('warehouse') }}</label>
+          <a-select id="flt-pages-quotations-quotations-3"
             v-model:value="filters.warehouse_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Warehouse')" :options="warehouseOptions"
             @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="8" :xl="6">
-          <div class="filter-label">{{ $t('Status') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-quotations-quotations-4">{{ $t('Status') }}</label>
+          <a-select id="flt-pages-quotations-quotations-4"
             v-model:value="filters.statut" style="width: 100%" allow-clear
             :placeholder="$t('Choose_Status')" :options="statusOptions" @change="crud.reload()"
           />
@@ -95,7 +95,7 @@
         <template v-else-if="column.key === 'GrandTotal'">{{ money(record.GrandTotal) }}</template>
         <template v-else-if="column.key === 'actions'">
           <a-dropdown :trigger="['click']">
-            <a-button type="text" size="small">
+            <a-button type="text" size="small" :aria-label="$t('Actions')" aria-haspopup="menu">
               <template #icon><MoreOutlined style="font-size: 18px" /></template>
             </a-button>
             <template #overlay>
@@ -162,6 +162,7 @@ import { useFormat } from '../../composables/useFormat';
 import { useAuthStore } from '../../stores/auth';
 import { exportExcel, exportPdf } from '../../lib/exporters';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money, dateTime } = useFormat();
@@ -238,7 +239,7 @@ async function exportList(kind) {
     if (kind === 'xlsx') await exportExcel('quotations', columns.value, rows);
     else await exportPdf(t('ListQuotations'), columns.value, rows);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     exporting.value = null;
   }
@@ -251,7 +252,7 @@ function onAction(key, record) {
     convert: () => router.push(`/sales/from-quotation/${record.id}`),
     pdf: () =>
       http.download(`quote_pdf/${record.id}`, `Quotation_${record.Ref}.pdf`)
-        .catch(() => message.error(t('InvalidData'))),
+        .catch((e) => message.error(apiError(e))),
     whatsapp: () => sendWhatsApp(record),
     email: () => notify('quotations_send_email', record.id, 'SendEmail', 'SMTPIncorrect'),
     sms: () => notify('quotations_send_sms', record.id, 'sms_send_successfully', 'sms_config_invalid'),

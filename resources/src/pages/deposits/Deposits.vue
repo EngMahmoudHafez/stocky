@@ -12,20 +12,20 @@
     <a-card size="small" style="margin-bottom: 16px">
       <a-row :gutter="[16, 8]">
         <a-col :xs="12" :md="8">
-          <div class="filter-label">{{ $t('date') }}</div>
-          <a-date-picker v-model:value="filters.date" value-format="YYYY-MM-DD" style="width: 100%" @change="crud.reload()" />
+          <label class="filter-label" for="flt-pages-deposits-deposits-1">{{ $t('date') }}</label>
+          <a-date-picker id="flt-pages-deposits-deposits-1" v-model:value="filters.date" value-format="YYYY-MM-DD" style="width: 100%" @change="crud.reload()" />
         </a-col>
         <a-col :xs="12" :md="8">
-          <div class="filter-label">{{ $t('Deposit_Category') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-deposits-deposits-2">{{ $t('Deposit_Category') }}</label>
+          <a-select id="flt-pages-deposits-deposits-2"
             v-model:value="filters.deposit_category_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Category')" :options="categoryOptions"
             @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="8">
-          <div class="filter-label">{{ $t('Account') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-deposits-deposits-3">{{ $t('Account') }}</label>
+          <a-select id="flt-pages-deposits-deposits-3"
             v-model:value="filters.account_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Account')" :options="accountOptions"
             @change="crud.reload()"

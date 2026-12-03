@@ -133,6 +133,7 @@ import {
 import PageHeader from '../../components/PageHeader.vue';
 import RichTextEditor from '../../components/RichTextEditor.vue';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -204,7 +205,7 @@ async function load() {
       templates.value[type] = { ...empty(), ...(data[type] || {}) };
     });
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }
