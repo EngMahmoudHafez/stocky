@@ -93,6 +93,22 @@ class StoreStockReservationTest extends MysqlTestCase
         $this->assertSame(1.0, $this->stockOf($this->item['product'], $this->item['variant'], $this->b['warehouse']));
     }
 
+    public function test_first_reserved_order_still_confirms_when_stock_fell_below_the_holds(): void
+    {
+        DB::table('product_warehouse')->update(['qte' => 2]);
+        $this->placeOrder($this->storeCustomer(), [$this->line()])->assertCreated();
+        $this->placeOrder($this->storeCustomer(), [$this->line()])->assertCreated();
+        [$first, $second] = DB::table('online_orders')->orderBy('id')->pluck('id')->all();
+        // A branch (POS) sale took one of the held pieces.
+        DB::table('product_warehouse')->update(['qte' => 1]);
+
+        $this->signIn($this->owner());
+        $this->patchJson("/api/store/orders/{$first}", ['status' => 'confirmed'])->assertOk();
+        $this->patchJson("/api/store/orders/{$second}", ['status' => 'confirmed'])->assertStatus(422);
+
+        $this->assertSame(0.0, $this->stockOf($this->item['product'], $this->item['variant'], $this->b['warehouse']));
+    }
+
     public function test_expired_reservations_are_released_by_the_command(): void
     {
         $this->placeOrder($this->storeCustomer(), [$this->line()])->assertCreated();

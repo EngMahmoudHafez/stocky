@@ -169,7 +169,9 @@ class OnlineOrderService
     /**
      * Lock the stock rows in the warehouse and list what cannot be
      * fulfilled. Stock held by OTHER pending orders in this warehouse is
-     * not available to this one.
+     * not available to this one, except what its own hold already covers
+     * (so when on-hand fell below the holds, e.g. a POS sale, the first
+     * order confirmed still gets its piece).
      */
     private function lockAndFindShortages(array $needs, int $warehouseId, int $orderId): array
     {
@@ -187,9 +189,14 @@ class OnlineOrderService
                 ->lockForUpdate()
                 ->get()
                 ->sum('qte');
-            $have = $onHand - $this->reservations->reservedByOthersIn($warehouseId, $need['product_id'], $need['product_variant_id'], $orderId);
+            $others = $this->reservations->reservedByOthersIn($warehouseId, $need['product_id'], $need['product_variant_id'], $orderId);
+            $own = $this->reservations->reservedByOrderIn($warehouseId, $need['product_id'], $need['product_variant_id'], $orderId);
+            // The order's own hold covers its need; only the uncovered part
+            // must fit in what others do not hold. On hand must cover it all.
+            $uncovered = max(0.0, $need['qty'] - $own);
+            $have = min($onHand, $own + max(0.0, $onHand - $others));
 
-            if ($have + 1e-9 < $need['qty']) {
+            if ($onHand + 1e-9 < $need['qty'] || $onHand - $others + 1e-9 < $uncovered) {
                 $shortages[] = [
                     'product_id' => $need['product_id'],
                     'product_variant_id' => $need['product_variant_id'],

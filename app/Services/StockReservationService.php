@@ -157,6 +157,14 @@ class StockReservationService
             ->lockForUpdate()->get(['qty'])->sum('qty');
     }
 
+    /** The order's own active hold in one warehouse for a variant (locking read). */
+    public function reservedByOrderIn(int $warehouseId, int $productId, ?int $variantId, int $orderId): float
+    {
+        return (float) $this->activeFor([$warehouseId], $productId, $variantId)
+            ->where('online_order_id', $orderId)
+            ->lockForUpdate()->get(['qty'])->sum('qty');
+    }
+
     /**
      * Base-unit quantity per product/variant, pre-order lines excluded,
      * duplicate lines summed, in a stable order (so concurrent checkouts

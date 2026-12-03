@@ -6,6 +6,7 @@ namespace Tests\Mysql;
 
 use App\Models\EcommerceClient;
 use App\Models\OnlineOrder;
+use App\Services\OnlineOrderInvoiceService;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -52,6 +53,10 @@ trait StoreTestHelpers
     /** Place an order through the real checkout endpoint as the given customer. */
     protected function placeOrder(EcommerceClient $customer, array $items, array $extra = [])
     {
+        // The order email attaches a dompdf invoice; its font caches pile up
+        // across tests and exhaust memory. The PDF is not under test here.
+        $this->mock(OnlineOrderInvoiceService::class, fn ($m) => $m->shouldReceive('build')->andReturn(['valid' => false]));
+
         return $this->actingAs($customer, 'store')
             ->withSession([])
             ->postJson('/online_store/store/orders', $this->checkoutPayload($items, $extra));
