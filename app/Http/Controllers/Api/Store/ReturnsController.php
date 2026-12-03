@@ -62,7 +62,7 @@ class ReturnsController extends Controller
 
     public function approve(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageRefunds', StoreSetting::class);
 
         $data = $request->validate([
             'admin_note' => ['nullable', 'string', 'max:1000'],
@@ -92,7 +92,7 @@ class ReturnsController extends Controller
 
     public function reject(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageRefunds', StoreSetting::class);
 
         $data = $request->validate(['admin_note' => ['nullable', 'string', 'max:1000']]);
 

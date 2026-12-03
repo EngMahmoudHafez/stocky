@@ -19,12 +19,9 @@
 
   // ----- Pricing -----
   $minPrice = (float) ($p->display_price ?? ($p->price ?? 0));
-  // Original (pre-discount) final price for a "was" strikethrough.
-  $isInclusive = (string) $p->tax_method === '2';
-  $taxRate = is_numeric($p->TaxNet) ? (float) $p->TaxNet : (float) ($s->default_tax_rate ?? 0);
-  $original = (float) ($p->base_price ?? $p->price);
-  if (! $isInclusive && $taxRate > 0) { $original = $original * (1 + $taxRate / 100); }
-  $original = round($original, 2);
+  // Original (pre-discount) final price for a "was" strikethrough — from
+  // the same unit-price function as display_price (CheckoutService).
+  $original = round((float) ($p->list_display_price ?? $minPrice), 2);
   $compareAt = isset($p->compare_at_price) ? (float) $p->compare_at_price : ($original > $minPrice + 0.01 ? $original : null);
 
   // ----- Variants -----

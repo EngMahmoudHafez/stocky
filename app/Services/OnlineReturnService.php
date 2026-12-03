@@ -5,7 +5,7 @@ namespace App\Services;
 use App\Models\OnlineOrder;
 use App\Models\OnlineOrderReturn;
 use App\Models\Product;
-use App\Models\product_warehouse;
+use App\Models\Unit;
 use App\Models\StoreSetting;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\Log;
  */
 class OnlineReturnService
 {
-    public function __construct(private WalletService $wallets)
+    public function __construct(private WalletService $wallets, private OnlineOrderService $orders)
     {
     }
 
@@ -144,10 +144,13 @@ class OnlineReturnService
                 'refund_amount' => $isPaid ? (float) $order->total : 0,
             ]);
 
-            // Unpaid → cancel now, nothing to refund.
+            // Unpaid → cancel now (releases the stock hold and coupon use),
+            // nothing to refund.
             if (! $isPaid) {
-                $order->status = 'cancelled';
-                $order->save();
+                if (! $this->orders->cancel((int) $order->id)) {
+                    throw new CheckoutException(__('messages.CancelNotAllowed'), 422, ['reason' => 'not_cancellable_status']);
+                }
+                $order->refresh();
                 $return->status = 'refunded'; // nothing to refund; closed
                 $return->refunded_at = now();
                 $return->save();
@@ -188,7 +191,9 @@ class OnlineReturnService
                 ]);
             }
 
-            $amount = round($qty * $ref['price'], 2);
+            // The customer gets back what this line actually cost them: its
+            // share of the order after the coupon, plus its share of the tax.
+            $amount = $this->paidShare($order, round($qty * $ref['price'], 2));
             $refund += $amount;
             $rows[] = [
                 'online_order_item_id' => $itemId,
@@ -222,7 +227,13 @@ class OnlineReturnService
 
     /**
      * Admin approval → performs the refund (money), restocks returned items,
-     * and closes the request. THIS is the only place a refund happens.
+     * records the SaleReturn against the order's Sale, and closes the
+     * request. THIS is the only place a refund happens.
+     *
+     * The return row is re-read with a lock inside the transaction, so a
+     * double click / two admins cannot refund twice. The refund (including
+     * an admin override) can never exceed what the customer paid minus what
+     * was already refunded on the order.
      */
     public function approve(OnlineOrderReturn $return, $adminUserId, ?string $adminNote, ?float $refundOverride = null): OnlineOrderReturn
     {
@@ -230,27 +241,41 @@ class OnlineReturnService
             throw new CheckoutException(__('messages.ReturnNotOpen'), 422);
         }
 
-        $order = $return->order;
-        $amount = $refundOverride !== null ? round(max(0, $refundOverride), 2) : (float) $return->refund_amount;
+        return DB::transaction(function () use ($return, $adminUserId, $adminNote, $refundOverride) {
+            $return = OnlineOrderReturn::whereKey($return->id)->lockForUpdate()->firstOrFail();
+            if (! $return->isOpen()) {
+                throw new CheckoutException(__('messages.ReturnNotOpen'), 422);
+            }
+            $order = OnlineOrder::whereKey($return->order_id)->lockForUpdate()->firstOrFail();
 
-        return DB::transaction(function () use ($return, $order, $adminUserId, $adminNote, $amount) {
+            $remaining = $this->refundableLeft($order, (int) $return->id);
+            if ($refundOverride !== null && round($refundOverride, 2) > $remaining + 0.009) {
+                throw new CheckoutException(app()->getLocale() === 'en'
+                    ? 'The refund cannot exceed what the customer paid ('.number_format($remaining, 2).' left).'
+                    : 'لا يمكن أن يتجاوز المبلغ المسترد ما دفعه العميل (المتبقي '.number_format($remaining, 2).').', 422, ['max' => $remaining]);
+            }
+            $amount = $refundOverride !== null ? round(max(0, $refundOverride), 2) : (float) $return->refund_amount;
+            $amount = round(min($amount, $remaining), 2);
+
+            // Cancellation of a paid order → cancel it first (releases the
+            // stock hold and coupon use). Refused — before any money moves —
+            // if the order was confirmed meanwhile.
+            if ($return->type === 'cancellation') {
+                if (! $this->orders->cancel((int) $order->id)) {
+                    throw new CheckoutException(__('messages.CancelNotAllowed'), 422, ['reason' => 'not_cancellable_status']);
+                }
+                $order->refresh();
+            }
+
             $reference = $this->processRefund($order, $amount);
 
-            // Restock physically-returned items (returns only; cancellations
-            // never decremented stock because they are pending-only).
+            // Physically returned items: back into stock (once, via the
+            // stock ledger) and a SaleReturn on the order's Sale so revenue
+            // reports net it off. Cancellations never deducted stock.
             if ($return->type === 'return') {
+                $return->load('items');
                 $this->restockReturnItems($return, $order);
-            }
-
-            // Cancellation of a paid order → mark the order cancelled.
-            if ($return->type === 'cancellation') {
-                $order->status = 'cancelled';
-                $order->save();
-            }
-
-            if ($amount > 0) {
-                $order->payment_status = 'refunded';
-                $order->save();
+                $this->recordSaleReturn($return, $order, $amount, $adminUserId, $reference);
             }
 
             $return->status = 'refunded';
@@ -261,8 +286,131 @@ class OnlineReturnService
             $return->refund_reference = $reference;
             $return->save();
 
+            // "refunded" only when the whole order came back (or a paid order
+            // was cancelled); a partial return leaves payment_status alone.
+            if ($amount > 0 && ($return->type === 'cancellation' || $this->fullyReturned($order))) {
+                $order->payment_status = 'refunded';
+                $order->save();
+            }
+
             return $return;
         });
+    }
+
+    /**
+     * What a line cost the customer: its share of the goods after the
+     * order discount (coupon), plus the same share of the order tax.
+     * Shipping is not refunded.
+     */
+    public function paidShare(OnlineOrder $order, float $lineAmount): float
+    {
+        $order->loadMissing('items');
+        $subtotal = (float) $order->subtotal > 0 ? (float) $order->subtotal : (float) $order->items->sum('line_total');
+        if ($subtotal <= 0) {
+            return 0.0;
+        }
+        $goodsPaid = max(0, $subtotal - (float) $order->discount + (float) $order->tax);
+
+        return round($goodsPaid * min(1, $lineAmount / $subtotal), 2);
+    }
+
+    /** Order total minus everything already refunded on the order (other requests). */
+    public function refundableLeft(OnlineOrder $order, ?int $exceptReturnId = null): float
+    {
+        $refunded = (float) OnlineOrderReturn::where('order_id', $order->id)
+            ->where('status', 'refunded')
+            ->when($exceptReturnId, fn ($q) => $q->where('id', '!=', $exceptReturnId))
+            ->sum('refund_amount');
+
+        return round(max(0, (float) $order->total - $refunded), 2);
+    }
+
+    /** Every unit of every line has come back on refunded returns. */
+    private function fullyReturned(OnlineOrder $order): bool
+    {
+        $returned = DB::table('online_order_return_items as ri')
+            ->join('online_order_returns as r', 'r.id', '=', 'ri.return_id')
+            ->where('r.order_id', $order->id)
+            ->where('r.status', 'refunded')
+            ->groupBy('ri.online_order_item_id')
+            ->select('ri.online_order_item_id', DB::raw('SUM(ri.qty) as qty'))
+            ->pluck('qty', 'online_order_item_id');
+
+        foreach ($order->items()->get(['id', 'qty']) as $it) {
+            if ((float) ($returned[$it->id] ?? 0) + 1e-9 < (float) $it->qty) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * SaleReturn (+ details) against the Sale created when the order was
+     * confirmed, for the amount actually refunded. Orders confirmed before
+     * online_orders.sale_id existed have no link: skipped and logged.
+     * The refund itself went to the wallet / gateway / by hand, so no
+     * payment_sale_returns row (cash register) is written.
+     */
+    private function recordSaleReturn(OnlineOrderReturn $return, OnlineOrder $order, float $amount, $adminUserId, ?string $reference): void
+    {
+        $saleId = (int) ($order->getAttribute('sale_id') ?? 0);
+        $sale = $saleId ? DB::table('sales')->where('id', $saleId)->first() : null;
+        if (! $sale) {
+            Log::warning("Online return {$return->id}: order {$order->ref} has no linked Sale, SaleReturn not recorded.");
+
+            return;
+        }
+
+        $requested = (float) $return->items->sum('amount');
+        $factor = $requested > 0 ? $amount / $requested : 0.0;
+
+        $saleReturnId = DB::table('sale_returns')->insertGetId([
+            'user_id' => (int) ($adminUserId ?: (auth()->id() ?? 0)),
+            'date' => now()->toDateString(),
+            'time' => now()->format('H:i:s'),
+            'Ref' => $this->nextSaleReturnRef(),
+            'sale_id' => $sale->id,
+            'client_id' => (int) ($order->client_id ?: $sale->client_id),
+            'warehouse_id' => (int) ($order->warehouse_id ?: $sale->warehouse_id),
+            'tax_rate' => 0, 'TaxNet' => 0, 'discount' => 0, 'shipping' => 0,
+            'GrandTotal' => $amount,
+            'paid_amount' => $amount,
+            'payment_statut' => $amount > 0 ? 'paid' : 'unpaid',
+            'statut' => 'received',
+            'notes' => 'Online return #'.$return->id.' of order '.$order->ref.($reference ? ' — refund: '.$reference : ''),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        foreach ($return->items as $ri) {
+            $total = round((float) $ri->amount * $factor, 2);
+            $qty = (float) $ri->qty;
+            DB::table('sale_return_details')->insert([
+                'sale_return_id' => $saleReturnId,
+                'product_id' => (int) $ri->product_id,
+                'product_variant_id' => $ri->product_variant_id ?: null,
+                'sale_unit_id' => DB::table('products')->where('id', $ri->product_id)->value('unit_sale_id'),
+                'price' => $qty > 0 ? round($total / $qty, 3) : 0,
+                'TaxNet' => 0, 'tax_method' => '1', 'discount' => 0, 'discount_method' => '2',
+                'quantity' => $qty,
+                'total' => $total,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+    }
+
+    private function nextSaleReturnRef(): string
+    {
+        $setting = \App\Models\Setting::whereNull('deleted_at')->first();
+        $prefix = ! empty($setting->sale_return_prefix) ? $setting->sale_return_prefix : 'RT';
+        $last = DB::table('sale_returns')->where('Ref', 'like', $prefix.'_%')->latest('id')->first();
+        $parts = $last ? explode('_', $last->Ref) : [];
+
+        return isset($parts[1]) && is_numeric($parts[1])
+            ? $parts[0].'_'.str_pad((string) ($parts[1] + 1), 4, '0', STR_PAD_LEFT)
+            : $prefix.'_0001';
     }
 
     public function reject(OnlineOrderReturn $return, $adminUserId, ?string $adminNote): OnlineOrderReturn
@@ -271,12 +419,21 @@ class OnlineReturnService
             throw new CheckoutException(__('messages.ReturnNotOpen'), 422);
         }
 
-        $return->status = 'rejected';
-        $return->admin_note = $adminNote;
-        $return->processed_by = $adminUserId;
-        $return->save();
+        // Same row lock as approve(): a request cannot be rejected while it
+        // is being refunded (or the other way round).
+        return DB::transaction(function () use ($return, $adminUserId, $adminNote) {
+            $return = OnlineOrderReturn::whereKey($return->id)->lockForUpdate()->firstOrFail();
+            if (! $return->isOpen()) {
+                throw new CheckoutException(__('messages.ReturnNotOpen'), 422);
+            }
 
-        return $return;
+            $return->status = 'rejected';
+            $return->admin_note = $adminNote;
+            $return->processed_by = $adminUserId;
+            $return->save();
+
+            return $return;
+        });
     }
 
     /**
@@ -324,25 +481,20 @@ class OnlineReturnService
         return 'manual';
     }
 
-    /** Return the returned quantities back into the order's warehouse. */
+    /** Put the returned quantities back into the order's warehouse (stock ledger: online_return). */
     private function restockReturnItems(OnlineOrderReturn $return, OnlineOrder $order): void
     {
+        $stock = app(StockService::class);
         foreach ($return->items as $ri) {
-            $query = product_warehouse::where('warehouse_id', $order->warehouse_id)
-                ->where('product_id', $ri->product_id)
-                ->whereNull('deleted_at');
-
-            if ($ri->product_variant_id) {
-                $query->where('product_variant_id', $ri->product_variant_id);
-            } else {
-                $query->whereNull('product_variant_id');
+            if (! $ri->product_id || ! $order->warehouse_id) {
+                continue;
             }
-
-            $row = $query->lockForUpdate()->first();
-            if ($row) {
-                $row->qte = (float) $row->qte + (float) $ri->qty;
-                $row->save();
-            }
+            $product = Product::find($ri->product_id);
+            $unitId = $product?->unit_sale_id ?: $product?->unit_id;
+            $qty = $stock->toBaseUnits((float) $ri->qty, $unitId ? Unit::find($unitId) : null);
+            $stock->move((int) $order->warehouse_id, (int) $ri->product_id, $ri->product_variant_id ? (int) $ri->product_variant_id : null, $qty, 'online_return', (int) $return->id, [
+                'reason' => 'Online return #'.$return->id.' of order '.$order->ref,
+            ]);
         }
     }
 }

@@ -31,7 +31,7 @@ class PagesApiController extends Controller
 
     public function store(Request $req)
     {
-        $this->authorizeForUser($req->user('api'), 'view', \App\Models\StoreSetting::class);
+        $this->authorizeForUser($req->user('api'), 'manageCatalog', \App\Models\StoreSetting::class);
         $data = $req->validate([
             'title' => 'required|string|max:190',
             'slug' => 'nullable|string|max:190|unique:store_pages,slug',
@@ -60,7 +60,7 @@ class PagesApiController extends Controller
 
     public function update(Request $req, $id)
     {
-        $this->authorizeForUser($req->user('api'), 'view', \App\Models\StoreSetting::class);
+        $this->authorizeForUser($req->user('api'), 'manageCatalog', \App\Models\StoreSetting::class);
         $page = StorePage::findOrFail($id);
         $data = $req->validate([
             'title' => 'required|string|max:190',
@@ -82,7 +82,7 @@ class PagesApiController extends Controller
 
     public function destroy($id)
     {
-        $this->authorizeForUser(request()->user('api'), 'view', \App\Models\StoreSetting::class);
+        $this->authorizeForUser(request()->user('api'), 'manageCatalog', \App\Models\StoreSetting::class);
         $page = StorePage::findOrFail($id);
         $page->delete();
 

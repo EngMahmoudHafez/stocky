@@ -27,7 +27,7 @@ class StoreCouponsController extends Controller
 
     public function store(Request $request)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageCatalog', StoreSetting::class);
 
         $data = $this->validateData($request, null);
         $coupon = StoreCoupon::create($data);
@@ -37,7 +37,7 @@ class StoreCouponsController extends Controller
 
     public function update(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageCatalog', StoreSetting::class);
 
         $coupon = StoreCoupon::findOrFail($id);
         $coupon->update($this->validateData($request, $coupon->id));
@@ -47,7 +47,7 @@ class StoreCouponsController extends Controller
 
     public function destroy(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageCatalog', StoreSetting::class);
 
         StoreCoupon::findOrFail($id)->delete();
 

@@ -101,7 +101,7 @@ class QuoteRequestsController extends BaseController
 
     public function setStatus(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageOrders', StoreSetting::class);
 
         $data = $request->validate(['status' => ['required', Rule::in(StoreQuoteRequest::STATUSES)]]);
 
@@ -114,7 +114,7 @@ class QuoteRequestsController extends BaseController
 
     public function destroy(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageOrders', StoreSetting::class);
 
         StoreQuoteRequest::findOrFail($id)->delete();
 

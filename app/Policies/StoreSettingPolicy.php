@@ -6,69 +6,68 @@ use App\Models\Permission;
 use App\Models\User;
 use Illuminate\Auth\Access\HandlesAuthorization;
 
+/**
+ * Online-store admin abilities.
+ *
+ * - view (and the legacy create/update/delete): Store_settings_view — read
+ *   the store admin screens.
+ * - manageOrders   (store_orders_manage):   confirm/ship/cancel orders, quote requests, pending customers
+ * - manageRefunds  (store_refunds_manage):  approve/reject returns and refunds
+ * - manageCatalog  (store_catalog_manage):  coupons, flash sales, pages, popups, review moderation
+ * - manageSettings (store_settings_manage): store settings & menus, shipping methods, tax rates, invite codes
+ *
+ * While one of the new permission rows does not exist yet (migration not
+ * run), its ability falls back to Store_settings_view, as before.
+ */
 class StoreSettingPolicy
 {
     use HandlesAuthorization;
 
-    /**
-     * Determine whether the user can view any models.
-     *
-     * @return mixed
-     */
+    private const VIEW = 'Store_settings_view';
+
     public function viewAny(User $user)
     {
         //
     }
 
-    /**
-     * Determine whether the user can view the model.
-     *
-     * @param  \App\Models\Sale  $sale
-     * @return mixed
-     */
     public function view(User $user)
     {
-        $permission = Permission::where('name', 'Store_settings_view')->first();
-
-        return $user->hasRole($permission->roles);
+        return $this->has($user, self::VIEW);
     }
 
-    /**
-     * Determine whether the user can create models.
-     *
-     * @return mixed
-     */
     public function create(User $user)
     {
-        $permission = Permission::where('name', 'Store_settings_view')->first();
-
-        return $user->hasRole($permission->roles);
+        return $this->has($user, self::VIEW);
     }
 
-    /**
-     * Determine whether the user can update the model.
-     *
-     * @param  \App\Models\Sale  $sale
-     * @return mixed
-     */
     public function update(User $user)
     {
-        $permission = Permission::where('name', 'Store_settings_view')->first();
-
-        return $user->hasRole($permission->roles);
+        return $this->has($user, self::VIEW);
     }
 
-    /**
-     * Determine whether the user can delete the model.
-     *
-     * @param  \App\Models\Sale  $sale
-     * @return mixed
-     */
     public function delete(User $user)
     {
-        $permission = Permission::where('name', 'Store_settings_view')->first();
+        return $this->has($user, self::VIEW);
+    }
 
-        return $user->hasRole($permission->roles);
+    public function manageOrders(User $user)
+    {
+        return $this->has($user, 'store_orders_manage', self::VIEW);
+    }
+
+    public function manageRefunds(User $user)
+    {
+        return $this->has($user, 'store_refunds_manage', self::VIEW);
+    }
+
+    public function manageCatalog(User $user)
+    {
+        return $this->has($user, 'store_catalog_manage', self::VIEW);
+    }
+
+    public function manageSettings(User $user)
+    {
+        return $this->has($user, 'store_settings_manage', self::VIEW);
     }
 
     public function check_record(User $user, $sale)
@@ -76,25 +75,21 @@ class StoreSettingPolicy
         return $user->id === $sale->user_id;
     }
 
-    /**
-     * Determine whether the user can restore the model.
-     *
-     * @param  \App\Models\Sale  $sale
-     * @return mixed
-     */
     public function restore(User $user)
     {
         //
     }
 
-    /**
-     * Determine whether the user can permanently delete the model.
-     *
-     * @param  \App\Models\Sale  $sale
-     * @return mixed
-     */
     public function forceDelete(User $user)
     {
         //
+    }
+
+    private function has(User $user, string $name, ?string $fallback = null): bool
+    {
+        $permission = Permission::where('name', $name)->first()
+            ?? ($fallback ? Permission::where('name', $fallback)->first() : null);
+
+        return $permission ? $user->hasRole($permission->roles) : false;
     }
 }
