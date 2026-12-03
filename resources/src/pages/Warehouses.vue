@@ -174,6 +174,7 @@ import DataTable from '../components/DataTable.vue';
 import { useCrudTable } from '../composables/useCrudTable';
 import { useAuthStore } from '../stores/auth';
 import http from '../lib/http';
+import { apiError } from '../lib/apiError';
 
 const { t } = useI18n();
 const auth = useAuthStore();
@@ -252,7 +253,7 @@ async function submit() {
     // Warehouse names feed the locations tab too.
     if (locLoaded.value) locCrud.fetchRows();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }

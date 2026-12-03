@@ -124,6 +124,7 @@ import {
 } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -190,7 +191,7 @@ async function load() {
       asset_validation_due: data.sms_body_asset_validation_due || '',
     };
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }

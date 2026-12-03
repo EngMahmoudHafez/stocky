@@ -84,6 +84,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import DataTable from '../../components/DataTable.vue';
 import { useCrudTable } from '../../composables/useCrudTable';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -122,7 +123,7 @@ async function view(row) {
     // refresh list so the server-side auto "read" status shows
     crud.fetchRows();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 async function updateStatus() {
@@ -131,7 +132,7 @@ async function updateStatus() {
     message.success(t('Updated_in_successfully'));
     crud.fetchRows();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 

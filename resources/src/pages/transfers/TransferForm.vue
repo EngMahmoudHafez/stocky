@@ -193,6 +193,7 @@ import { recomputeCostLine, computeSimpleTotals } from '../../lib/lineCalc';
 import { resolveScan } from '../../lib/scanMatch';
 import http from '../../lib/http';
 import { receiptStatusLabel } from './receiptStatus';
+import { apiError } from '../../lib/apiError';
 
 const { t, locale } = useI18n();
 const route = useRoute();
@@ -281,7 +282,7 @@ async function loadProducts() {
     ) || [];
   } catch (e) {
     products.value = [];
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -353,7 +354,7 @@ async function onProductPicked(idx) {
     recomputeCostLine(line);
     lines.value.push(line);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -503,7 +504,7 @@ onMounted(async () => {
       toWarehouses.value = data.to_warehouses || [];
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/transfers');
     return;
   } finally {

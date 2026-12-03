@@ -149,6 +149,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import { useAuthStore } from '../../stores/auth';
 import { uploadForm } from '../../lib/upload';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const auth = useAuthStore();
@@ -260,7 +261,7 @@ async function saveProfile() {
       message.error(res.data?.message || t('InvalidData'));
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     savingProfile.value = false;
   }

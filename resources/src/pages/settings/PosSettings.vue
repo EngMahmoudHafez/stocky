@@ -104,6 +104,7 @@ import { message } from 'ant-design-vue';
 import { useI18n } from 'vue-i18n';
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -161,7 +162,7 @@ onMounted(async () => {
     // (it lives on the `settings` row, not `pos_settings`).
     invoiceFormat.value = data.invoice_format || ps.invoice_format || 'thermal';
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }

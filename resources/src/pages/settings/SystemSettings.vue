@@ -937,6 +937,7 @@ import { useAuthStore } from '../../stores/auth';
 import { useDatatableStore } from '../../stores/datatable';
 import http from '../../lib/http';
 import { uploadForm } from '../../lib/upload';
+import { apiError } from '../../lib/apiError';
 
 const { t, locale } = useI18n();
 const ui = useUiStore();
@@ -1339,7 +1340,7 @@ async function saveCalendar() {
     message.success(t('Successfully_Updated'));
     loadCalendar();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     calendarSaving.value = false;
   }
@@ -1366,7 +1367,7 @@ onMounted(() => {
       const stm = Number(setting.value.session_timeout_minutes);
       if (!Number.isNaN(stm) && stm > 0 && ![15, 30, 60].includes(stm)) sessionTimeoutCustom.value = stm;
     })
-    .catch(() => message.error(t('InvalidData')));
+    .catch((e) => message.error(apiError(e)));
 
   http.get('get_pos_Settings')
     .then(pos => { pos_settings.value = pos?.pos_settings || {}; })

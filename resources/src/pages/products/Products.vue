@@ -273,6 +273,7 @@ import { useAuthStore } from '../../stores/auth';
 import { exportExcel, exportPdf } from '../../lib/exporters';
 import http from '../../lib/http';
 import { t as tf } from '../../i18n';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money } = useFormat();
@@ -428,7 +429,7 @@ async function exportList(kind) {
     if (kind === 'xlsx') await exportExcel('products', exportColumns.value, rows);
     else await exportPdf(t('productsList'), exportColumns.value, rows);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     exporting.value = null;
   }

@@ -159,6 +159,7 @@ import { useAuthStore } from '../../stores/auth';
 import { exportPdf } from '../../lib/exporters';
 import http from '../../lib/http';
 import { uploadForm } from '../../lib/upload';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money, date } = useFormat();
@@ -212,7 +213,7 @@ async function pdf() {
     const cols = columns.value.filter(c => !['documents', 'actions'].includes(c.key));
     await exportPdf(t('ListExpenses'), cols, crud.rows.value);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     exporting.value = false;
   }
@@ -252,7 +253,7 @@ async function openDocuments(record) {
     documents.value = data.documents || [];
     docsOpen.value = true;
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -271,7 +272,7 @@ async function uploadDocuments() {
     documents.value = data.documents || [];
     crud.fetchRows();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     uploadProcessing.value = false;
   }

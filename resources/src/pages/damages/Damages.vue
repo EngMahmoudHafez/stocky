@@ -106,6 +106,7 @@ import { useCrudTable } from '../../composables/useCrudTable';
 import { useFormat } from '../../composables/useFormat';
 import { useAuthStore } from '../../stores/auth';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { dateTime, number } = useFormat();
@@ -137,7 +138,7 @@ const columns = computed(() => [
 
 function downloadPdf(record) {
   http.download(`damage_pdf/${record.id}`, `Damage-${record.Ref}.pdf`)
-    .catch(() => message.error(t('InvalidData')));
+    .catch((e) => message.error(apiError(e)));
 }
 
 /* ------------------------------------------------------------ details modal */
@@ -158,7 +159,7 @@ async function showDetails(record) {
     const data = await http.get(`damages/detail/${record.id}`);
     detail.value = { damage: data.damage || {}, details: data.details || [] };
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     detailsOpen.value = false;
   } finally {
     detailsLoading.value = false;

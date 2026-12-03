@@ -79,6 +79,7 @@ import { useCrudTable } from '../../composables/useCrudTable';
 import { useFormat } from '../../composables/useFormat';
 import { useAuthStore } from '../../stores/auth';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { dateTime } = useFormat();
@@ -110,7 +111,7 @@ const columns = computed(() => [
 
 function downloadPdf(record) {
   http.download(`adjustment_pdf/${record.id}`, `Adjustment_${record.Ref}.pdf`)
-    .catch(() => message.error(t('InvalidData')));
+    .catch((e) => message.error(apiError(e)));
 }
 </script>
 

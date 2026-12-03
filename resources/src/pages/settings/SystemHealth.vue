@@ -145,6 +145,7 @@ import {
 } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -217,7 +218,7 @@ async function downloadPdf() {
   try {
     await http.download('system_health/pdf', 'System_Health_Report.pdf');
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     downloading.value = false;
   }

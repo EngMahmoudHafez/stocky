@@ -99,6 +99,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import { channelLabel, plainLabel, campaignStatusColor } from './marketingVocab';
 import { exportExcel, exportPdf } from '../../lib/exporters';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -148,7 +149,7 @@ async function load() {
     report.value = data;
     campaigns.value = data.campaigns || [];
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }
@@ -160,7 +161,7 @@ async function doExport(kind) {
     if (kind === 'xlsx') await exportExcel('marketing_report', campaignColumns.value, campaigns.value);
     else await exportPdf(t('Marketing_Reports'), campaignColumns.value, campaigns.value);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     exporting.value = null;
   }

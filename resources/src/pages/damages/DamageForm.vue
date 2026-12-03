@@ -136,6 +136,7 @@ import { resolveScan } from '../../lib/scanMatch';
 import BatchAllocator from '../../components/BatchAllocator.vue';
 import { hasBatchSelectErrors, firstBatchSelectError } from '../../lib/batchValidation';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -193,7 +194,7 @@ async function loadProducts() {
     ) || [];
   } catch (e) {
     products.value = [];
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -248,7 +249,7 @@ async function onProductPicked(idx) {
       batches: [],
     });
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -369,7 +370,7 @@ onMounted(async () => {
       warehouses.value = data.warehouses || [];
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/damages');
     return;
   } finally {

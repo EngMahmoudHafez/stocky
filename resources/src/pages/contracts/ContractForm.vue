@@ -122,6 +122,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import RichTextEditor from '../../components/RichTextEditor.vue';
 import { CONTRACT_TYPES, CONTRACT_STATUSES } from './contractVocab';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -208,7 +209,7 @@ async function bootstrap() {
     }
   } catch (e) {
     if (isEdit.value) {
-      message.error(t('InvalidData'));
+      message.error(apiError(e));
       router.push('/contracts');
     } else {
       message.warning(t('InvalidData'));

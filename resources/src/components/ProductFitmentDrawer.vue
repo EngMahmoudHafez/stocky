@@ -84,6 +84,7 @@ import { useI18n } from 'vue-i18n';
 import { PlusOutlined, DeleteOutlined } from '@ant-design/icons-vue';
 import http from '../lib/http';
 import { t as tf } from '../i18n';
+import { apiError } from '../lib/apiError';
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -137,7 +138,7 @@ watch(() => props.open, async (isOpen) => {
       notes: f.notes,
     }));
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }

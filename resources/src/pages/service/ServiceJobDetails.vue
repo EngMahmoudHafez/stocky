@@ -302,6 +302,7 @@ import {
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
 import { useAuthStore } from '../../stores/auth';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const auth = useAuthStore();
@@ -411,7 +412,7 @@ async function downloadPdf() {
     await http.download(`service_job_pdf/${jobId.value}`, `Service_Job_${jobId.value}.pdf`);
     message.success(t('PDF_downloaded_successfully'));
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     isPdfLoading.value = false;
   }
@@ -493,7 +494,7 @@ onMounted(async () => {
     payments.value = data.payments || [];
     photos.value = data.photos || [];
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     isLoading.value = false;
   }

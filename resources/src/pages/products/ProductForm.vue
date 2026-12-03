@@ -709,6 +709,7 @@ import ProductScanModal from '../../components/ProductScanModal.vue';
 import http from '../../lib/http';
 import { barcodeValueError, generateBarcodeValue } from '../../lib/barcodeSymbology';
 import { catalogLabel } from '../../lib/catalogLabels';
+import { apiError } from '../../lib/apiError';
 
 const { t, locale } = useI18n();
 const advanced = ref(false);
@@ -1078,7 +1079,7 @@ async function saveQuickCategory() {
     }
     quickCategoryOpen.value = false;
     message.success(t('Successfully_Created'));
-  } catch (e) { message.error(t('InvalidData')); } finally { quickBusy.value = false; }
+  } catch (e) { message.error(apiError(e)); } finally { quickBusy.value = false; }
 }
 async function saveQuickBrand() {
   if (!quickBrand.value.name) { message.error(t('Field_is_required')); return; }
@@ -1092,7 +1093,7 @@ async function saveQuickBrand() {
     if (created?.id) product.value.brand_id = created.id;
     quickBrandOpen.value = false;
     message.success(t('Successfully_Created'));
-  } catch (e) { message.error(t('InvalidData')); } finally { quickBusy.value = false; }
+  } catch (e) { message.error(apiError(e)); } finally { quickBusy.value = false; }
 }
 async function saveQuickUnit() {
   if (!quickUnit.value.name || !quickUnit.value.ShortName) { message.error(t('Field_is_required')); return; }
@@ -1118,7 +1119,7 @@ async function saveQuickUnit() {
     }
     quickUnitOpen.value = false;
     message.success(t('Successfully_Created'));
-  } catch (e) { message.error(t('InvalidData')); } finally { quickBusy.value = false; }
+  } catch (e) { message.error(apiError(e)); } finally { quickBusy.value = false; }
 }
 async function saveQuickLocation() {
   if (!quickLocation.value.code) { message.error(t('Field_is_required')); return; }
@@ -1132,7 +1133,7 @@ async function saveQuickLocation() {
     locationsByWarehouse.value[wid].push({ id: loc.id, label });
     quickLocationOpen.value = false;
     message.success(t('Successfully_Created'));
-  } catch (e) { message.error(t('InvalidData')); } finally { quickBusy.value = false; }
+  } catch (e) { message.error(apiError(e)); } finally { quickBusy.value = false; }
 }
 
 /* ---------------- save ---------------- */
@@ -1362,7 +1363,7 @@ onMounted(async () => {
         warehouses.value.map(w => [w.id, { qte: w.qte ?? 0, warehouse_location_id: null }]));
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/products');
     return;
   } finally {

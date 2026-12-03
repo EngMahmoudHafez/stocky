@@ -75,6 +75,7 @@ import { useI18n } from 'vue-i18n';
 import dayjs from 'dayjs';
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -155,7 +156,7 @@ async function bootstrap() {
     }
   } catch (e) {
     if (isEdit.value) {
-      message.error(t('InvalidData'));
+      message.error(apiError(e));
       router.push('/deposits');
       return;
     }

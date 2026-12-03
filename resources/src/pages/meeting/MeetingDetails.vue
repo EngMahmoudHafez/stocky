@@ -261,6 +261,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
 import { uploadForm } from '../../lib/upload';
 import { useAuthStore } from '../../stores/auth';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -331,7 +332,7 @@ async function fetchMeeting() {
     const data = await http.get(`meeting/meetings/${route.params.id}`);
     meeting.value = data.meeting;
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
   isLoading.value = false;
 }
@@ -342,7 +343,7 @@ async function changeStatus(status) {
     message.success(t('Updated_in_successfully'));
     fetchMeeting();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 async function sendInvitations() {
@@ -352,7 +353,7 @@ async function sendInvitations() {
     message.success(t('Invitations_Sent'));
     fetchMeeting();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     sendingInvites.value = false;
   }
@@ -369,7 +370,7 @@ async function saveAttendance() {
     message.success(t('Updated_in_successfully'));
     fetchMeeting();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     savingAttendance.value = false;
   }
@@ -383,16 +384,16 @@ async function uploadAttachment() {
     const fd = new FormData();
     fd.append('meeting_id', meeting.value.id);
     fd.append('file', f.originFileObj || f);
-    const { status } = await uploadForm('meeting/attachments', fd);
+    const { status, data } = await uploadForm('meeting/attachments', fd);
     if (status >= 200 && status < 300) {
       attachmentList.value = [];
       message.success(t('Created_in_successfully'));
       fetchMeeting();
     } else {
-      message.error(t('InvalidData'));
+      message.error(apiError({ status, data }));
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     uploadingFile.value = false;
   }
@@ -439,7 +440,7 @@ async function submitNote() {
     message.success(t('Created_in_successfully'));
     fetchMeeting();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }

@@ -403,6 +403,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import { useAuthStore } from '../../stores/auth';
 import { useFormat } from '../../composables/useFormat';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money } = useFormat();
@@ -607,7 +608,7 @@ onMounted(async () => {
   try {
     await Promise.all(tasks);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/promotions');
     return;
   } finally {

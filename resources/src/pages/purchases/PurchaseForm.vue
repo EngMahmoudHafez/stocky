@@ -317,6 +317,7 @@ import { useFormat } from '../../composables/useFormat';
 import { recomputeCostLine, computeSimpleTotals } from '../../lib/lineCalc';
 import { hasBatchEntryErrors, batchTotalQty } from '../../lib/batchValidation';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t, locale } = useI18n();
 const labels = computed(() => locale.value === 'ar' ? {
@@ -422,7 +423,7 @@ async function loadProducts() {
     ) || [];
   } catch (e) {
     products.value = [];
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -486,7 +487,7 @@ async function onProductPicked(idx) {
     recomputeCostLine(line);
     lines.value.push(line);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -687,7 +688,7 @@ onMounted(async () => {
       warehouses.value = data.warehouses || [];
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/purchases');
     return;
   } finally {

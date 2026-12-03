@@ -132,6 +132,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import ProductScanModal from '../../components/ProductScanModal.vue';
 import { resolveScan } from '../../lib/scanMatch';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -189,7 +190,7 @@ async function loadProducts() {
     ) || [];
   } catch (e) {
     products.value = [];
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -241,7 +242,7 @@ async function onProductPicked(idx) {
       batches: [],
     });
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -359,7 +360,7 @@ onMounted(async () => {
       warehouses.value = data.warehouses || [];
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/adjustments');
     return;
   } finally {

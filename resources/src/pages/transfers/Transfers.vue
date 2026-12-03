@@ -112,6 +112,7 @@ import { useFormat } from '../../composables/useFormat';
 import { useAuthStore } from '../../stores/auth';
 import http from '../../lib/http';
 import { receiptStatusColor, receiptStatusLabel, receiptStatusOptions } from './receiptStatus';
+import { apiError } from '../../lib/apiError';
 
 const { t, locale } = useI18n();
 const { money, dateTime } = useFormat();
@@ -170,7 +171,7 @@ const columns = computed(() => [
 
 function downloadPdf(record) {
   http.download(`transfer_pdf/${record.id}`, `Transfer_${record.Ref}.pdf`)
-    .catch(() => message.error(t('InvalidData')));
+    .catch((e) => message.error(apiError(e)));
 }
 
 function approveLabel(record) {

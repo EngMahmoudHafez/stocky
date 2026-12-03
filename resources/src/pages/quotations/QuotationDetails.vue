@@ -161,6 +161,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import { useFormat } from '../../composables/useFormat';
 import { useAuthStore } from '../../stores/auth';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money, date, dateTime } = useFormat();
@@ -201,7 +202,7 @@ async function downloadPdf() {
   try {
     await http.download(`quote_pdf/${quote.value.id}`, `Quotation_${quote.value.Ref}.pdf`);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     downloadingPdf.value = false;
   }
@@ -221,7 +222,7 @@ function removeQuote() {
         message.success(t('Deleted_in_successfully'));
         router.push('/quotations');
       } catch (e) {
-        message.error(t('InvalidData'));
+        message.error(apiError(e));
       }
     },
   });
@@ -234,7 +235,7 @@ onMounted(async () => {
     details.value = data.details || [];
     company.value = data.company || {};
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/quotations');
   } finally {
     loading.value = false;

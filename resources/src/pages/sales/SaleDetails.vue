@@ -198,6 +198,7 @@ import { useAuthStore } from '../../stores/auth';
 import { docStatusColor, payStatusColor } from '../../lib/statusColors';
 import { SALE_STATUSES, PAYMENT_STATUSES, statusKey } from './saleVocab';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money, date, dateTime } = useFormat();
@@ -273,7 +274,7 @@ async function downloadPdf() {
   try {
     await http.download(`sale_pdf/${sale.value.id}`, `Sale_${sale.value.Ref}.pdf`);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     downloadingPdf.value = false;
   }
@@ -293,7 +294,7 @@ function removeSale() {
         message.success(t('Deleted_in_successfully'));
         router.push('/sales');
       } catch (e) {
-        message.error(t('InvalidData'));
+        message.error(apiError(e));
       }
     },
   });
@@ -306,7 +307,7 @@ onMounted(async () => {
     details.value = data.details || [];
     company.value = data.company || {};
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/sales');
   } finally {
     loading.value = false;

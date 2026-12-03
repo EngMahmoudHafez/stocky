@@ -54,6 +54,7 @@ import { useI18n } from 'vue-i18n';
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
 import { PAGE_SIZE_OPTIONS, buildPageSizeOptionText } from '../../composables/useCrudTable';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -107,7 +108,7 @@ async function fetchHistory() {
     totalRows.value = data.totalRows || 0;
     clients.value = (data.clients || []).map(c => ({ id: c.id, name: c.name }));
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     isLoading.value = false;
   }

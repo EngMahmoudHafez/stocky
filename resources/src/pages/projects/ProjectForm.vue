@@ -83,6 +83,7 @@ import { useI18n } from 'vue-i18n';
 import PageHeader from '../../components/PageHeader.vue';
 import { PROJECT_STATUSES } from './projectStatus';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -165,7 +166,7 @@ async function submit() {
     }
     router.push('/projects');
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }
@@ -197,7 +198,7 @@ async function bootstrap() {
     }
   } catch (e) {
     if (isEdit.value) {
-      message.error(t('InvalidData'));
+      message.error(apiError(e));
       router.push('/projects');
     } else {
       message.warning(t('InvalidData'));

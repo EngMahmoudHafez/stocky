@@ -347,6 +347,7 @@ import { exportExcel, exportPdf } from '../../lib/exporters';
 import { PAYMENT_STATUSES, statusKey } from '../sales/saleVocab';
 import { PURCHASE_STATUSES } from './purchaseVocab';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money, dateTime, roundMoney } = useFormat();
@@ -438,7 +439,7 @@ async function exportList(kind) {
     if (kind === 'xlsx') await exportExcel('purchases', columns.value, rows);
     else await exportPdf(t('ListPurchases'), columns.value, rows);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     exporting.value = null;
   }
@@ -491,7 +492,7 @@ async function sendWhatsApp(record) {
 
 function invoicePdf(record) {
   http.download(`purchase_pdf/${record.id}`, `Purchase-${record.Ref}.pdf`)
-    .catch(() => message.error(t('InvalidData')));
+    .catch((e) => message.error(apiError(e)));
 }
 
 // ---------------- payments ----------------
@@ -519,13 +520,13 @@ async function showPayments(record) {
     await loadPayments(record.id);
     paymentsOpen.value = true;
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
 function paymentPdf(payment) {
   http.download(`payment_purchase_pdf/${payment.id}`, `Payment-${payment.Ref}.pdf`)
-    .catch(() => message.error(t('InvalidData')));
+    .catch((e) => message.error(apiError(e)));
 }
 
 async function paymentNotify(endpoint, payment) {
@@ -552,7 +553,7 @@ function removePayment(payment) {
         await loadPayments(activePurchase.value.id);
         crud.fetchRows();
       } catch (e) {
-        message.error(t('InvalidData'));
+        message.error(apiError(e));
       }
     },
   });
@@ -669,7 +670,7 @@ async function openDocuments(record) {
     await loadDocuments(record.id);
     documentsOpen.value = true;
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -715,7 +716,7 @@ function removeDocument(doc) {
         await loadDocuments(activePurchase.value.id);
         crud.fetchRows();
       } catch (e) {
-        message.error(t('InvalidData'));
+        message.error(apiError(e));
       }
     },
   });

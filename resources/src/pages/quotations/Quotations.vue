@@ -162,6 +162,7 @@ import { useFormat } from '../../composables/useFormat';
 import { useAuthStore } from '../../stores/auth';
 import { exportExcel, exportPdf } from '../../lib/exporters';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money, dateTime } = useFormat();
@@ -238,7 +239,7 @@ async function exportList(kind) {
     if (kind === 'xlsx') await exportExcel('quotations', columns.value, rows);
     else await exportPdf(t('ListQuotations'), columns.value, rows);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     exporting.value = null;
   }
@@ -251,7 +252,7 @@ function onAction(key, record) {
     convert: () => router.push(`/sales/from-quotation/${record.id}`),
     pdf: () =>
       http.download(`quote_pdf/${record.id}`, `Quotation_${record.Ref}.pdf`)
-        .catch(() => message.error(t('InvalidData'))),
+        .catch((e) => message.error(apiError(e))),
     whatsapp: () => sendWhatsApp(record),
     email: () => notify('quotations_send_email', record.id, 'SendEmail', 'SMTPIncorrect'),
     sms: () => notify('quotations_send_sms', record.id, 'sms_send_successfully', 'sms_config_invalid'),

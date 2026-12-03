@@ -140,6 +140,7 @@ import { UploadOutlined } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
 import { CHANNELS, channelLabel, PERSONALIZATION_VARIABLES } from './marketingVocab';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -267,7 +268,7 @@ async function bootstrap() {
     await loadTemplates();
   } catch (e) {
     if (isEdit.value) {
-      message.error(t('InvalidData'));
+      message.error(apiError(e));
       router.push('/marketing/campaigns');
       return;
     }

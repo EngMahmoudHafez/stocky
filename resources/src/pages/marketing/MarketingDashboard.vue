@@ -90,6 +90,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import ReportChart from '../../components/ReportChart.vue';
 import { channelLabel, plainLabel, campaignStatusColor } from './marketingVocab';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const simpleImage = Empty.PRESENTED_IMAGE_SIMPLE;
@@ -124,7 +125,7 @@ onMounted(async () => {
   try {
     stats.value = await http.get('marketing/dashboard');
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }

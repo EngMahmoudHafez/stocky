@@ -178,6 +178,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import DataTable from '../../components/DataTable.vue';
 import { useCrudTable } from '../../composables/useCrudTable';
 import { uploadForm } from '../../lib/upload';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -270,10 +271,10 @@ async function submit() {
       modalOpen.value = false;
       await crud.fetchRows();
     } else {
-      message.error(t('InvalidData'));
+      message.error(apiError(res));
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     saving.value = false;
   }

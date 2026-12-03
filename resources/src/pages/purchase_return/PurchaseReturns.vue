@@ -171,6 +171,7 @@ import { payStatusColor } from '../../lib/statusColors';
 import { exportExcel, exportPdf } from '../../lib/exporters';
 import { PAYMENT_STATUSES, statusKey } from '../sales/saleVocab';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money, dateTime, roundMoney } = useFormat();
@@ -246,7 +247,7 @@ async function exportList(kind) {
     if (kind === 'xlsx') await exportExcel('purchase_returns', columns.value, rows);
     else await exportPdf(t('PurchasesReturn'), columns.value, rows);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     exporting.value = null;
   }
@@ -263,7 +264,7 @@ function onAction(key, record) {
     pay: () => openAddPayment(record),
     pdf: () =>
       http.download(`return_purchase_pdf/${record.id}`, `Purchase_Return_${record.Ref}.pdf`)
-        .catch(() => message.error(t('InvalidData'))),
+        .catch((e) => message.error(apiError(e))),
     delete: () => crud.remove(record, { label: record.Ref }),
   };
   go[key]?.();
@@ -286,7 +287,7 @@ async function showPayments(record) {
     await loadPayments(record.id);
     paymentsOpen.value = true;
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 

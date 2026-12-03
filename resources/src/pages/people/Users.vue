@@ -63,6 +63,7 @@ import DataTable from '../../components/DataTable.vue';
 import { useCrudTable } from '../../composables/useCrudTable';
 import { useAuthStore } from '../../stores/auth';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const auth = useAuthStore();
@@ -100,7 +101,7 @@ async function toggleStatus(record) {
     record.statut = next;
     message.success(next ? t('ActivateUser') : t('DisActivateUser'));
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     switching.value = null;
   }

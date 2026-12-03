@@ -107,6 +107,7 @@ import { PERMISSION_GROUPS } from '../../config/permissions';
 import { useAuthStore } from '../../stores/auth';
 import { t as tf } from '../../i18n';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -195,7 +196,7 @@ async function submit() {
     } catch (e) { /* non-fatal */ }
     router.push('/permissions');
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }
@@ -208,7 +209,7 @@ onMounted(async () => {
     role.value = data.role || { name: '', description: '' };
     permissions.value = Array.isArray(data.permissions) ? data.permissions : [];
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     isLoading.value = false;
   }
