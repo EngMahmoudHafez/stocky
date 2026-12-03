@@ -125,9 +125,7 @@ class DepositsController extends BaseController
             $account = Account::find($request['deposit']['account_id']);
 
             if ($account) {
-                $account->update([
-                    'balance' => $account->balance + $request['deposit']['amount'],
-                ]);
+                Account::whereKey($account->id)->increment('balance', $request['deposit']['amount']);
             }
 
         }, 10);
@@ -155,7 +153,7 @@ class DepositsController extends BaseController
             // New way: Check user's record_view field (user-level boolean)
             // Backward compatibility: If record_view is null, fall back to role permission check
             $view_records = $user->hasRecordView();
-            $deposit = Deposit::findOrFail($id);
+            $deposit = Deposit::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
 
             // Check If User Has Permission view All Records
             if (! $view_records) {
@@ -172,9 +170,7 @@ class DepositsController extends BaseController
             $account = Account::find($deposit->account_id);
 
             if ($account) {
-                $account->update([
-                    'balance' => $account->balance - $deposit->amount,
-                ]);
+                Account::whereKey($account->id)->decrement('balance', $deposit->amount);
             }
 
             Deposit::whereId($id)->update([
@@ -187,9 +183,7 @@ class DepositsController extends BaseController
 
             $account = Account::find($request['deposit']['account_id']);
             if ($account) {
-                $account->update([
-                    'balance' => $account->balance + $request['deposit']['amount'],
-                ]);
+                Account::whereKey($account->id)->increment('balance', $request['deposit']['amount']);
             }
 
         }, 10);
@@ -202,31 +196,10 @@ class DepositsController extends BaseController
     public function destroy(Request $request, $id)
     {
         $this->authorizeForUser($request->user('api'), 'delete', Deposit::class);
-        $user = Auth::user();
-        // New way: Check user's record_view field (user-level boolean)
-        // Backward compatibility: If record_view is null, fall back to role permission check
-        $view_records = $user->hasRecordView();
-        $deposit = Deposit::findOrFail($id);
 
-        // Check If User Has Permission view All Records
-        if (! $view_records) {
-            // Check If User->id === deposit->id
-            $this->authorizeForUser($request->user('api'), 'check_record', $deposit);
-        }
-
-        Deposit::whereId($id)->update([
-            'deleted_at' => Carbon::now(),
-        ]);
-
-        $account = Account::where('id', $deposit->account_id)->exists();
-
-        if ($account) {
-            // Account exists, perform the update
-            $account = Account::find($deposit->account_id);
-            $account->update([
-                'balance' => $account->balance - $deposit->amount,
-            ]);
-        }
+        \DB::transaction(function () use ($request, $id) {
+            $this->deleteDeposit($request, (int) $id);
+        }, 10);
 
         return response()->json(['success' => true]);
     }
@@ -236,38 +209,29 @@ class DepositsController extends BaseController
     public function delete_by_selection(Request $request)
     {
         $this->authorizeForUser($request->user('api'), 'delete', Deposit::class);
-        $selectedIds = $request->selectedIds;
-        $user = Auth::user();
-        // New way: Check user's record_view field (user-level boolean)
-        // Backward compatibility: If record_view is null, fall back to role permission check
-        $view_records = $user->hasRecordView();
 
-        foreach ($selectedIds as $deposit_id) {
-            $deposit = Deposit::findOrFail($deposit_id);
-
-            // Check If User Has Permission view All Records
-            if (! $view_records) {
-                // Check If User->id === deposit->id
-                $this->authorizeForUser($request->user('api'), 'check_record', $deposit);
+        \DB::transaction(function () use ($request) {
+            foreach ((array) $request->selectedIds as $deposit_id) {
+                $this->deleteDeposit($request, (int) $deposit_id);
             }
-
-            $account = Account::where('id', $deposit->account_id)->exists();
-
-            if ($account) {
-                // Account exists, perform the update
-                $account = Account::find($deposit->account_id);
-                $account->update([
-                    'balance' => $account->balance - $deposit->amount,
-                ]);
-            }
-
-            Deposit::whereId($deposit_id)->update([
-                'deleted_at' => Carbon::now(),
-            ]);
-
-        }
+        }, 10);
 
         return response()->json(['success' => true]);
+    }
+
+    /** Soft-delete one deposit and take its amount back off its account, exactly once. */
+    private function deleteDeposit(Request $request, int $id): void
+    {
+        $deposit = Deposit::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
+        if (! Auth::user()->hasRecordView()) {
+            $this->authorizeForUser($request->user('api'), 'check_record', $deposit);
+        }
+
+        Deposit::whereId($id)->update(['deleted_at' => Carbon::now()]);
+
+        if ($deposit->account_id) {
+            Account::whereKey($deposit->account_id)->decrement('balance', $deposit->amount);
+        }
     }
 
     // --------------- Reference Number of Deposit ----------------\\

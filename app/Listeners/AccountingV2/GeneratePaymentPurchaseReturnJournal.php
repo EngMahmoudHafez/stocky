@@ -16,10 +16,7 @@ class GeneratePaymentPurchaseReturnJournal
             return;
         }
 
-        try {
-            AccountingHelper::fromPaymentPurchaseReturn($event->payment);
-        } catch (\Throwable $e) {
-            // ignore
-        }
+        // AccountingHelper logs failures at error level; nothing is swallowed here.
+        AccountingHelper::fromPaymentPurchaseReturn($event->payment);
     }
 }

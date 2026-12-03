@@ -79,40 +79,25 @@ class ClientController extends BaseController
                 ->get();
         }
 
+        // Totals for the whole page in three grouped queries instead of five per customer.
+        $pageIds = $clients->pluck('id')->all();
+        $ecommerceIds = EcommerceClient::whereNull('deleted_at')->whereIn('client_id', $pageIds)->pluck('client_id')->flip();
+        $saleTotals = DB::table('sales')->whereNull('deleted_at')->where('statut', 'completed')->whereIn('client_id', $pageIds)
+            ->groupBy('client_id')->selectRaw('client_id, SUM(GrandTotal) AS amount, SUM(paid_amount) AS paid')->get()->keyBy('client_id');
+        $returnTotals = DB::table('sale_returns')->whereNull('deleted_at')->whereIn('client_id', $pageIds)
+            ->groupBy('client_id')->selectRaw('client_id, SUM(GrandTotal) AS amount, SUM(paid_amount) AS paid')->get()->keyBy('client_id');
+
         foreach ($clients as $client) {
 
-            $client_exist = EcommerceClient::where('deleted_at', '=', null)
-                ->where('client_id', $client->id)->exists();
+            $item['client_ecommerce'] = isset($ecommerceIds[$client->id]) ? 'yes' : 'no';
 
-            if ($client_exist) {
-                $item['client_ecommerce'] = 'yes';
-            } else {
-                $item['client_ecommerce'] = 'no';
-            }
-
-            $item['total_amount'] = DB::table('sales')
-                ->where('deleted_at', '=', null)
-                ->where('statut', 'completed')
-                ->where('client_id', $client->id)
-                ->sum('GrandTotal');
-
-            $item['total_paid'] = DB::table('sales')
-                ->where('deleted_at', '=', null)
-                ->where('statut', 'completed')
-                ->where('client_id', $client->id)
-                ->sum('paid_amount');
+            $item['total_amount'] = (float) ($saleTotals[$client->id]->amount ?? 0);
+            $item['total_paid'] = (float) ($saleTotals[$client->id]->paid ?? 0);
 
             $item['due'] = $item['total_amount'] - $item['total_paid'];
 
-            $item['total_amount_return'] = DB::table('sale_returns')
-                ->where('deleted_at', '=', null)
-                ->where('client_id', $client->id)
-                ->sum('GrandTotal');
-
-            $item['total_paid_return'] = DB::table('sale_returns')
-                ->where('sale_returns.deleted_at', '=', null)
-                ->where('sale_returns.client_id', $client->id)
-                ->sum('paid_amount');
+            $item['total_amount_return'] = (float) ($returnTotals[$client->id]->amount ?? 0);
+            $item['total_paid_return'] = (float) ($returnTotals[$client->id]->paid ?? 0);
 
             $item['return_Due'] = $item['total_amount_return'] - $item['total_paid_return'];
 
@@ -690,105 +675,116 @@ class ClientController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'pay_due', Client::class);
 
-        if ($request['amount'] > 0) {
-            $client = Client::findOrFail($request->client_id);
-            $paid_amount_total = $request->amount;
+        $request->validate([
+            'client_id' => 'required|integer|exists:clients,id',
+            'amount' => 'required|numeric|gt:0',
+            'payment_method_id' => 'required|integer|exists:payment_methods,id',
+            'account_id' => 'nullable|integer|exists:accounts,id',
+        ]);
 
-            // STEP 1: Pay Opening Balance First (if exists)
-            $opening_balance_paid = 0;
-            if ($client->opening_balance > 0 && $paid_amount_total > 0) {
-                if ($paid_amount_total >= $client->opening_balance) {
-                    // Payment covers full opening balance
-                    $opening_balance_paid = $client->opening_balance;
-                    $paid_amount_total -= $client->opening_balance;
-                    $client->opening_balance = 0;
-                } else {
-                    // Payment partially covers opening balance
-                    $opening_balance_paid = $paid_amount_total;
-                    $client->opening_balance -= $paid_amount_total;
-                    $paid_amount_total = 0; // No money left for sales
-                }
-                $client->save();
+        $paidSales = DB::transaction(function () use ($request) {
+            $user = Auth::user();
+            $client = Client::whereKey($request->client_id)->lockForUpdate()->firstOrFail();
+            $sales = Sale::whereNull('deleted_at')
+                ->where('statut', 'completed')
+                ->where('payment_statut', '!=', 'paid')
+                ->where('client_id', $client->id)
+                ->orderBy('date')->orderBy('id') // oldest first
+                ->lockForUpdate()->get();
 
-                // Record opening balance payment in history table
-                $payment_opening_balance = new PaymentOpeningBalance;
-                $payment_opening_balance->client_id = $request->client_id;
-                $payment_opening_balance->account_id = $request['account_id'] ? $request['account_id'] : null;
-                $payment_opening_balance->Ref = $this->getOpeningBalancePaymentNumberOrder();
-                $payment_opening_balance->date = Carbon::now();
-                $payment_opening_balance->payment_method_id = $request['payment_method_id'];
-                $payment_opening_balance->montant = $opening_balance_paid;
-                $payment_opening_balance->change = 0;
-                $payment_opening_balance->notes = $request['notes'];
-                $payment_opening_balance->user_id = Auth::user()->id;
-                $payment_opening_balance->save();
-
-                // Update account balance if account is provided
-                $account = Account::where('id', $request['account_id'])->exists();
-                if ($account) {
-                    $account = Account::find($request['account_id']);
-                    $account->update([
-                        'balance' => $account->balance + $opening_balance_paid,
-                    ]);
-                }
+            // Refuse to take more than the customer owes: the surplus would land in an
+            // account with no document behind it.
+            $amount = round((float) $request->amount, 2);
+            $opening = max(0.0, (float) $client->opening_balance);
+            $due = round($opening + $sales->sum(fn ($s) => max(0.0, (float) $s->GrandTotal - (float) $s->paid_amount)), 2);
+            if ($amount > $due + 0.009) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'amount' => __('The amount (:amount) is more than the customer owes (:due).', ['amount' => $amount, 'due' => $due]),
+                ]);
             }
 
-            // STEP 2: Pay Current Sales (existing logic)
-            if ($paid_amount_total > 0) {
-                $client_sales_due = Sale::where('deleted_at', '=', null)
-                    ->where('statut', 'completed')
-                    ->where([
-                        ['payment_statut', '!=', 'paid'],
-                        ['client_id', $request->client_id],
-                    ])->orderBy('date', 'asc')->get(); // Oldest first
+            // Cash goes through the cashier's own open drawer (it decides the account);
+            // other methods go to the chosen account. Resolved once for every line.
+            $method = PaymentMethod::findOrFail($request->payment_method_id);
+            $registers = app(\App\Services\CashRegisterService::class);
+            $warehouseId = $method->is_cash
+                ? (int) (\App\Models\CashRegister::where('user_id', $user->id)->where('status', 'open')->value('warehouse_id') ?? 0)
+                : (int) ($sales->first()->warehouse_id ?? DB::table('warehouses')->whereNull('deleted_at')->value('id'));
+            $context = $registers->paymentContext($user, $warehouseId, $method, $request->filled('account_id') ? (int) $request->account_id : null);
 
-                foreach ($client_sales_due as $key => $client_sale) {
-                    if ($paid_amount_total == 0) {
-                        break;
-                    }
-                    $due = $client_sale->GrandTotal - $client_sale->paid_amount;
+            // STEP 1: opening balance first.
+            $remaining = $amount;
+            if ($opening > 0) {
+                $openingPaid = min($opening, $remaining);
+                $client->opening_balance = round($opening - $openingPaid, 3);
+                $client->save();
 
-                    if ($paid_amount_total >= $due) {
-                        $amount = $due;
-                        $payment_status = 'paid';
-                    } else {
-                        $amount = $paid_amount_total;
-                        $payment_status = 'partial';
-                    }
+                $payment = new PaymentOpeningBalance;
+                $payment->client_id = $client->id;
+                $payment->account_id = $context['account_id'];
+                $payment->Ref = $this->getOpeningBalancePaymentNumberOrder();
+                $payment->date = Carbon::now();
+                $payment->payment_method_id = $method->id;
+                $payment->montant = $openingPaid;
+                $payment->change = 0;
+                $payment->notes = $request['notes'];
+                $payment->user_id = $user->id;
+                $payment->save();
 
-                    $payment_sale = new PaymentSale;
-                    $payment_sale->sale_id = $client_sale->id;
-                    $payment_sale->account_id = $request['account_id'] ? $request['account_id'] : null;
-                    $payment_sale->Ref = app('App\Http\Controllers\PaymentSalesController')->getNumberOrder();
-                    $payment_sale->date = Carbon::now();
-                    $payment_sale->payment_method_id = $request['payment_method_id'];
-                    $payment_sale->montant = $amount;
-                    $payment_sale->change = 0;
-                    $payment_sale->notes = $request['notes'];
-                    $payment_sale->user_id = Auth::user()->id;
-                    $payment_sale->save();
-
-                    $account = Account::where('id', $request['account_id'])->exists();
-
-                    if ($account) {
-                        // Account exists, perform the update
-                        $account = Account::find($request['account_id']);
-                        $account->update([
-                            'balance' => $account->balance + $amount,
-                        ]);
-                    }
-
-                    $client_sale->paid_amount += $amount;
-                    $client_sale->payment_statut = $payment_status;
-                    $client_sale->save();
-
-                    $paid_amount_total -= $amount;
+                if ($context['account_id'] !== null) {
+                    Account::whereKey($context['account_id'])->increment('balance', $openingPaid);
                 }
+                // Opening-balance payments carry no register link, so the drawer's
+                // expected cash would miss this money and show it as a surplus at
+                // close: count it as cash added to the open drawer.
+                if ($context['cash_register_id'] !== null) {
+                    \App\Models\CashRegister::whereKey($context['cash_register_id'])->increment('cash_in', $openingPaid);
+                }
+                $remaining = round($remaining - $openingPaid, 2);
+            }
+
+            // STEP 2: unpaid sales, oldest first, through the drawer-aware posting.
+            $touched = [];
+            foreach ($sales as $sale) {
+                if ($remaining <= 0) {
+                    break;
+                }
+                $saleDue = round((float) $sale->GrandTotal - (float) $sale->paid_amount, 2);
+                if ($saleDue <= 0) {
+                    continue;
+                }
+                $pay = min($saleDue, $remaining);
+                $registers->postSalePayment([
+                    'sale_id' => $sale->id,
+                    'Ref' => app('App\Http\Controllers\PaymentSalesController')->getNumberOrder(),
+                    'date' => Carbon::now(),
+                    'payment_method_id' => $method->id,
+                    'montant' => $pay,
+                    'change' => 0,
+                    'notes' => $request['notes'],
+                    'user_id' => $user->id,
+                ], $context);
+
+                $sale->paid_amount = round((float) $sale->paid_amount + $pay, 3);
+                $sale->payment_statut = $pay >= $saleDue ? 'paid' : 'partial';
+                $sale->save();
+                $touched[] = $sale;
+                $remaining = round($remaining - $pay, 2);
+            }
+
+            return $touched;
+        }, 3);
+
+        // paid_amount commission rules follow payments (non-blocking).
+        foreach ($paidSales as $sale) {
+            try {
+                app(\App\Services\CommissionService::class)->recalculate($sale);
+            } catch (\Throwable $e) {
+                \Log::warning('Commission recalculation after debt collection failed: '.$e->getMessage(), ['sale_id' => $sale->id]);
             }
         }
 
         return response()->json(['success' => true]);
-
     }
 
     // ------------- clients_pay_sale_return_due -------------\\
@@ -797,12 +793,12 @@ class ClientController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'pay_sale_return_due', Client::class);
 
-        if ($request['amount'] > 0) {
+        if ($request['amount'] > 0) { DB::transaction(function () use ($request) {
             $client_sell_return_due = SaleReturn::where('deleted_at', '=', null)
                 ->where([
                     ['payment_statut', '!=', 'paid'],
                     ['client_id', $request->client_id],
-                ])->get();
+                ])->lockForUpdate()->get();
 
             $paid_amount_total = $request->amount;
 
@@ -837,9 +833,7 @@ class ClientController extends BaseController
                 if ($account) {
                     // Account exists, perform the update
                     $account = Account::find($request['account_id']);
-                    $account->update([
-                        'balance' => $account->balance - $amount,
-                    ]);
+                    Account::whereKey($account->id)->decrement('balance', $amount);
                 }
 
                 $client_sale_return->paid_amount += $amount;
@@ -848,7 +842,7 @@ class ClientController extends BaseController
 
                 $paid_amount_total -= $amount;
             }
-        }
+        }, 3); }
 
         return response()->json(['success' => true]);
 

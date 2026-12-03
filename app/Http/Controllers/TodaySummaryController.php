@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Client;
 use App\Models\UserWarehouse;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -13,11 +14,15 @@ class TodaySummaryController extends Controller
 {
     /**
      * Everything the topbar "Today's summary" drawer shows, in one call.
-     * Numbers respect the user's warehouse restriction where a warehouse_id
-     * exists on the row (sales, purchases, returns, stock).
+     * It exposes margin, COGS and stock at cost, so it is gated like the
+     * Profit & Loss report (Reports_profit). Every figure is limited to the
+     * user's warehouses: documents by their warehouse, payments through the
+     * document they settle, expenses by their warehouse.
      */
     public function index(Request $request)
     {
+        $this->authorizeForUser($request->user('api'), 'Reports_profit', Client::class);
+
         $today = Carbon::today()->toDateString();
         $user = Auth::user();
 
@@ -126,15 +131,17 @@ class TodaySummaryController extends Controller
         ];
 
         /* --------------------------------------------------------- payments */
-        $received = DB::table('payment_sales')
+        $received = $wh(DB::table('payment_sales')
             ->join('payment_methods', 'payment_methods.id', '=', 'payment_sales.payment_method_id')
+            ->join('sales', 'sales.id', '=', 'payment_sales.sale_id'), 'sales.warehouse_id')
             ->whereNull('payment_sales.deleted_at')
             ->whereDate('payment_sales.date', $today)
             ->groupBy('payment_methods.name')
             ->selectRaw('payment_methods.name, COALESCE(SUM(payment_sales.montant),0) amount')
             ->pluck('amount', 'name');
-        $given = DB::table('payment_purchases')
+        $given = $wh(DB::table('payment_purchases')
             ->join('payment_methods', 'payment_methods.id', '=', 'payment_purchases.payment_method_id')
+            ->join('purchases', 'purchases.id', '=', 'payment_purchases.purchase_id'), 'purchases.warehouse_id')
             ->whereNull('payment_purchases.deleted_at')
             ->whereDate('payment_purchases.date', $today)
             ->groupBy('payment_methods.name')
@@ -142,8 +149,9 @@ class TodaySummaryController extends Controller
             ->pluck('amount', 'name');
 
         // Opening-balance settlements are cash movements too: client side counts as
-        // received, supplier side as given.
-        $openingReceived = DB::table('client_opening_balance_payments')
+        // received, supplier side as given. They carry no warehouse, so only users
+        // who see every warehouse get them.
+        $openingReceived = $warehouseIds !== null ? collect() : DB::table('client_opening_balance_payments')
             ->join('payment_methods', 'payment_methods.id', '=', 'client_opening_balance_payments.payment_method_id')
             ->whereNull('client_opening_balance_payments.deleted_at')
             ->whereDate('client_opening_balance_payments.date', $today)
@@ -154,7 +162,7 @@ class TodaySummaryController extends Controller
             $received[$name] = (float) ($received[$name] ?? 0) + (float) $amount;
         }
 
-        $openingGiven = DB::table('provider_opening_balance_payments')
+        $openingGiven = $warehouseIds !== null ? collect() : DB::table('provider_opening_balance_payments')
             ->join('payment_methods', 'payment_methods.id', '=', 'provider_opening_balance_payments.payment_method_id')
             ->whereNull('provider_opening_balance_payments.deleted_at')
             ->whereDate('provider_opening_balance_payments.date', $today)
@@ -175,29 +183,21 @@ class TodaySummaryController extends Controller
         ];
 
         /* ----------------------------------------------------------- profit */
-        $cogs = (float) $wh(
-            DB::table('sale_details')
-                ->join('sales', 'sales.id', '=', 'sale_details.sale_id')
-                ->leftJoin('product_variants', 'product_variants.id', '=', 'sale_details.product_variant_id')
-                ->leftJoin('products', 'products.id', '=', 'sale_details.product_id')
-                ->whereNull('sales.deleted_at')->whereDate('sales.date', $today),
-            'sales.warehouse_id'
-        )->selectRaw('COALESCE(SUM(sale_details.quantity * COALESCE(product_variants.cost, products.cost, 0)),0) v')
-            ->value('v');
-
-        $expenses = (float) DB::table('expenses')->whereNull('deleted_at')->whereDate('date', $today)->sum('amount');
-
-        $grossProfit = $taxableSales - $cogs;
-        $netProfit = $grossProfit - $expenses;
+        // Same definition as the Profit & Loss report (FIFO): completed sales net of
+        // VAT/shipping minus net returns, COGS of sold minus returned quantities.
+        $pnl = app(\App\Services\ProfitService::class)->summary(
+            $today, $today, null, $warehouseIds ?? \App\Services\ProfitService::warehouseIdsFor($user)
+        );
+        $netRevenue = $pnl['net_revenue'];
         $profit = [
-            'cogs' => round($cogs, 2),
-            'gross' => round($grossProfit, 2),
-            'gross_pct' => $taxableSales > 0 ? round($grossProfit / $taxableSales * 100) : 0,
-            'net' => round($netProfit, 2),
-            'net_pct' => $taxableSales > 0 ? round($netProfit / $taxableSales * 100) : 0,
+            'cogs' => $pnl['cogs_fifo'],
+            'gross' => $pnl['gross_profit_fifo'],
+            'gross_pct' => $netRevenue > 0 ? round($pnl['gross_profit_fifo'] / $netRevenue * 100) : 0,
+            'net' => $pnl['net_profit_fifo'],
+            'net_pct' => $netRevenue > 0 ? round($pnl['net_profit_fifo'] / $netRevenue * 100) : 0,
             'tax_collected' => $sales['tax'],
             'tax_paid' => $purchases['tax'],
-            'expenses' => round($expenses, 2),
+            'expenses' => $pnl['expenses'],
         ];
 
         /* ------------------------------------------------------------ tiles */

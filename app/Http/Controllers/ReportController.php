@@ -200,35 +200,25 @@ class ReportController extends BaseController
             ->orderBy($sqlOrder, $dir ?: 'desc')
             ->get();
 
+        // Page totals in two grouped queries instead of five per customer.
+        $pageIds = $clients->pluck('id')->all();
+        $saleTotals = DB::table('sales')->whereNull('deleted_at')->whereIn('client_id', $pageIds)->groupBy('client_id')
+            ->selectRaw("client_id, COUNT(*) AS cnt,
+                SUM(CASE WHEN statut = 'completed' THEN GrandTotal ELSE 0 END) AS amount,
+                SUM(CASE WHEN statut = 'completed' THEN paid_amount ELSE 0 END) AS paid")
+            ->get()->keyBy('client_id');
+        $returnTotals = DB::table('sale_returns')->whereNull('deleted_at')->whereIn('client_id', $pageIds)->groupBy('client_id')
+            ->selectRaw('client_id, SUM(GrandTotal) AS amount, SUM(paid_amount) AS paid')->get()->keyBy('client_id');
+
         foreach ($clients as $client) {
-            $item['total_sales'] = DB::table('sales')
-                ->where('deleted_at', '=', null)
-                ->where('client_id', $client->id)
-                ->count();
-
-            $item['total_amount'] = DB::table('sales')
-                ->where('deleted_at', '=', null)
-                ->where('statut', 'completed')
-                ->where('client_id', $client->id)
-                ->sum('GrandTotal');
-
-            $item['total_paid'] = DB::table('sales')
-                ->where('deleted_at', '=', null)
-                ->where('statut', 'completed')
-                ->where('client_id', $client->id)
-                ->sum('paid_amount');
+            $item['total_sales'] = (int) ($saleTotals[$client->id]->cnt ?? 0);
+            $item['total_amount'] = (float) ($saleTotals[$client->id]->amount ?? 0);
+            $item['total_paid'] = (float) ($saleTotals[$client->id]->paid ?? 0);
 
             $item['due'] = $item['total_amount'] - $item['total_paid'];
 
-            $item['total_amount_return'] = DB::table('sale_returns')
-                ->where('deleted_at', '=', null)
-                ->where('client_id', $client->id)
-                ->sum('GrandTotal');
-
-            $item['total_paid_return'] = DB::table('sale_returns')
-                ->where('sale_returns.deleted_at', '=', null)
-                ->where('sale_returns.client_id', $client->id)
-                ->sum('paid_amount');
+            $item['total_amount_return'] = (float) ($returnTotals[$client->id]->amount ?? 0);
+            $item['total_paid_return'] = (float) ($returnTotals[$client->id]->paid ?? 0);
 
             $item['return_Due'] = $item['total_amount_return'] - $item['total_paid_return'];
 
@@ -2507,11 +2497,19 @@ class ReportController extends BaseController
             $warehouses = Warehouse::whereNull('deleted_at')->whereIn('id', $warehouseIds)->get(['id', 'name']);
         }
         $warehouseId = (int) ($request->warehouse_id ?: 0);
+        if ($warehouseId && ! in_array($warehouseId, array_map('intval', $warehouseIds), true)) {
+            $warehouseId = 0; // not one of the user's warehouses
+        }
 
         // Helper closures
         $applyWarehouse = fn ($q) => $warehouseId
             ? $q->where('warehouse_id', $warehouseId)
             : $q->whereIn('warehouse_id', $warehouseIds);
+
+        // -------------------- Profit (single definition, see ProfitService) --------------------
+        // Warehouse-scoped, not per-seller: a P&L that drops other cashiers' sales
+        // while subtracting the whole branch's expenses would be misleading.
+        $profit = app(\App\Services\ProfitService::class)->summary($start, $end, $warehouseId ?: null, array_map('intval', $warehouseIds));
 
         // -------------------- Aggregates --------------------
 
@@ -2603,15 +2601,13 @@ class ReportController extends BaseController
             ->whereBetween('date', [$start, $end])
             ->sum('montant');
 
-        // -------------------- COGS & Average Cost --------------------
-        $cogsPack = $this->calcCogsAndAvgCostFast($start, $end, $warehouseId, $warehouseIds);
-        $cogsFIFO = $cogsPack['fifo'];
-        $avgCostTotal = $cogsPack['avg'];
-
         // -------------------- Service / repair jobs --------------------
-        // Repair work does not pass through sales, so its revenue and parts cost have to
-        // be added here or the whole module stays invisible to profit.
-        $service = $this->serviceJobTotals($start, $end, $warehouseId, $warehouseIds);
+        // Repair work does not pass through sales; ProfitService adds its revenue
+        // and parts cost to profit.
+        $service = [
+            'revenue' => $profit['service_revenue'], 'parts_cost' => $profit['service_parts_cost'],
+            'profit' => round($profit['service_revenue'] - $profit['service_parts_cost'], 2), 'count' => $profit['service_count'],
+        ];
 
         // Cash actually collected on service jobs, so PaiementsNet reconciles with the
         // service revenue now feeding profit.
@@ -2697,8 +2693,20 @@ class ReportController extends BaseController
             'paiement_provider_opening' => $payProviderOpening,
             'expenses_sum' => (float) $expenses,
 
-            'product_cost_fifo' => (float) $cogsFIFO,
-            'averagecost' => (float) $avgCostTotal,
+            // Canonical profit figures (ProfitService). The KPI cards, the income
+            // statement and the exports all read these.
+            'sales_net' => $profit['sales_net'],
+            'returns_sales_net' => $profit['returns_net'],
+            'net_revenue' => $profit['net_revenue'],
+            'cogs_sold_fifo' => $profit['cogs_sold_fifo'],
+            'cogs_sold_avg' => $profit['cogs_sold_avg'],
+            'cogs_returned' => $profit['cogs_returned'],
+            'gross_profit_fifo' => $profit['gross_profit_fifo'],
+            'gross_profit_avg' => $profit['gross_profit_avg'],
+
+            // Net COGS: cost of sold qty minus cost of returned qty.
+            'product_cost_fifo' => $profit['cogs_fifo'],
+            'averagecost' => $profit['cogs_avg'],
 
             'service_revenue_sum' => (float) $service['revenue'],
             'service_parts_cost' => (float) $service['parts_cost'],
@@ -2706,14 +2714,14 @@ class ReportController extends BaseController
             'service_jobs_count' => (int) $service['count'],
             'paiement_service_jobs' => (float) $payService,
 
-            'profit_fifo' => $salesSum - $cogsFIFO - $expenses + $service['profit'],
-            'profit_average_cost' => $salesSum - $avgCostTotal - $expenses + $service['profit'],
+            'profit_fifo' => $profit['net_profit_fifo'],
+            'profit_average_cost' => $profit['net_profit_avg'],
 
             'payment_received' => (float) ($paySales + $payPurchRet + $payService + $payClientOpening),
             'payment_sent' => (float) ($payPurch + $paySaleRet + $expenses + $payProviderOpening),
             'paiement_net' => (float) (($paySales + $payPurchRet + $payService + $payClientOpening) - ($payPurch + $paySaleRet + $expenses + $payProviderOpening)),
 
-            'total_revenue' => (float) ($salesSum - $saleRetSum + $service['revenue']),
+            'total_revenue' => $profit['net_revenue'],
 
             'expenses_by_category' => $expensesByCategory,
         ];

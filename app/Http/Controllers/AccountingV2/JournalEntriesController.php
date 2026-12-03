@@ -16,6 +16,9 @@ use Illuminate\Support\Facades\Schema;
  */
 class JournalEntriesController extends Controller
 {
+    private const AUTOMATIC_TYPES = ['sale', 'sale_return', 'purchase', 'purchase_return', 'expense', 'payment_sale',
+        'payment_purchase', 'payment_sale_return', 'payment_purchase_return', 'deposit', 'transfer', 'year_close', 'cash_register_open'];
+
     public function index(Request $request)
     {
         $this->authorizeForUser($request->user('api'), 'journal_entries', Account::class);
@@ -56,8 +59,13 @@ class JournalEntriesController extends Controller
         $this->validate($request, [
             'date' => 'required|date',
             'lines' => 'required|array|min:1',
-            'lines.*.debit' => 'numeric',
-            'lines.*.credit' => 'numeric',
+            // Every line must point at a real chart account; amounts are non-negative.
+            'lines.*.coa_id' => 'required|integer|exists:acc_chart_of_accounts,id',
+            'lines.*.debit' => 'nullable|numeric|min:0',
+            'lines.*.credit' => 'nullable|numeric|min:0',
+            // Automatic document types are reserved: a manual entry tagged "sale #5"
+            // would be netted away when that sale is edited or deleted.
+            'reference_type' => ['nullable', 'string', 'max:64', \Illuminate\Validation\Rule::notIn(self::AUTOMATIC_TYPES)],
         ]);
 
         $data = $request->only(['date', 'description', 'reference_type', 'reference_id']);
@@ -104,8 +112,14 @@ class JournalEntriesController extends Controller
             ->first();
         $debit = (float) ($totals->debit ?? 0);
         $credit = (float) ($totals->credit ?? 0);
-        if (round($debit - $credit, 4) !== 0.0) {
+        if (round($debit - $credit, 4) !== 0.0 || $debit <= 0) {
             return response()->json(['message' => 'Entry not balanced. Add lines so debits equal credits before posting.'], 422);
+        }
+        $orphanLines = JournalEntryLine::where('journal_entry_id', $entry->id)
+            ->where(fn ($q) => $q->whereNull('coa_id')->orWhereNotIn('coa_id', DB::table('acc_chart_of_accounts')->select('id')))
+            ->exists();
+        if ($orphanLines) {
+            return response()->json(['message' => 'Every line needs an existing chart account before posting.'], 422);
         }
         $entry->status = 'posted';
         $entry->posted_at = Carbon::now();
@@ -126,8 +140,13 @@ class JournalEntriesController extends Controller
         $this->validate($request, [
             'date' => 'required|date',
             'lines' => 'required|array|min:1',
-            'lines.*.debit' => 'numeric',
-            'lines.*.credit' => 'numeric',
+            // Every line must point at a real chart account; amounts are non-negative.
+            'lines.*.coa_id' => 'required|integer|exists:acc_chart_of_accounts,id',
+            'lines.*.debit' => 'nullable|numeric|min:0',
+            'lines.*.credit' => 'nullable|numeric|min:0',
+            // Automatic document types are reserved: a manual entry tagged "sale #5"
+            // would be netted away when that sale is edited or deleted.
+            'reference_type' => ['nullable', 'string', 'max:64', \Illuminate\Validation\Rule::notIn(self::AUTOMATIC_TYPES)],
         ]);
 
         $lines = $request->get('lines', []);

@@ -34,119 +34,71 @@ class AccountingCloseYear extends Command
         $periodEnd = Carbon::create($year, 12, 31)->toDateString();
         $periodStart = Carbon::create($year, 1, 1)->toDateString();
 
-        $base = DB::table('acc_journal_entry_lines as l')
+        if (DB::table('acc_journal_entries')->where('reference_type', 'year_close')->where('reference_id', $year)->exists()) {
+            $this->warn("Year {$year} is already closed. Nothing to do.");
+
+            return 0;
+        }
+
+        // Net every income/expense account over the year. Accounts with a negative
+        // balance (an income account in debit, e.g. sales returns, or an expense
+        // account in credit) must be closed too, or the closing entry does not
+        // zero the P&L.
+        $rows = DB::table('acc_journal_entry_lines as l')
             ->join('acc_journal_entries as j', 'j.id', '=', 'l.journal_entry_id')
-            ->leftJoin('acc_chart_of_accounts as c', 'c.id', '=', 'l.coa_id')
+            ->join('acc_chart_of_accounts as c', 'c.id', '=', 'l.coa_id')
             ->where('j.status', 'posted')
-            ->whereBetween('j.date', [$periodStart, $periodEnd]);
+            ->whereBetween('j.date', [$periodStart, $periodEnd])
+            ->whereIn('c.type', ['income', 'expense'])
+            ->groupBy('c.id', 'c.type')
+            ->select('c.id as coa_id', 'c.type', DB::raw('SUM(l.debit) - SUM(l.credit) as net_debit'))
+            ->get()
+            ->filter(fn ($r) => abs(round((float) $r->net_debit, 2)) > 0.001);
 
-        $incomeRows = (clone $base)
-            ->where('c.type', 'income')
-            ->select('c.id as coa_id', DB::raw('SUM(l.credit - l.debit) as amount'))
-            ->groupBy('c.id')->get();
-        $expenseRows = (clone $base)
-            ->where('c.type', 'expense')
-            ->select('c.id as coa_id', DB::raw('SUM(l.debit - l.credit) as amount'))
-            ->groupBy('c.id')->get();
-
-        $totalIncome = (float) $incomeRows->sum('amount');
-        $totalExpense = (float) $expenseRows->sum('amount');
-        $net = $totalIncome - $totalExpense; // profit positive
-
-        if (abs($totalIncome) < 0.0001 && abs($totalExpense) < 0.0001) {
+        if ($rows->isEmpty()) {
             $this->info("No P&L activity for {$year}. Nothing to close.");
 
             return 0;
         }
 
+        // Closing line per account is the opposite of its net balance; the plug to
+        // retained earnings is what makes the entry balance (credit = profit).
+        $lines = [];
+        $debit = 0.0;
+        $credit = 0.0;
+        foreach ($rows as $r) {
+            $net = round((float) $r->net_debit, 2);
+            $line = ['coa_id' => (int) $r->coa_id, 'debit' => max(-$net, 0), 'credit' => max($net, 0),
+                'memo' => $r->type === 'income' ? 'Close income' : 'Close expense'];
+            $debit += $line['debit'];
+            $credit += $line['credit'];
+            $lines[] = $line;
+        }
+        $net = round($debit - $credit, 2); // > 0: profit (income closed by debits)
+
         $retainedCode = Config::get('accounting_v2.codes.retained_earnings', '3100');
-        $retained = DB::table('acc_chart_of_accounts')->where('code', $retainedCode)->first();
-        if (! $retained) {
-            $retainedId = DB::table('acc_chart_of_accounts')->insertGetId([
-                'account_id' => null,
-                'code' => $retainedCode,
-                'name' => 'Retained Earnings',
-                'type' => 'equity',
-                'parent_id' => null,
-                'level' => 0,
-                'is_active' => true,
-                'created_at' => Carbon::now(),
-                'updated_at' => Carbon::now(),
-            ]);
-            $retained = DB::table('acc_chart_of_accounts')->where('id', $retainedId)->first();
-        }
 
-        $journalId = DB::table('acc_journal_entries')->insertGetId([
-            'date' => $periodEnd,
-            'description' => "Year-end closing {$year}",
-            'reference_type' => 'year_close',
-            'reference_id' => $year,
-            'status' => 'posted',
-            'posted_at' => Carbon::now(),
-            'created_at' => Carbon::now(),
-            'updated_at' => Carbon::now(),
-        ]);
-
-        // Reverse out income (debit) and expenses (credit)
-        foreach ($incomeRows as $r) {
-            if ((float) $r->amount > 0) {
-                DB::table('acc_journal_entry_lines')->insert([
-                    'journal_entry_id' => $journalId,
-                    'coa_id' => $r->coa_id,
-                    'debit' => (float) $r->amount,
-                    'credit' => 0,
-                    'memo' => 'Close income',
-                    'created_at' => Carbon::now(),
-                    'updated_at' => Carbon::now(),
+        DB::transaction(function () use ($lines, $net, $retainedCode, $year, $periodEnd) {
+            $retainedId = DB::table('acc_chart_of_accounts')->where('code', $retainedCode)->value('id')
+                ?? DB::table('acc_chart_of_accounts')->insertGetId([
+                    'account_id' => null, 'code' => $retainedCode, 'name' => 'Retained Earnings', 'type' => 'equity',
+                    'parent_id' => null, 'level' => 0, 'is_active' => true, 'created_at' => Carbon::now(), 'updated_at' => Carbon::now(),
                 ]);
+            if ($net != 0.0) {
+                $lines[] = ['coa_id' => (int) $retainedId, 'debit' => max(-$net, 0), 'credit' => max($net, 0),
+                    'memo' => $net >= 0 ? 'Transfer net profit' : 'Transfer net loss'];
             }
-        }
-        foreach ($expenseRows as $r) {
-            if ((float) $r->amount > 0) {
-                DB::table('acc_journal_entry_lines')->insert([
-                    'journal_entry_id' => $journalId,
-                    'coa_id' => $r->coa_id,
-                    'debit' => 0,
-                    'credit' => (float) $r->amount,
-                    'memo' => 'Close expense',
-                    'created_at' => Carbon::now(),
-                    'updated_at' => Carbon::now(),
-                ]);
-            }
-        }
 
-        // Offset to retained earnings
-        if ($net >= 0) {
-            // Profit: credit retained earnings
-            DB::table('acc_journal_entry_lines')->insert([
-                'journal_entry_id' => $journalId,
-                'coa_id' => $retained->id,
-                'debit' => 0,
-                'credit' => (float) $net,
-                'memo' => 'Transfer net profit',
-                'created_at' => Carbon::now(),
-                'updated_at' => Carbon::now(),
+            // postEntry asserts debit = credit and valid accounts, inside this transaction.
+            \App\Services\AccountingV2\AccountingHelper::postEntry([
+                'journal' => ['date' => $periodEnd, 'description' => "Year-end closing {$year}",
+                    'reference_type' => 'year_close', 'reference_id' => $year],
+                'lines' => $lines,
             ]);
-        } else {
-            // Loss: debit retained earnings
-            DB::table('acc_journal_entry_lines')->insert([
-                'journal_entry_id' => $journalId,
-                'coa_id' => $retained->id,
-                'debit' => (float) abs($net),
-                'credit' => 0,
-                'memo' => 'Transfer net loss',
-                'created_at' => Carbon::now(),
-                'updated_at' => Carbon::now(),
-            ]);
-        }
+        });
 
         $this->info("Year {$year} closed with net ".number_format($net, 2));
 
         return 0;
     }
 }
-
-
-
-
-

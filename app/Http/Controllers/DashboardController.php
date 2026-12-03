@@ -538,15 +538,18 @@ class DashboardController extends Controller
             })
             ->sum('amount');
 
-        // COGS using fast FIFO helper shared with Profit & Loss report
-        $cogsPack = $this->calcCogsAndAvgCostFast($request->from, $request->to, (int) $warehouse_id, $array_warehouses_id);
-        $cogsFIFO = (float) ($cogsPack['fifo'] ?? 0.0);
-
         // Service / repair jobs delivered in the period, using the same helper as the
         // Profit & Loss report so both screens agree.
         $service = $this->serviceJobTotals($request->from, $request->to, (int) $warehouse_id, $array_warehouses_id);
 
-        $today_profit_numeric = $completedSalesTotal - $cogsFIFO - $expenses_total + $service['profit'];
+        // Same definition as the Profit & Loss report (ProfitService): net of VAT and
+        // shipping, minus returns and their cost. Like every other dashboard card it
+        // is limited to the user's own documents when record_view is off.
+        $profit = app(\App\Services\ProfitService::class)->summary(
+            (string) $request->from, (string) $request->to, $warehouse_id ?: null,
+            array_map('intval', $array_warehouses_id), $view_records ? null : (int) $user->id
+        );
+        $today_profit_numeric = $profit['net_profit_fifo'] + ($view_records ? 0 : $service['profit']);
         // Return raw numeric value for frontend price formatting
         $data['today_profit'] = $today_profit_numeric;
         $data['today_service_revenue'] = (float) $service['revenue'];

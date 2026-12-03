@@ -11,6 +11,27 @@ use Illuminate\Http\Request;
 
 class OfficeShiftController extends Controller
 {
+    /**
+     * Shift times exist as "11:00" and as "11:00AM"/"17:00PM" (older saves).
+     * Cutting the last two characters turned "11:00" into "11:"; parse both.
+     */
+    private static function hhmm($value): ?string
+    {
+        $value = strtoupper(trim((string) $value));
+        if (! preg_match('/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/', $value, $m)) {
+            return $value === '' ? null : $value;
+        }
+        $hour = (int) $m[1];
+        $suffix = $m[3] ?? '';
+        if ($suffix === 'PM' && $hour < 12) {
+            $hour += 12;
+        } elseif ($suffix === 'AM' && $hour === 12) {
+            $hour = 0;
+        }
+
+        return sprintf('%02d:%s', $hour, $m[2]);
+    }
+
     // ----------- GET ALL  office_shift --------------\\
 
     public function index(Request $request)
@@ -48,20 +69,20 @@ class OfficeShiftController extends Controller
             $item['name'] = $office_shift->name;
             $item['company_id'] = $office_shift['company']->id;
             $item['company_name'] = $office_shift['company']->name;
-            $item['monday_in'] = $office_shift->monday_in ? substr($office_shift->monday_in, 0, -2) : null;
-            $item['monday_out'] = $office_shift->monday_out ? substr($office_shift->monday_out, 0, -2) : null;
-            $item['tuesday_in'] = $office_shift->tuesday_in ? substr($office_shift->tuesday_in, 0, -2) : null;
-            $item['tuesday_out'] = $office_shift->tuesday_out ? substr($office_shift->tuesday_out, 0, -2) : null;
-            $item['wednesday_in'] = $office_shift->wednesday_in ? substr($office_shift->wednesday_in, 0, -2) : null;
-            $item['wednesday_out'] = $office_shift->wednesday_out ? substr($office_shift->wednesday_out, 0, -2) : null;
-            $item['thursday_in'] = $office_shift->thursday_in ? substr($office_shift->thursday_in, 0, -2) : null;
-            $item['thursday_out'] = $office_shift->thursday_out ? substr($office_shift->thursday_out, 0, -2) : null;
-            $item['friday_in'] = $office_shift->friday_in ? substr($office_shift->friday_in, 0, -2) : null;
-            $item['friday_out'] = $office_shift->friday_out ? substr($office_shift->friday_out, 0, -2) : null;
-            $item['saturday_in'] = $office_shift->saturday_in ? substr($office_shift->saturday_in, 0, -2) : null;
-            $item['saturday_out'] = $office_shift->saturday_out ? substr($office_shift->saturday_out, 0, -2) : null;
-            $item['sunday_in'] = $office_shift->sunday_in ? substr($office_shift->sunday_in, 0, -2) : null;
-            $item['sunday_out'] = $office_shift->sunday_out ? substr($office_shift->sunday_out, 0, -2) : null;
+            $item['monday_in'] = $office_shift->monday_in ? self::hhmm($office_shift->monday_in) : null;
+            $item['monday_out'] = $office_shift->monday_out ? self::hhmm($office_shift->monday_out) : null;
+            $item['tuesday_in'] = $office_shift->tuesday_in ? self::hhmm($office_shift->tuesday_in) : null;
+            $item['tuesday_out'] = $office_shift->tuesday_out ? self::hhmm($office_shift->tuesday_out) : null;
+            $item['wednesday_in'] = $office_shift->wednesday_in ? self::hhmm($office_shift->wednesday_in) : null;
+            $item['wednesday_out'] = $office_shift->wednesday_out ? self::hhmm($office_shift->wednesday_out) : null;
+            $item['thursday_in'] = $office_shift->thursday_in ? self::hhmm($office_shift->thursday_in) : null;
+            $item['thursday_out'] = $office_shift->thursday_out ? self::hhmm($office_shift->thursday_out) : null;
+            $item['friday_in'] = $office_shift->friday_in ? self::hhmm($office_shift->friday_in) : null;
+            $item['friday_out'] = $office_shift->friday_out ? self::hhmm($office_shift->friday_out) : null;
+            $item['saturday_in'] = $office_shift->saturday_in ? self::hhmm($office_shift->saturday_in) : null;
+            $item['saturday_out'] = $office_shift->saturday_out ? self::hhmm($office_shift->saturday_out) : null;
+            $item['sunday_in'] = $office_shift->sunday_in ? self::hhmm($office_shift->sunday_in) : null;
+            $item['sunday_out'] = $office_shift->sunday_out ? self::hhmm($office_shift->sunday_out) : null;
             $data[] = $item;
         }
 
@@ -163,98 +184,98 @@ class OfficeShiftController extends Controller
         if (strlen($request['monday_in']) == 5) {
             $monday_in = new DateTime($request['monday_in']);
         } else {
-            $monday_in = new DateTime(substr($request['monday_in'], 0, -2));
+            $monday_in = new DateTime(self::hhmm($request['monday_in']));
         }
 
         // monday_out
         if (strlen($request['monday_out']) == 5) {
             $monday_out = new DateTime($request['monday_out']);
         } else {
-            $monday_out = new DateTime(substr($request['monday_out'], 0, -2));
+            $monday_out = new DateTime(self::hhmm($request['monday_out']));
         }
 
         // tuesday_in
         if (strlen($request['tuesday_in']) == 5) {
             $tuesday_in = new DateTime($request['tuesday_in']);
         } else {
-            $tuesday_in = new DateTime(substr($request['tuesday_in'], 0, -2));
+            $tuesday_in = new DateTime(self::hhmm($request['tuesday_in']));
         }
 
         // tuesday_out
         if (strlen($request['tuesday_out']) == 5) {
             $tuesday_out = new DateTime($request['tuesday_out']);
         } else {
-            $tuesday_out = new DateTime(substr($request['tuesday_out'], 0, -2));
+            $tuesday_out = new DateTime(self::hhmm($request['tuesday_out']));
         }
 
         // wednesday_in
         if (strlen($request['wednesday_in']) == 5) {
             $wednesday_in = new DateTime($request['wednesday_in']);
         } else {
-            $wednesday_in = new DateTime(substr($request['wednesday_in'], 0, -2));
+            $wednesday_in = new DateTime(self::hhmm($request['wednesday_in']));
         }
 
         // wednesday_out
         if (strlen($request['wednesday_out']) == 5) {
             $wednesday_out = new DateTime($request['wednesday_out']);
         } else {
-            $wednesday_out = new DateTime(substr($request['wednesday_out'], 0, -2));
+            $wednesday_out = new DateTime(self::hhmm($request['wednesday_out']));
         }
 
         // thursday_in
         if (strlen($request['thursday_in']) == 5) {
             $thursday_in = new DateTime($request['thursday_in']);
         } else {
-            $thursday_in = new DateTime(substr($request['thursday_in'], 0, -2));
+            $thursday_in = new DateTime(self::hhmm($request['thursday_in']));
         }
 
         // thursday_out
         if (strlen($request['thursday_out']) == 5) {
             $thursday_out = new DateTime($request['thursday_out']);
         } else {
-            $thursday_out = new DateTime(substr($request['thursday_out'], 0, -2));
+            $thursday_out = new DateTime(self::hhmm($request['thursday_out']));
         }
 
         // friday_in
         if (strlen($request['friday_in']) == 5) {
             $friday_in = new DateTime($request['friday_in']);
         } else {
-            $friday_in = new DateTime(substr($request['friday_in'], 0, -2));
+            $friday_in = new DateTime(self::hhmm($request['friday_in']));
         }
 
         // friday_out
         if (strlen($request['friday_out']) == 5) {
             $friday_out = new DateTime($request['friday_out']);
         } else {
-            $friday_out = new DateTime(substr($request['friday_out'], 0, -2));
+            $friday_out = new DateTime(self::hhmm($request['friday_out']));
         }
 
         // saturday_in
         if (strlen($request['saturday_in']) == 5) {
             $saturday_in = new DateTime($request['saturday_in']);
         } else {
-            $saturday_in = new DateTime(substr($request['saturday_in'], 0, -2));
+            $saturday_in = new DateTime(self::hhmm($request['saturday_in']));
         }
 
         // saturday_out
         if (strlen($request['saturday_out']) == 5) {
             $saturday_out = new DateTime($request['saturday_out']);
         } else {
-            $saturday_out = new DateTime(substr($request['saturday_out'], 0, -2));
+            $saturday_out = new DateTime(self::hhmm($request['saturday_out']));
         }
 
         // sunday_in
         if (strlen($request['sunday_in']) == 5) {
             $sunday_in = new DateTime($request['sunday_in']);
         } else {
-            $sunday_in = new DateTime(substr($request['sunday_in'], 0, -2));
+            $sunday_in = new DateTime(self::hhmm($request['sunday_in']));
         }
 
         // sunday_out
         if (strlen($request['sunday_out']) == 5) {
             $sunday_out = new DateTime($request['sunday_out']);
         } else {
-            $sunday_out = new DateTime(substr($request['sunday_out'], 0, -2));
+            $sunday_out = new DateTime(self::hhmm($request['sunday_out']));
         }
 
         OfficeShift::whereId($id)->update([

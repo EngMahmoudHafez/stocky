@@ -7,6 +7,8 @@ use App\Models\GiftCard;
 use App\Models\LoyaltyPointTransaction;
 use App\Models\LoyaltyReward;
 use App\Models\LoyaltyRewardRedemption;
+use App\Models\Sale;
+use App\Models\SaleReturn;
 use App\Models\StoreCoupon;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -238,6 +240,165 @@ class LoyaltyService
 
             return $redemption;
         });
+    }
+
+    /* ----------------------------------------------------------------
+     | Points on sales. The POS / sales controllers used to decrement only
+     | "if balance >= used" yet still record used_points and give the
+     | discount_from_points, so a customer got the discount without paying
+     | the points. These methods lock the customer, refuse what the balance
+     | cannot cover, and write a ledger row for every movement.
+     * ---------------------------------------------------------------- */
+
+    /**
+     * Spend $used and credit $earned points for a sale, inside the caller's
+     * transaction. Throws LoyaltyException (422) when the customer cannot
+     * spend that many points; nothing moves then. Ineligible customers earn
+     * nothing and cannot spend. Updates sales.used_points / earned_points.
+     *
+     * @return array{used: float, earned: float}
+     */
+    public function applyToSale(Sale $sale, float $used, float $earned, ?int $userId = null): array
+    {
+        $used = round(max(0.0, $used), 2);
+        $earned = round(max(0.0, $earned), 2);
+
+        return DB::transaction(function () use ($sale, $used, $earned, $userId) {
+            $client = Client::whereKey($sale->client_id)->lockForUpdate()->first();
+            if (! $client || ! $client->is_royalty_eligible) {
+                if ($used > 0) {
+                    throw new LoyaltyException(__('messages.LoyaltyNotEligible'));
+                }
+                $used = $earned = 0.0;
+            } elseif ($used > round((float) $client->points, 2)) {
+                throw new LoyaltyException(__('messages.NotEnoughPoints'), 422, [
+                    'balance' => (float) $client->points, 'required' => $used,
+                ]);
+            }
+
+            if ($client && $used > 0) {
+                $client->decrement('points', $used);
+                $this->ledger($client, 'redeem', -$used, 'sale', Sale::class, $sale->id, 'Sale '.$sale->Ref, $userId);
+            }
+            if ($client && $earned > 0) {
+                $client->increment('points', $earned);
+                $this->ledger($client, 'earn', $earned, 'sale', Sale::class, $sale->id, 'Sale '.$sale->Ref, $userId);
+            }
+            DB::table('sales')->where('id', $sale->id)->update(['used_points' => $used, 'earned_points' => $earned]);
+
+            return ['used' => $used, 'earned' => $earned];
+        });
+    }
+
+    /**
+     * Sale deleted / cancelled (or about to be re-applied after an edit): give
+     * back the points it spent and take back the points it earned, net of any
+     * return already revoked. Safe to call twice. The balance may go negative
+     * when the earned points were already spent: the customer owes them.
+     */
+    public function reverseForSale(Sale $sale, ?int $userId = null): float
+    {
+        return DB::transaction(function () use ($sale, $userId) {
+            $client = Client::whereKey($sale->client_id)->lockForUpdate()->first();
+            if (! $client) {
+                return 0.0;
+            }
+            $this->backfillLegacySale($sale, $client);
+            $returnIds = DB::table('sale_returns')->where('sale_id', $sale->id)->pluck('id');
+            $net = (float) LoyaltyPointTransaction::where('client_id', $client->id)
+                ->where(fn ($q) => $q->where(fn ($s) => $s->where('reference_type', Sale::class)->where('reference_id', $sale->id))
+                    ->orWhere(fn ($r) => $r->where('reference_type', SaleReturn::class)->whereIn('reference_id', $returnIds)))
+                ->sum('points');
+            $net = round($net, 2);
+            if ($net != 0.0) {
+                $client->increment('points', -$net);
+                $this->ledger($client, 'reversed', -$net, 'sale', Sale::class, $sale->id, 'Sale '.$sale->Ref.' reversed', $userId);
+            }
+            DB::table('sales')->where('id', $sale->id)->update(['used_points' => 0, 'earned_points' => 0]);
+
+            return -$net;
+        });
+    }
+
+    /**
+     * A received return takes back the points earned on the returned items
+     * (quantity × product points), never more than the sale earned. Call again
+     * after the return is edited: it re-computes. Returns the points revoked.
+     */
+    public function revokeForReturn(SaleReturn $return, ?int $userId = null): float
+    {
+        return $this->syncReturn($return, true, $userId);
+    }
+
+    /** The return was deleted: give the revoked points back. */
+    public function restoreForReturn(SaleReturn $return, ?int $userId = null): float
+    {
+        return $this->syncReturn($return, false, $userId);
+    }
+
+    private function syncReturn(SaleReturn $return, bool $active, ?int $userId): float
+    {
+        return DB::transaction(function () use ($return, $active, $userId) {
+            $client = Client::whereKey($return->client_id)->lockForUpdate()->first();
+            $sale = $return->sale_id ? Sale::find($return->sale_id) : null;
+            if (! $client || ! $sale) {
+                return 0.0;
+            }
+            $this->backfillLegacySale($sale, $client);
+
+            $target = 0.0;
+            if ($active && $return->statut === 'received' && $return->deleted_at === null) {
+                $earned = (float) LoyaltyPointTransaction::where('reference_type', Sale::class)->where('reference_id', $sale->id)
+                    ->where('type', 'earn')->sum('points');
+                $onItems = (float) DB::table('sale_return_details as d')->join('products as p', 'p.id', '=', 'd.product_id')
+                    ->where('d.sale_return_id', $return->id)->sum(DB::raw('d.quantity * p.points'));
+                $otherReturns = -(float) LoyaltyPointTransaction::where('reference_type', SaleReturn::class)
+                    ->whereIn('reference_id', DB::table('sale_returns')->where('sale_id', $sale->id)->where('id', '!=', $return->id)->pluck('id'))
+                    ->sum('points');
+                $target = round(max(0.0, min($onItems, $earned - $otherReturns)), 2);
+            }
+            $current = -round((float) LoyaltyPointTransaction::where('reference_type', SaleReturn::class)
+                ->where('reference_id', $return->id)->sum('points'), 2);
+            $delta = round($target - $current, 2); // > 0: revoke more
+            if ($delta != 0.0) {
+                $client->increment('points', -$delta);
+                $this->ledger($client, $delta > 0 ? 'return' : 'reversed', -$delta, 'sale_return', SaleReturn::class, $return->id,
+                    'Return '.$return->Ref, $userId);
+            }
+
+            return $target;
+        });
+    }
+
+    /** Sales from before the ledger: record their used/earned points (no balance change) so reversal nets correctly. */
+    private function backfillLegacySale(Sale $sale, Client $client): void
+    {
+        $hasRows = LoyaltyPointTransaction::where('reference_type', Sale::class)->where('reference_id', $sale->id)->exists();
+        if ($hasRows) {
+            return;
+        }
+        $row = DB::table('sales')->where('id', $sale->id)->first(['used_points', 'earned_points', 'Ref']);
+        if ((float) ($row->used_points ?? 0) > 0) {
+            $this->ledger($client, 'redeem', -(float) $row->used_points, 'sale', Sale::class, $sale->id, 'Sale '.$row->Ref.' (before ledger)', null);
+        }
+        if ((float) ($row->earned_points ?? 0) > 0) {
+            $this->ledger($client, 'earn', (float) $row->earned_points, 'sale', Sale::class, $sale->id, 'Sale '.$row->Ref.' (before ledger)', null);
+        }
+    }
+
+    private function ledger(Client $client, string $type, float $points, string $source, string $refType, int $refId, string $note, ?int $userId): void
+    {
+        LoyaltyPointTransaction::create([
+            'client_id' => $client->id,
+            'type' => $type,
+            'points' => round($points, 2),
+            'balance_after' => (float) Client::whereKey($client->id)->value('points'),
+            'source' => $source,
+            'reference_type' => $refType,
+            'reference_id' => $refId,
+            'note' => mb_substr($note, 0, 255),
+            'created_by' => $userId ?? auth()->id(),
+        ]);
     }
 
     private function generateCouponCode(): string

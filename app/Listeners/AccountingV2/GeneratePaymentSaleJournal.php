@@ -16,10 +16,7 @@ class GeneratePaymentSaleJournal
             return;
         }
 
-        try {
-            AccountingHelper::fromPaymentSale($event->payment);
-        } catch (\Throwable $e) {
-            // swallow to avoid breaking the request flow
-        }
+        // AccountingHelper logs failures at error level; nothing is swallowed here.
+        AccountingHelper::fromPaymentSale($event->payment);
     }
 }
