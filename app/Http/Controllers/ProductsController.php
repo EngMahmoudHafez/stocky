@@ -11,6 +11,7 @@ use App\Models\AdjustmentDetail;
 use App\Models\Category;
 use App\Services\CatalogAttributes;
 use App\Services\Inventory\DeleteGuard;
+use App\Services\Inventory\WarehouseAccess;
 use App\Models\SubCategory;
 use App\Models\CombinedProduct;
 use App\Models\CountStock;
@@ -1999,6 +2000,10 @@ class ProductsController extends BaseController
 
     public function Products_by_Warehouse(request $request, $id)
     {
+        // Had no check at all: any signed-in user could list another branch's
+        // stock (and pick its rows into a sale/transfer form).
+        WarehouseAccess::authorize($request->user('api'), $id);
+
         $data = [];
         $product_warehouse_data = product_warehouse::with('warehouse', 'product', 'productVariant')
             ->where(function ($query) use ($request, $id) {
