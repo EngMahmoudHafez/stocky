@@ -858,6 +858,9 @@ function openAddPayment(record) {
     payment_method_id: 2,
     account_id: undefined,
     notes: '',
+    // One id per opened form: a double click or a retry after a network
+    // hiccup is recognised by the server and not recorded twice.
+    request_uuid: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`,
   };
   payFormOpen.value = true;
 }
@@ -908,6 +911,7 @@ async function submitPayment() {
     } else {
       await http.post('payment_sale', {
         sale_id: activeSale.value.id,
+        request_uuid: f.request_uuid,
         date: f.date,
         payments: [{
           montant: Number(f.montant) || 0,
