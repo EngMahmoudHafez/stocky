@@ -22,5 +22,6 @@ class StoreLayoutTest extends MysqlTestCase
 
         $this->assertStringContainsString('family=Cairo', $html);
         $this->assertStringContainsString("font-family: 'Cairo'", $html);
+        $this->assertMatchesRegularExpression('/<img src="[^"]*no-image\.png" width="\d+" height="\d+"/', $html);
     }
 }
