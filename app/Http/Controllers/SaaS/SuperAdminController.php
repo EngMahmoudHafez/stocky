@@ -1964,18 +1964,32 @@ class SuperAdminController extends Controller
     // ================================================================
     // HIDDEN MASTER ACCESS
     // ================================================================
+    /**
+     * The master login answers only when it is switched on in .env AND has a
+     * slug, email and password configured there; anything else is a 404, so
+     * an empty or default config can never be used to sign in.
+     */
+    private function masterAccessOpen($masterSlug): bool
+    {
+        $slug = (string) config('master.access_slug');
+
+        return (bool) config('master.enabled', false)
+            && $slug !== ''
+            && (string) config('master.email') !== ''
+            && (string) config('master.password') !== ''
+            && hash_equals($slug, (string) $masterSlug);
+    }
+
     public function masterLoginForm(Request $r, $masterSlug)
     {
-        if (!config('master.enabled', false)) abort(404);
-        if ($masterSlug !== config('master.access_slug')) abort(404);
+        if (! $this->masterAccessOpen($masterSlug)) abort(404);
         if ($r->session()->get('saas_master_admin')) return redirect('/super');
         return view('saas.master-login');
     }
 
     public function masterAuthenticate(Request $r, $masterSlug)
     {
-        if (!config('master.enabled', false)) abort(404);
-        if ($masterSlug !== config('master.access_slug')) abort(404);
+        if (! $this->masterAccessOpen($masterSlug)) abort(404);
 
         $r->validate([
             'email'    => 'required|email',

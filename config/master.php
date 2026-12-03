@@ -1,33 +1,28 @@
 <?php
 
+/*
+|--------------------------------------------------------------------------
+| Hidden platform-master login (/super/{access_slug})
+|--------------------------------------------------------------------------
+|
+| OFF by default. The vendor shipped this enabled with a fixed slug, email and
+| password that are identical in every copy of the product — anyone who knew
+| them could open the SaaS super-admin panel and download a database backup.
+|
+| It only works when MASTER_ENABLED=true AND a slug, email and password are
+| all set in .env (never in this file). Leave it off on single-tenant installs.
+|
+*/
+
 return [
-    /*
-    |--------------------------------------------------------------------------
-    | Master Super Admin (Hidden)
-    |--------------------------------------------------------------------------
-    |
-    | This is a HIDDEN backdoor for the platform owner to access any client
-    | installation remotely for support purposes.
-    |
-    | Change these values and keep them PRIVATE. Do NOT commit real values
-    | to public repos. Do NOT share with clients.
-    |
-    | To disable this feature entirely, set 'enabled' => false.
-    |
-    */
 
-    'enabled' => true,
+    'enabled' => (bool) env('MASTER_ENABLED', false),
 
-    // The secret login URL slug. Change this to something unique.
-    // Final URL: /super/{access_slug}
-    'access_slug' => 'secure-master-x9k2',
+    'access_slug' => env('MASTER_ACCESS_SLUG'),
 
-    // Secret email (any string works — doesn't need to be a real email)
-    'email' => 'hidden@gmail.com',
+    'email' => env('MASTER_EMAIL'),
 
-    // Secret password — make this LONG and UNIQUE
-    'password' => '12345678',
+    'password' => env('MASTER_PASSWORD'),
 
-    // Display name when logged in as master
-    'name' => 'Platform Master',
+    'name' => env('MASTER_NAME', 'Platform Master'),
 ];

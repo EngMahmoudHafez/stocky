@@ -7,14 +7,13 @@ use Tests\TestCase;
 class ExampleTest extends TestCase
 {
     /**
-     * A basic test example.
-     *
-     * @return void
+     * The admin is never served to a guest: the home page and the admin SPA
+     * both send an anonymous visitor away (to login, or to setup on a fresh
+     * install) instead of rendering.
      */
-    public function test_basic_test()
+    public function test_guest_is_sent_away_from_the_admin(): void
     {
-        $response = $this->get('/');
-
-        $response->assertStatus(200);
+        $this->get('/')->assertRedirect();
+        $this->get('/next/dashboard')->assertRedirect();
     }
 }
