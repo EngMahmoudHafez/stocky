@@ -23,7 +23,9 @@ php artisan test --configuration=phpunit.mysql.xml
 ```
 
 Tests refuse to run unless the connection is MySQL and the database name
-ends in `_testing`, so the development database can never be touched.
+ends in `_testing` (or `_testing_<suffix>`), so the development database can
+never be touched. Parallel runs each use their own database:
+`DB_DATABASE=stocky_testing_p1 php artisan test --configuration=phpunit.mysql.xml`.
 
 ## Writing tests
 

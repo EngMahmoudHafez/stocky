@@ -25,7 +25,7 @@ abstract class MysqlTestCase extends TestCase
         parent::setUp();
 
         $database = (string) DB::connection()->getDatabaseName();
-        if (DB::connection()->getDriverName() !== 'mysql' || ! str_ends_with($database, '_testing')) {
+        if (DB::connection()->getDriverName() !== 'mysql' || ! preg_match('/_testing(_[a-z0-9]+)?$/', $database)) {
             $this->fail("Refusing to run: database '{$database}' is not a *_testing MySQL database.");
         }
     }
