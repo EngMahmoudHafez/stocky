@@ -1,7 +1,7 @@
 <template>
   <div class="topbar-inner">
     <!-- Left: sidebar toggle -->
-    <a-button type="text" class="icon-btn" aria-label="Toggle menu" @click="$emit('toggle-sidebar')">
+    <a-button type="text" class="icon-btn" :aria-label="$t('Toggle_Menu')" @click="$emit('toggle-sidebar')">
       <template #icon>
         <MenuUnfoldOutlined v-if="collapsed" />
         <MenuFoldOutlined v-else />
@@ -16,16 +16,27 @@
         <span class="hide-sm">POS</span>
       </a-button>
 
-      <!-- Today's summary -->
-      <a-tooltip :title="$t('Todays_Summary')">
-        <a-button type="text" class="icon-btn" @click="summaryOpen = true">
+      <!-- Quick page search (Ctrl+K / ⌘K) -->
+      <a-tooltip :title="`${$t('Quick_Search')} (${shortcutLabel})`">
+        <a-button
+          type="text" class="icon-btn" :aria-label="$t('Quick_Search')"
+          aria-haspopup="dialog" :aria-keyshortcuts="shortcutAria" @click="searchOpen = true"
+        >
+          <template #icon><SearchOutlined /></template>
+        </a-button>
+      </a-tooltip>
+
+      <!-- Today's summary: shows profit, so only for Reports_profit holders
+           (the endpoint enforces the same permission server-side). -->
+      <a-tooltip v-if="canSeeSummary" :title="$t('Todays_Summary')">
+        <a-button type="text" class="icon-btn" :aria-label="$t('Todays_Summary')" @click="summaryOpen = true">
           <template #icon><PieChartOutlined /></template>
         </a-button>
       </a-tooltip>
 
       <!-- Dark mode -->
-      <a-tooltip :title="ui.dark ? 'Light Mode' : 'Dark Mode'">
-        <a-button type="text" class="icon-btn" @click="ui.toggleDark()">
+      <a-tooltip :title="ui.dark ? $t('Light_Mode') : $t('DarkMode')">
+        <a-button type="text" class="icon-btn" :aria-label="ui.dark ? $t('Light_Mode') : $t('DarkMode')" @click="ui.toggleDark()">
           <template #icon>
             <BulbFilled v-if="ui.dark" />
             <BulbOutlined v-else />
@@ -34,8 +45,8 @@
       </a-tooltip>
 
       <!-- Fullscreen (hidden on phones — not meaningful there) -->
-      <a-tooltip title="Fullscreen">
-        <a-button type="text" class="icon-btn fullscreen-btn" @click="toggleFullScreen">
+      <a-tooltip :title="$t('Fullscreen')">
+        <a-button type="text" class="icon-btn fullscreen-btn" :aria-label="$t('Fullscreen')" @click="toggleFullScreen">
           <template #icon>
             <FullscreenExitOutlined v-if="isFullscreen" />
             <FullscreenOutlined v-else />
@@ -45,7 +56,7 @@
 
       <!-- Language -->
       <a-dropdown v-if="auth.showLanguage" placement="bottomRight">
-        <a-button type="text" class="icon-btn"><template #icon><GlobalOutlined /></template></a-button>
+        <a-button type="text" class="icon-btn" :aria-label="$t('Language')"><template #icon><GlobalOutlined /></template></a-button>
         <template #overlay>
           <a-menu :selected-keys="[ui.locale]" class="lang-menu" @click="({ key }) => ui.setLocale(key)">
             <a-menu-item v-for="l in languages" :key="l.value">
@@ -64,7 +75,7 @@
         <!-- Badge wraps the icon as button CONTENT, not via the #icon slot:
              Ant sizes that slot for a bare icon and clips the count bubble.
              count 0 renders nothing, matching legacy's v-if on the badge. -->
-        <a-button type="text" class="icon-btn">
+        <a-button type="text" class="icon-btn" :aria-label="$t('Notifications')">
           <a-badge :count="auth.notifs" size="small" :offset="[4, -2]">
             <BellOutlined class="bell" />
           </a-badge>
@@ -72,8 +83,8 @@
         <template #overlay>
           <div class="notif-menu" :class="{ 'notif-menu--dark': ui.dark }">
             <div class="notif-head">
-              <span class="notif-title">Notifications</span>
-              <span v-if="hasAlerts" class="notif-pill">{{ auth.notifs }} new</span>
+              <span class="notif-title">{{ $t('Notifications') }}</span>
+              <span v-if="hasAlerts" class="notif-pill">{{ auth.notifs }} {{ $t('Notifications_New') }}</span>
             </div>
 
             <div class="notif-list">
@@ -83,20 +94,20 @@
                   <span class="notif-item-title">
                     {{ auth.notifs }} {{ $t('ProductQuantityAlerts') }}
                   </span>
-                  <span class="notif-item-sub">Products at or below their alert quantity</span>
+                  <span class="notif-item-sub">{{ $t('Notifications_Alert_Sub') }}</span>
                 </span>
                 <RightOutlined class="notif-chev" />
               </button>
 
               <div v-else class="notif-empty">
                 <span class="notif-empty-ic"><BellOutlined /></span>
-                <span class="notif-empty-title">No notifications</span>
-                <span class="notif-empty-sub">You're all caught up</span>
+                <span class="notif-empty-title">{{ $t('No_Notifications') }}</span>
+                <span class="notif-empty-sub">{{ $t('All_Caught_Up') }}</span>
               </div>
             </div>
 
             <button v-if="hasAlerts" type="button" class="notif-foot" @click="goNotif">
-              View all alerts
+              {{ $t('View_All_Alerts') }}
             </button>
           </div>
         </template>
@@ -137,13 +148,13 @@
             </button>
             <button v-if="auth.can('Pos_view')" type="button" class="acct-item" @click="go('/pos')">
               <DesktopOutlined class="acct-ic" />
-              <span>Open POS</span>
+              <span>{{ $t('Open_POS') }}</span>
             </button>
 
             <div class="acct-sep" role="separator"></div>
 
-            <div class="acct-label">Appearance</div>
-            <div class="theme-seg" role="radiogroup" aria-label="Appearance">
+            <div class="acct-label">{{ $t('SysSettings_Appearance') }}</div>
+            <div class="theme-seg" role="radiogroup" :aria-label="$t('SysSettings_Appearance')">
               <button
                 type="button" role="radio" :aria-checked="ui.themeMode === 'light'"
                 :class="{ active: ui.themeMode === 'light' }" @click="ui.setThemeMode('light')"
@@ -152,7 +163,7 @@
                   <circle cx="12" cy="12" r="4" />
                   <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
                 </svg>
-                Light
+                {{ $t('Theme_Light') }}
               </button>
               <button
                 type="button" role="radio" :aria-checked="ui.themeMode === 'dark'"
@@ -161,7 +172,7 @@
                 <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
                   <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
                 </svg>
-                Dark
+                {{ $t('Theme_Dark') }}
               </button>
               <button
                 type="button" role="radio" :aria-checked="ui.themeMode === 'auto'"
@@ -171,7 +182,7 @@
                   <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" />
                   <path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" />
                 </svg>
-                Auto
+                {{ $t('Theme_Auto') }}
               </button>
             </div>
 
@@ -187,7 +198,10 @@
     </a-space>
 
     <!-- Today's summary drawer -->
-    <TodaySummary :open="summaryOpen" @close="summaryOpen = false" />
+    <TodaySummary v-if="canSeeSummary" :open="summaryOpen" @close="summaryOpen = false" />
+
+    <!-- Ctrl+K page search -->
+    <QuickPageSearch v-model:open="searchOpen" :dark="ui.dark" />
   </div>
 </template>
 
@@ -214,9 +228,10 @@ import {
   MenuFoldOutlined, MenuUnfoldOutlined, CalculatorOutlined, BulbOutlined,
   BulbFilled, FullscreenOutlined, FullscreenExitOutlined, GlobalOutlined,
   BellOutlined, DownOutlined, PieChartOutlined, UserOutlined, SettingOutlined,
-  DesktopOutlined, LogoutOutlined, WarningFilled, RightOutlined,
+  DesktopOutlined, LogoutOutlined, WarningFilled, RightOutlined, SearchOutlined,
 } from '@ant-design/icons-vue';
 import TodaySummary from './TodaySummary.vue';
+import QuickPageSearch from './QuickPageSearch.vue';
 import { useAuthStore } from '../stores/auth';
 import { useUiStore } from '../stores/ui';
 import { SUPPORTED_LOCALES } from '../i18n';
@@ -232,6 +247,15 @@ const ui = useUiStore();
 const router = useRouter();
 
 const summaryOpen = ref(false);
+// Today's summary includes profit figures.
+const canSeeSummary = computed(() => auth.can('Reports_profit'));
+
+// ---------------- quick page search ----------------
+
+const searchOpen = ref(false);
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+const shortcutLabel = isMac ? '⌘K' : 'Ctrl+K';
+const shortcutAria = isMac ? 'Meta+K' : 'Control+K';
 
 // ---------------- notifications ----------------
 
