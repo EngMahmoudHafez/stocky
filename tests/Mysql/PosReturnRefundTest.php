@@ -18,9 +18,21 @@ class PosReturnRefundTest extends MysqlTestCase
 
     public function test_pos_return_refund_takes_the_cash_out_of_the_open_drawer(): void
     {
+        $this->runFlow(fn () => $this->owner());
+    }
+
+    /** A branch cashier needs Sale_Returns_add + payment_returns_add (the modal hides the refund otherwise). */
+    public function test_a_branch_cashier_can_return_and_refund(): void
+    {
+        $this->runFlow(fn () => $this->userWith(['Pos_view', 'Sales_add', 'Sales_view', 'Sale_Returns_add', 'payment_returns_add']));
+    }
+
+    private function runFlow(\Closure $makeUser): void
+    {
         $b = $this->retailBasics();
         $item = $this->stockedVariant($b['warehouse'], $b['unit'], 5);
-        $user = $this->signIn($this->owner());
+        $user = $this->signIn($makeUser());
+        DB::table('user_warehouse')->insert(['user_id' => $user->id, 'warehouse_id' => $b['warehouse']]);
         $drawer = $this->openRegister($user, $b['warehouse'], 100);
 
         // Cash POS sale: 2 × 349.

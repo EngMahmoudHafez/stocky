@@ -290,6 +290,8 @@ export default {
       return !this.$i18n || this.$i18n.locale !== 'en';
     },
     cashMethods() {
+      // Refunding needs the payment_returns_add permission (server policy).
+      if (!useAuthStore().can('payment_returns_add')) return [];
       return (this.paymentMethods || []).filter((m) => m && (m.is_cash === true || m.is_cash === 1 || m.is_cash === '1'));
     },
   },
