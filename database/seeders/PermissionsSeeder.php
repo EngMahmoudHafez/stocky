@@ -1286,5 +1286,14 @@ class PermissionsSeeder extends Seeder
 
             ]
         );
+
+        // Permissions added after the original list (by migrations on existing
+        // installs). Inserted by name so a fresh install has them too, without
+        // colliding with ids the migrations may already have used.
+        foreach (['transfer_receive', 'store_orders_manage', 'store_refunds_manage', 'store_catalog_manage', 'store_settings_manage'] as $name) {
+            if (! DB::table('permissions')->where('name', $name)->exists()) {
+                DB::table('permissions')->insert(['name' => $name]);
+            }
+        }
     }
 }

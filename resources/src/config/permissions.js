@@ -1457,6 +1457,26 @@ export const PERMISSION_GROUPS = [
                 "f": "Store Settings"
             },
             {
+                "v": "store_orders_manage",
+                "l": "store_orders_manage",
+                "f": "Manage online orders (confirm, ship, cancel)"
+            },
+            {
+                "v": "store_refunds_manage",
+                "l": "store_refunds_manage",
+                "f": "Approve online returns and refunds"
+            },
+            {
+                "v": "store_catalog_manage",
+                "l": "store_catalog_manage",
+                "f": "Manage store catalog (coupons, flash sales, pages)"
+            },
+            {
+                "v": "store_settings_manage",
+                "l": "store_settings_manage",
+                "f": "Change store settings"
+            },
+            {
                 "v": "ewallet",
                 "l": "ewallet",
                 "f": "E-Wallet"
