@@ -26,7 +26,36 @@ final class DocumentStorage
     /** Validation rules for each uploaded file (10 MB). */
     public static function rules(): array
     {
-        return ['required', 'file', 'max:10240', 'mimes:'.implode(',', self::EXTENSIONS)];
+        return ['required', 'file', 'max:10240', function (string $attribute, $file, \Closure $fail) {
+            if (! $file instanceof UploadedFile || ! self::allowed($file)) {
+                $fail(__('validation.mimes', ['attribute' => $attribute, 'values' => implode(', ', self::EXTENSIONS)]));
+            }
+        }];
+    }
+
+    /**
+     * Content-sniffed type must be on the allow-list. Older libmagic builds on
+     * shared hosts report .docx/.xlsx as plain zip, so a zip whose name says
+     * docx/xlsx is accepted when it carries the Office package marker.
+     */
+    public static function allowed(UploadedFile $file): bool
+    {
+        $guessed = strtolower((string) $file->guessExtension());
+        if (in_array($guessed, self::EXTENSIONS, true)) {
+            return true;
+        }
+        $client = strtolower((string) $file->getClientOriginalExtension());
+        if ($guessed === 'zip' && in_array($client, ['docx', 'xlsx'], true) && class_exists(\ZipArchive::class)) {
+            $zip = new \ZipArchive();
+            if ($zip->open($file->getRealPath()) === true) {
+                $isOffice = $zip->locateName('[Content_Types].xml') !== false;
+                $zip->close();
+
+                return $isOffice;
+            }
+        }
+
+        return false;
     }
 
     /** Store an upload; returns the relative path to record ("documents/sale/…"). */

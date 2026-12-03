@@ -89,6 +89,16 @@ class StoreWebhookMatchingTest extends TestCase
         ])));
     }
 
+    public function test_failed_event_needs_the_same_gateway_and_reference_but_no_amount(): void
+    {
+        $order = $this->order(['payment_method' => 'paystack', 'paystack_reference' => 'ref-ABC']);
+        $method = new \ReflectionMethod(WebhookController::class, 'paymentMismatch');
+        $method->setAccessible(true);
+
+        $this->assertNull($method->invoke(new WebhookController(), 'paystack', $order, $this->paidEvent(['amount' => null]), false));
+        $this->assertNotNull($method->invoke(new WebhookController(), 'paystack', $order, $this->paidEvent(['gateway_payment_id' => 'other', 'transaction_id' => '1']), false));
+    }
+
     public function test_paystack_rejects_events_when_no_secret_is_configured(): void
     {
         $service = new PaystackService();

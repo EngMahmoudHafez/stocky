@@ -136,7 +136,7 @@ class WebhookController extends Controller
     }
 
     /** Why a paid event does not belong to this order, or null when it does. */
-    private function paymentMismatch(string $gateway, OnlineOrder $order, array $result): ?string
+    private function paymentMismatch(string $gateway, OnlineOrder $order, array $result, bool $checkAmount = true): ?string
     {
         if ((string) $order->payment_method !== $gateway) {
             return "order payment method is '{$order->payment_method}'";
@@ -155,6 +155,10 @@ class WebhookController extends Controller
         $seen = array_filter([$txn, $ref, (string) ($result['related_order_id'] ?? '')], fn ($v) => $v !== '');
         if (! $stored || ! array_intersect($stored, $seen)) {
             return 'gateway reference does not match the one created at checkout';
+        }
+
+        if (! $checkAmount) {
+            return null;
         }
 
         if (! isset($result['amount']) || abs((float) $result['amount'] - (float) $order->total) > 0.01) {
@@ -187,6 +191,12 @@ class WebhookController extends Controller
     private function handleFailed(string $gateway, array $result): void
     {
         $order = $this->findOrder($gateway, $result);
+
+        // Same ownership check as a paid event (no amount on a failure): a
+        // failed attempt carrying someone else's order id must not flag it.
+        if ($order && $this->paymentMismatch($gateway, $order, $result, false) !== null) {
+            return;
+        }
 
         // Never downgrade a paid order on a late/failed retry event.
         if ($order && $order->payment_status === 'pending') {

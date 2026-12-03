@@ -90,7 +90,7 @@ if ($installed === true) {
             Route::get('/contact', [StoreFrontController::class, 'contact'])->name('store.contact');
             Route::get('/products/{id}/reviews', [CustomerReviewsController::class, 'productReviews'])->name('store.product.reviews');
             Route::post('/quote-request', [QuoteRequestsController::class, 'store'])->middleware('throttle:8,1')->name('store.quote.request');
-            Route::post('/store/orders', [CheckoutController::class, 'store'])->name('store.orders.store');
+            Route::post('/store/orders', [CheckoutController::class, 'store'])->middleware('throttle:10,1')->name('store.orders.store');
             Route::post('/store/payment-intent', [CheckoutController::class, 'createPaymentIntent'])->name('store.payment.intent');
             Route::post('/store/checkout-quote', [CheckoutController::class, 'quote'])->name('store.checkout.quote');
             Route::get('/store/paypal/return', [CheckoutController::class, 'paypalReturn'])->name('store.paypal.return');
@@ -151,9 +151,9 @@ if ($installed === true) {
 
             Route::middleware('guest:store')->group(function () {
                 Route::get('/login', [StoreAuthController::class, 'showLogin'])->name('store.login.show');
-                Route::post('/login', [StoreAuthController::class, 'login'])->name('store.login');
+                Route::post('/login', [StoreAuthController::class, 'login'])->middleware('throttle:5,1')->name('store.login');
                 Route::get('/register', [StoreAuthController::class, 'showRegister'])->name('store.register.show');
-                Route::post('/register', [StoreAuthController::class, 'register'])->name('store.register');
+                Route::post('/register', [StoreAuthController::class, 'register'])->middleware('throttle:5,10')->name('store.register');
                 Route::get('/forgot-password', [StoreAuthController::class, 'showForgotPassword'])->name('store.password.request');
                 Route::post('/forgot-password', [StoreAuthController::class, 'sendResetLink'])->middleware('throttle:5,1')->name('store.password.email');
                 Route::get('/reset-password/{token}', [StoreAuthController::class, 'showResetForm'])->name('store.password.reset');
@@ -238,7 +238,7 @@ Route::get('/register/thank-you', [\App\Http\Controllers\SaaS\RegisterController
 // SAAS SUPER ADMIN + ACCOUNTANT ROUTES
 // ==================================================================
 
-Route::prefix('super')->middleware('web')->group(function () {
+Route::prefix('super')->middleware(['web', \App\Http\Middleware\SuperAdminSession::class])->group(function () {
 
     // ---- AUTH ----
     Route::get('/login', [SuperAdminController::class, 'login'])->name('saas.super.login');

@@ -47,6 +47,27 @@ class DocumentUploadSafetyTest extends TestCase
         }
     }
 
+    public function test_real_office_files_are_accepted_and_a_renamed_zip_is_not(): void
+    {
+        foreach (['docx' => 'word/document.xml', 'xlsx' => 'xl/workbook.xml'] as $ext => $part) {
+            $path = tempnam(sys_get_temp_dir(), 'ooxml');
+            $zip = new \ZipArchive();
+            $zip->open($path, \ZipArchive::OVERWRITE);
+            $zip->addFromString('[Content_Types].xml', '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>');
+            $zip->addFromString($part, '<?xml version="1.0"?><x/>');
+            $zip->close();
+            $office = new UploadedFile($path, "report.$ext", null, null, true);
+            $this->assertTrue(DocumentStorage::allowed($office), "$ext must be accepted");
+        }
+
+        $plain = tempnam(sys_get_temp_dir(), 'zip');
+        $zip = new \ZipArchive();
+        $zip->open($plain, \ZipArchive::OVERWRITE);
+        $zip->addFromString('shell.php', '<?php echo 1;');
+        $zip->close();
+        $this->assertFalse(DocumentStorage::allowed(new UploadedFile($plain, 'report.docx', null, null, true)));
+    }
+
     public function test_stored_file_gets_a_random_name_in_private_storage(): void
     {
         $png = UploadedFile::fake()->image('../../evil name.png', 20, 20);
