@@ -13,6 +13,7 @@ use App\Models\Sale;
 use App\Models\Setting;
 use App\Models\sms_gateway;
 use App\Models\SMSMessage;
+use App\Services\DocumentSequence;
 use App\utils\helpers;
 use ArPHP\I18N\Arabic;
 use Carbon\Carbon;
@@ -453,35 +454,31 @@ class PaymentSalesController extends BaseController
 
     public function getNumberOrder()
     {
-        $last = DB::table('payment_sales')->latest('id')->first();
-
-        if ($last) {
-            $item = (string) ($last->Ref ?? '');
-
-            // Accept either '_' or '-' as separator without assuming array index exists
-            if (strpos($item, '_') !== false) {
-                $nwMsg = explode('_', $item);
-                $sep = '_';
-            } elseif (strpos($item, '-') !== false) {
-                $nwMsg = explode('-', $item);
-                $sep = '-';
-            } else {
-                $nwMsg = [];
-                $sep = '_';
+        // Refs look like INV/SL_1112: keep the head and separator of the last one.
+        $last = (string) (DB::table('payment_sales')->latest('id')->value('Ref') ?? '');
+        $head = 'INV/SL';
+        $sep = '_';
+        $lastNumber = 1110;
+        foreach (['_', '-'] as $candidate) {
+            $pos = strrpos($last, $candidate);
+            if ($pos !== false && ctype_digit(substr($last, $pos + 1))) {
+                $head = substr($last, 0, $pos);
+                $sep = $candidate;
+                $lastNumber = (int) substr($last, $pos + 1);
+                break;
             }
+        }
+        $format = fn (int $n) => $head.$sep.$n;
+        $taken = fn (int $n) => DB::table('payment_sales')->where('Ref', $format($n))->exists();
+        $sequence = app(DocumentSequence::class);
 
-            if (isset($nwMsg[0], $nwMsg[1]) && is_numeric($nwMsg[1])) {
-                $inMsg = $nwMsg[1] + 1;
-                $code = $nwMsg[0].$sep.$inMsg;
-            } else {
-                $code = 'INV/SL_1111';
-            }
-
-        } else {
-            $code = 'INV/SL_1111';
+        // GET payment_sale_get_number only displays the next number: don't use it up.
+        if (request()->isMethod('GET') && optional(request()->route())->getActionMethod() === 'getNumberOrder') {
+            return $format($sequence->peek('payment_sale:'.$head.$sep, fn () => $lastNumber, $taken));
         }
 
-        return $code;
+        // Locked counter: concurrent payments never share a number.
+        return $format($sequence->next('payment_sale:'.$head.$sep, fn () => $lastNumber, $taken));
     }
 
     // ----------- Payment Sale PDF --------------\\

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Mail\CustomEmail;
 use App\Services\BatchService;
+use App\Services\DocumentSequence;
 use App\Services\SaleGuard;
 use App\Services\SaleStock;
 use App\Services\SerialNumberService;
@@ -1733,47 +1734,29 @@ class SalesController extends BaseController
 
     public function getNumberOrder()
     {
-        // Get prefix from settings, fallback to 'SL' if not set
+        // Prefix from settings (fallback 'SL'); refs look like SL_0042 (or SL-0042).
         $setting = \App\Models\Setting::where('deleted_at', '=', null)->first();
-        $prefix = !empty($setting->sale_prefix) ? $setting->sale_prefix : 'SL';
-        
-        // Get the last sale with a reference that starts with the prefix
-        // Support both formats: WO_12 and WO-12
-        $last = DB::table('sales')
-            ->where(function ($q) use ($prefix) {
-                $q->where('Ref', 'like', $prefix.'_%')
-                    ->orWhere('Ref', 'like', $prefix.'-%');
-            })
+        $prefix = ! empty($setting->sale_prefix) ? $setting->sale_prefix : 'SL';
+
+        $last = (string) (DB::table('sales')
+            ->where(fn ($q) => $q->where('Ref', 'like', $prefix.'_%')->orWhere('Ref', 'like', $prefix.'-%'))
             ->latest('id')
-            ->first();
+            ->value('Ref') ?? '');
+        $sep = $last !== '' && substr($last, strlen($prefix), 1) === '-' ? '-' : '_';
+        $format = fn (int $n) => $prefix.$sep.str_pad((string) $n, 4, '0', STR_PAD_LEFT);
 
-        if ($last) {
-            $item = (string) $last->Ref;
+        // Locked counter (document_sequences): two cashiers can no longer get
+        // the same number. Seeded from the last existing ref; numbers another
+        // path already used are skipped.
+        $number = app(DocumentSequence::class)->next('sale:'.$prefix,
+            function () use ($last, $prefix) {
+                $tail = substr($last, strlen($prefix) + 1);
 
-            // Accept either '_' or '-' as separator
-            if (strpos($item, '_') !== false) {
-                $nwMsg = explode('_', $item);
-                $sep = '_';
-            } elseif (strpos($item, '-') !== false) {
-                $nwMsg = explode('-', $item);
-                $sep = '-';
-            } else {
-                $nwMsg = [$prefix];
-                $sep = '_';
-            }
+                return $tail !== '' && ctype_digit($tail) ? (int) $tail : 0;
+            },
+            fn (int $n) => DB::table('sales')->where('Ref', $format($n))->exists());
 
-            // Ensure valid structure before processing
-            if (isset($nwMsg[1]) && is_numeric($nwMsg[1])) {
-                $inMsg = $nwMsg[1] + 1;
-                $code = $nwMsg[0].$sep.str_pad($inMsg, 4, '0', STR_PAD_LEFT);
-            } else {
-                $code = $prefix.'_0001'; // Fallback if reference is corrupted
-            }
-        } else {
-            $code = $prefix.'_0001';
-        }
-
-        return $code;
+        return $format($number);
     }
 
     // ---------------- get_import_sales ---------------\\
