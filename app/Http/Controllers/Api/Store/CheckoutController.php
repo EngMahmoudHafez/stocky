@@ -16,6 +16,7 @@ use App\Services\CheckoutService;
 use App\Services\OnlineOrderInvoiceService;
 use App\Services\OnlineOrderService;
 use App\Services\StockReservationService;
+use App\Services\StoreCouponService;
 use App\Services\FlutterwaveService;
 use App\Services\PayPalService;
 use App\Services\PaystackService;
@@ -453,16 +454,11 @@ class CheckoutController extends BaseController
                     throw new CheckoutException(__('messages.InsufficientStock'), 409, ['items' => $shortages]);
                 }
 
-                // Record the coupon redemption + bump usage (inside the tx).
+                // Record the coupon use + bump usage inside the tx, with the
+                // coupon row locked and its limits re-checked (another order
+                // may have taken the last use since the quote).
                 if (! empty($breakdown['coupon']) && ($breakdown['discount'] ?? 0) > 0) {
-                    $coupon = $breakdown['coupon'];
-                    \App\Models\StoreCouponRedemption::create([
-                        'coupon_id' => $coupon->id,
-                        'client_id' => $client->id,
-                        'online_order_id' => $order->id,
-                        'discount' => $breakdown['discount'],
-                    ]);
-                    \App\Models\StoreCoupon::whereKey($coupon->id)->increment('used_count');
+                    app(StoreCouponService::class)->redeem((int) $breakdown['coupon']->id, (int) $client->id, (int) $order->id, (float) $breakdown['discount']);
                 }
 
                 // ---- Wallet payment: debit the balance inside the same tx -----

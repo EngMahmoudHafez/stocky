@@ -21,8 +21,11 @@ use Illuminate\Support\Facades\DB;
  */
 class OnlineOrderService
 {
-    public function __construct(private StockService $stock, private StockReservationService $reservations)
-    {
+    public function __construct(
+        private StockService $stock,
+        private StockReservationService $reservations,
+        private StoreCouponService $coupons
+    ) {
     }
 
     /**
@@ -103,6 +106,7 @@ class OnlineOrderService
             $order->save();
 
             $this->reservations->release((int) $order->id);
+            $this->coupons->release((int) $order->id);
 
             return true;
         });
