@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Mail\CustomEmail;
 use App\Services\BatchService;
+use App\Services\SaleStock;
 use App\Services\SerialNumberService;
 use App\Models\Account;
 use App\Models\CashRegister;
@@ -239,12 +240,6 @@ class SalesController extends BaseController
             'details.*.quantity' => 'required|numeric|gt:0',
         ]);
 
-        // Multi-Pack Selling: a completed sale deducts quantity × pack_multiplier
-        // base units per pack — reject if that would oversell.
-        if ($request->statut === 'completed') {
-            $this->assertPackStockSufficient($request);
-        }
-
         $sale = \DB::transaction(function () use ($request) {
             $helpers = new helpers;
             $order = new Sale;
@@ -283,14 +278,12 @@ class SalesController extends BaseController
             foreach ($data as $key => $value) {
 
                 $product = Product::find($value['product_id']);
-                $unit = Unit::where('id', $value['sale_unit_id'])->first();
                 $total_points_earned += $value['quantity'] * $product->points;
 
                 // Multi-Pack Selling: a selected pack multiplies the base-unit
                 // stock movement. Defaults to 1 so non-pack lines are unchanged.
                 $packMultiplier = isset($value['pack_multiplier']) && (float) $value['pack_multiplier'] > 0
                     ? (float) $value['pack_multiplier'] : 1;
-                $packQty = $value['quantity'] * $packMultiplier;
 
                 $inputDetailsForBatches[] = [
                     'product_id' => (int) $value['product_id'],
@@ -320,41 +313,12 @@ class SalesController extends BaseController
                     'pack_name' => $value['pack_name'] ?? null,
                 ], $warrantyGuarantee);
 
-                if ($order->statut == 'completed') {
-                    if ($value['product_variant_id'] !== null) {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $order->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse->qte -= $packQty / $unit->operator_value;
-                            } else {
-                                $product_warehouse->qte -= $packQty * $unit->operator_value;
-                            }
-                            $product_warehouse->save();
-                        }
-
-                    } else {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $order->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse->qte -= $packQty / $unit->operator_value;
-                            } else {
-                                $product_warehouse->qte -= $packQty * $unit->operator_value;
-                            }
-                            $product_warehouse->save();
-                        }
-                    }
-                }
             }
             SaleDetail::insert($orderDetails);
+
+            if ($order->statut === 'completed') {
+                app(SaleStock::class)->move((int) $order->warehouse_id, $data, -1, 'sale', $order->id);
+            }
 
             // Apply batch consumption for batch-tracked products (only when completed).
             $batchService = app(BatchService::class);
@@ -664,74 +628,24 @@ class SalesController extends BaseController
                     $serialService->reverseForSaleDetails($old_sale_details);
                 }
 
-                // Init Data with old Parametre
+                // Put the old (completed) quantities back before taking the new ones.
+                if ($current_Sale->statut == 'completed') {
+                    app(SaleStock::class)->move((int) $current_Sale->warehouse_id, $old_sale_details, 1, 'sale', (int) $id);
+                }
+
+                // Drop the lines removed from the document.
                 $old_products_id = [];
-                foreach ($old_sale_details as $key => $value) {
+                foreach ($old_sale_details as $value) {
                     $old_products_id[] = $value->id;
-
-                    // check if detail has sale_unit_id Or Null
-                    if ($value['sale_unit_id'] !== null) {
-                        $old_unit = Unit::where('id', $value['sale_unit_id'])->first();
-                    } else {
-                        $product_unit_sale_id = Product::with('unitSale')
-                            ->where('id', $value['product_id'])
-                            ->first();
-
-                        if ($product_unit_sale_id['unitSale']) {
-                            $old_unit = Unit::where('id', $product_unit_sale_id['unitSale']->id)->first();
-                        }
-                        $old_unit = null;
-
-                    }
-
-                    // Multi-Pack Selling: reverse using the pack multiplier snapshot
-                    // stored on the original line (defaults to 1 for legacy rows).
-                    $oldPackMultiplier = (float) ($value['pack_multiplier'] ?? 0) > 0 ? (float) $value['pack_multiplier'] : 1;
-                    $oldPackQty = $value['quantity'] * $oldPackMultiplier;
-
-                    if ($current_Sale->statut == 'completed') {
-
-                        if ($value['product_variant_id'] !== null) {
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Sale->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->where('product_variant_id', $value['product_variant_id'])
-                                ->first();
-
-                            if ($product_warehouse && $old_unit) {
-                                if ($old_unit->operator == '/') {
-                                    $product_warehouse->qte += $oldPackQty / $old_unit->operator_value;
-                                } else {
-                                    $product_warehouse->qte += $oldPackQty * $old_unit->operator_value;
-                                }
-                                $product_warehouse->save();
-                            }
-
-                        } else {
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Sale->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-                            if ($product_warehouse && $old_unit) {
-                                if ($old_unit->operator == '/') {
-                                    $product_warehouse->qte += $oldPackQty / $old_unit->operator_value;
-                                } else {
-                                    $product_warehouse->qte += $oldPackQty * $old_unit->operator_value;
-                                }
-                                $product_warehouse->save();
-                            }
-                        }
-                    }
-                    // Delete Detail
-                    if (! in_array($old_products_id[$key], $new_products_id)) {
-                        $SaleDetail = SaleDetail::findOrFail($value->id);
-                        $SaleDetail->delete();
+                    if (! in_array($value->id, $new_products_id)) {
+                        $value->delete();
                     }
                 }
 
                 // Update Data with New request
                 $total_points_earned = 0;
                 $newPersistedDetails = [];
+                $stockLines = [];
                 foreach ($new_sale_details as $prd => $prod_detail) {
 
                     $product = Product::find($prod_detail['product_id']);
@@ -745,43 +659,8 @@ class SalesController extends BaseController
                         // Multi-Pack Selling: apply the pack multiplier to stock movement
                         $newPackMultiplier = isset($prod_detail['pack_multiplier']) && (float) $prod_detail['pack_multiplier'] > 0
                             ? (float) $prod_detail['pack_multiplier'] : 1;
-                        $newPackQty = $prod_detail['quantity'] * $newPackMultiplier;
 
-                        if ($request['statut'] == 'completed') {
-
-                            if ($prod_detail['product_variant_id'] !== null) {
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $request->warehouse_id)
-                                    ->where('product_id', $prod_detail['product_id'])
-                                    ->where('product_variant_id', $prod_detail['product_variant_id'])
-                                    ->first();
-
-                                if ($product_warehouse && $unit_prod) {
-                                    if ($unit_prod->operator == '/') {
-                                        $product_warehouse->qte -= $newPackQty / $unit_prod->operator_value;
-                                    } else {
-                                        $product_warehouse->qte -= $newPackQty * $unit_prod->operator_value;
-                                    }
-                                    $product_warehouse->save();
-                                }
-
-                            } else {
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $request->warehouse_id)
-                                    ->where('product_id', $prod_detail['product_id'])
-                                    ->first();
-
-                                if ($product_warehouse && $unit_prod) {
-                                    if ($unit_prod->operator == '/') {
-                                        $product_warehouse->qte -= $newPackQty / $unit_prod->operator_value;
-                                    } else {
-                                        $product_warehouse->qte -= $newPackQty * $unit_prod->operator_value;
-                                    }
-                                    $product_warehouse->save();
-                                }
-                            }
-
-                        }
+                        $stockLines[] = $prod_detail;
 
                         $orderDetails['sale_id'] = $id;
                         $orderDetails['date'] = $request['date'];
@@ -817,6 +696,10 @@ class SalesController extends BaseController
                     } else {
                         $newPersistedDetails[$prd] = null;
                     }
+                }
+
+                if ($request['statut'] == 'completed') {
+                    app(SaleStock::class)->move((int) $request->warehouse_id, $stockLines, -1, 'sale', (int) $id);
                 }
 
                 // Apply batch consumption for the new (completed) state. If the request
@@ -1093,33 +976,7 @@ class SalesController extends BaseController
 
             // Restore stock if sale was completed
             if ($current->statut === 'completed') {
-                foreach ($current->details as $d) {
-                    $product = $d->product;
-                    if (! $product || ($product->type ?? null) === 'is_service') {
-                        continue;
-                    }
-
-                    // find unit used on the line (or fallback to product sale unit)
-                    $unit = $d->sale_unit_id ? \App\Models\Unit::find($d->sale_unit_id)
-                                            : optional($product->unitSale);
-
-                    // Multi-Pack Selling: restock using the pack multiplier snapshot.
-                    $packMul = (float) ($d->pack_multiplier ?? 0) > 0 ? (float) $d->pack_multiplier : 1;
-                    $qty = (float) $d->quantity * $packMul;
-                    $opv = max((float) ($unit->operator_value ?? 1), 1);
-                    $addQ = ($unit && $unit->operator === '/') ? ($qty / $opv) : ($qty * $opv);
-
-                    $pw = \App\Models\product_warehouse::whereNull('deleted_at')
-                        ->where('warehouse_id', $current->warehouse_id)
-                        ->where('product_id', $d->product_id)
-                        ->when($d->product_variant_id, fn ($q) => $q->where('product_variant_id', $d->product_variant_id))
-                        ->first();
-
-                    if ($pw && $unit) {
-                        $pw->qte = max(0, $pw->qte + $addQ);
-                        $pw->save();
-                    }
-                }
+                app(SaleStock::class)->move((int) $current->warehouse_id, $current->details, 1, 'sale', (int) $current->id);
             }
 
             // Reverse client points (refund used points, remove earned points)
@@ -1296,60 +1153,8 @@ class SalesController extends BaseController
                         $serialService->reverseForSaleDetails($old_sale_details);
                     }
 
-                    foreach ($old_sale_details as $key => $value) {
-
-                        // check if detail has sale_unit_id Or Null
-                        if ($value['sale_unit_id'] !== null) {
-                            $old_unit = Unit::where('id', $value['sale_unit_id'])->first();
-                        } else {
-                            $product_unit_sale_id = Product::with('unitSale')
-                                ->where('id', $value['product_id'])
-                                ->first();
-                            if ($product_unit_sale_id['unitSale']) {
-                                $old_unit = Unit::where('id', $product_unit_sale_id['unitSale']->id)->first();
-                            }
-                            $old_unit = null;
-
-                        }
-
-                        // Multi-Pack Selling: restock using the pack multiplier snapshot.
-                        $selPackMul = (float) ($value['pack_multiplier'] ?? 0) > 0 ? (float) $value['pack_multiplier'] : 1;
-                        $selPackQty = $value['quantity'] * $selPackMul;
-
-                        if ($current_Sale->statut == 'completed') {
-
-                            if ($value['product_variant_id'] !== null) {
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $current_Sale->warehouse_id)
-                                    ->where('product_id', $value['product_id'])
-                                    ->where('product_variant_id', $value['product_variant_id'])
-                                    ->first();
-
-                                if ($product_warehouse && $old_unit) {
-                                    if ($old_unit->operator == '/') {
-                                        $product_warehouse->qte += $selPackQty / $old_unit->operator_value;
-                                    } else {
-                                        $product_warehouse->qte += $selPackQty * $old_unit->operator_value;
-                                    }
-                                    $product_warehouse->save();
-                                }
-
-                            } else {
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $current_Sale->warehouse_id)
-                                    ->where('product_id', $value['product_id'])
-                                    ->first();
-                                if ($product_warehouse && $old_unit) {
-                                    if ($old_unit->operator == '/') {
-                                        $product_warehouse->qte += $selPackQty / $old_unit->operator_value;
-                                    } else {
-                                        $product_warehouse->qte += $selPackQty * $old_unit->operator_value;
-                                    }
-                                    $product_warehouse->save();
-                                }
-                            }
-                        }
-
+                    if ($current_Sale->statut == 'completed') {
+                        app(SaleStock::class)->move((int) $current_Sale->warehouse_id, $old_sale_details, 1, 'sale', (int) $current_Sale->id);
                     }
 
                     // Reverse client points for this sale (refund used, remove earned)
@@ -2041,29 +1846,14 @@ class SalesController extends BaseController
                     'price_type' => 'retail',
                 ], $warrantyGuarantee);
 
-                if ($order->statut === 'completed' && $product->type !== 'is_service') {
-                    $pwQuery = product_warehouse::whereNull('deleted_at')
-                        ->where('warehouse_id', $order->warehouse_id)
-                        ->where('product_id', $productId);
-                    if ($productVariantId !== null) {
-                        $pwQuery->where('product_variant_id', $productVariantId);
-                    } else {
-                        $pwQuery->whereNull('product_variant_id');
-                    }
-                    $product_warehouse = $pwQuery->first();
-
-                    if ($unit && $product_warehouse) {
-                        if ($unit->operator == '/') {
-                            $product_warehouse->qte -= $qty / $unit->operator_value;
-                        } else {
-                            $product_warehouse->qte -= $qty * $unit->operator_value;
-                        }
-                        $product_warehouse->save();
-                    }
-                }
+                $stockLines[] = ['product_id' => $productId, 'product_variant_id' => $productVariantId, 'quantity' => $qty, 'sale_unit_id' => $unitSaleId];
             }
 
             SaleDetail::insert($orderDetails);
+
+            if ($order->statut === 'completed') {
+                app(SaleStock::class)->move((int) $order->warehouse_id, $stockLines ?? [], -1, 'sale', $order->id);
+            }
 
             $sale_data = Sale::find($order->id);
             $total_without_discount = $total - $sale_data->discount;
@@ -4179,81 +3969,5 @@ if ((int) $user_auth->is_all_warehouses === 1) {
             'setting' => $settings,
             'symbol' => $symbol,
         ]);
-    }
-
-    /**
-     * Multi-Pack Selling stock guard.
-     *
-     * A pack line removes `quantity × pack_multiplier` base units (then the unit
-     * operator) from stock. Reject any pack line (pack_multiplier > 1) that would
-     * drive a managed-stock product negative, so a "pack of 4" can't be sold when
-     * only 1 piece is on hand. Non-pack lines are untouched.
-     *
-     * @throws \Illuminate\Validation\ValidationException
-     */
-    protected function assertPackStockSufficient(Request $request): void
-    {
-        $mpSetting = Setting::whereNull('deleted_at')->first();
-        if ((bool) ($mpSetting->allow_overselling ?? false)) {
-            return; // overselling permitted by the global Features switch
-        }
-        if (! (bool) ($mpSetting->enable_multi_pack_selling ?? false)) {
-            return; // feature off
-        }
-
-        $warehouseId = $request->warehouse_id;
-        $errors = [];
-
-        foreach ((array) $request['details'] as $value) {
-            $mult = isset($value['pack_multiplier']) && (float) $value['pack_multiplier'] > 0
-                ? (float) $value['pack_multiplier'] : 1;
-            if ($mult <= 1) {
-                continue;
-            }
-            if (isset($value['product_type']) && $value['product_type'] === 'is_service') {
-                continue;
-            }
-
-            $product = Product::find($value['product_id']);
-            if (! $product) {
-                continue;
-            }
-
-            $pwQuery = product_warehouse::whereNull('deleted_at')
-                ->where('warehouse_id', $warehouseId)
-                ->where('product_id', $value['product_id']);
-            if (! empty($value['product_variant_id'])) {
-                $pwQuery->where('product_variant_id', $value['product_variant_id']);
-            } else {
-                $pwQuery->whereNull('product_variant_id');
-            }
-            $pw = $pwQuery->first();
-
-            // Only managed-stock lines can oversell (manage_stock is on the
-            // product_warehouse row, not on products).
-            if (! $pw || ! $pw->manage_stock) {
-                continue;
-            }
-
-            $unit = ! empty($value['sale_unit_id']) ? Unit::find($value['sale_unit_id']) : null;
-            if (! $unit) {
-                $unit = optional(Product::with('unitSale')->find($value['product_id']))->unitSale;
-            }
-            $opv = (float) ($unit->operator_value ?? 1) ?: 1;
-            $packQty = (float) $value['quantity'] * $mult;
-            $required = ($unit && $unit->operator === '/') ? ($packQty / $opv) : ($packQty * $opv);
-            $available = (float) $pw->qte;
-
-            if ($required > $available + 1e-9) {
-                $name = $product->name ?? ('#'.$value['product_id']);
-                $packName = isset($value['pack_name']) && $value['pack_name'] !== '' ? $value['pack_name'] : ('×'.$mult);
-                $fmt = fn ($n) => rtrim(rtrim(number_format((float) $n, 3, '.', ''), '0'), '.');
-                $errors[] = $name.' ('.$packName.'): needs '.$fmt($required).' but only '.$fmt($available).' in stock.';
-            }
-        }
-
-        if (! empty($errors)) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['pack_stock' => $errors]);
-        }
     }
 }
