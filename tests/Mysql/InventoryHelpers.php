@@ -75,4 +75,21 @@ trait InventoryHelpers
                 'subtotal' => (float) $d->total, 'imei_number' => null, 'no_unit' => 1,
             ])->all();
     }
+
+    /** A single (non-variant) product stocked in a warehouse. */
+    protected function stockedSingle(int $warehouseId, int $unitId, float $qty, array $productAttrs = []): array
+    {
+        $product = DB::table('products')->insertGetId($productAttrs + [
+            'type' => 'is_single', 'code' => uniqid('S'), 'name' => 'شراب قطن', 'Type_barcode' => 'CODE128',
+            'cost' => 20, 'price' => 50, 'wholesale_price' => 0, 'min_price' => 0,
+            'category_id' => DB::table('categories')->value('id'),
+            'unit_id' => $unitId, 'unit_sale_id' => $unitId, 'unit_purchase_id' => $unitId,
+            'TaxNet' => 0, 'tax_method' => '1', 'is_variant' => 0, 'is_active' => 1,
+        ]);
+        DB::table('product_warehouse')->insert([
+            'product_id' => $product, 'warehouse_id' => $warehouseId, 'product_variant_id' => null, 'qte' => $qty, 'manage_stock' => 1,
+        ]);
+
+        return ['product' => $product, 'variant' => null];
+    }
 }
