@@ -214,30 +214,21 @@ class ExpensesController extends BaseController
         $expense = Expense::findOrFail($expenseId);
 
         $request->validate([
-            'documents.*' => 'required|file|max:10240', // Max 10MB per file
+            'documents' => 'required|array',
+            'documents.*' => \App\Services\DocumentStorage::rules(), // 10 MB; documents, images, spreadsheets only
         ]);
 
         $uploadedDocuments = [];
 
         if ($request->hasFile('documents')) {
-            // Create directory if it doesn't exist
-            $uploadPath = public_path('images/expense_documents');
-            if (! file_exists($uploadPath)) {
-                mkdir($uploadPath, 0755, true);
-            }
-
             foreach ($request->file('documents') as $file) {
                 // Capture metadata BEFORE moving the file (tmp file is still readable)
                 $originalName = $file->getClientOriginalName();
                 $size = $file->getSize();
                 $mimeType = $file->getMimeType();
 
-                $filename = time() . '_' . Str::random(10) . '_' . $originalName;
-
-                // Move file to public/images/expense_documents
-                $file->move($uploadPath, $filename);
-
-                $relativePath = 'images/expense_documents/'.$filename;
+                // Random name + server-chosen extension, private storage.
+                $relativePath = \App\Services\DocumentStorage::store($file, 'expense');
 
                 $documentId = DB::table('expense_documents')->insertGetId([
                     'expense_id' => $expenseId,
@@ -277,9 +268,9 @@ class ExpensesController extends BaseController
             ], 404);
         }
 
-        $filePath = public_path($document->path);
+        $filePath = \App\Services\DocumentStorage::absolutePath($document->path);
 
-        if (! file_exists($filePath)) {
+        if (! $filePath || ! file_exists($filePath)) {
             return response()->json([
                 'message' => 'Physical file not found on server',
                 'status' => false,
@@ -313,8 +304,8 @@ class ExpensesController extends BaseController
             ->update(['deleted_at' => Carbon::now()]);
 
         // Optionally delete the physical file
-        $filePath = public_path($document->path);
-        if (file_exists($filePath)) {
+        $filePath = \App\Services\DocumentStorage::absolutePath($document->path);
+        if ($filePath && file_exists($filePath)) {
             unlink($filePath);
         }
 

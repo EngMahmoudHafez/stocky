@@ -1,0 +1,5 @@
+# Uploaded images and (legacy) documents only — never run code from here.
+<FilesMatch "\.(?i:php\d?|phtml|phar|pht|pl|py|cgi|sh|shtml|asp|aspx|jsp)$">
+    Require all denied
+</FilesMatch>
+Options -ExecCGI -Indexes
