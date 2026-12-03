@@ -583,9 +583,8 @@ class PurchasesReturnController extends BaseController
 
         }
 
-        PaymentPurchaseReturns::where('purchase_return_id', $id)->update([
-            'deleted_at' => Carbon::now(),
-        ]);
+        // One model delete per refund (soft): each reverses its journal entry.
+        $payments->each->delete();
     }
 
     // ---------------- Show Form Create Purchase Return ---------------\\

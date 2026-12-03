@@ -372,9 +372,8 @@ class PaymentPurchasesController extends BaseController
                 $payment_statut = 'unpaid';
             }
 
-            PaymentPurchase::whereId($id)->update([
-                'deleted_at' => Carbon::now(),
-            ]);
+            // Model delete (soft): fires the event that reverses its journal entry.
+            $payment->delete();
 
             $account = Account::where('id', $payment->account_id)->exists();
 

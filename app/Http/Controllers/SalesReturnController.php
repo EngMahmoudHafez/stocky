@@ -561,9 +561,8 @@ class SalesReturnController extends BaseController
 
             }
 
-            PaymentSaleReturns::where('sale_return_id', $id)->update([
-                'deleted_at' => Carbon::now(),
-            ]);
+            // One model delete per refund (soft): each reverses its journal entry.
+            $payments->each->delete();
 
         }, 10);
 
@@ -646,9 +645,8 @@ class SalesReturnController extends BaseController
                     }
 
                 }
-                PaymentSaleReturns::where('sale_return_id', $SaleReturn_id)->update([
-                    'deleted_at' => Carbon::now(),
-                ]);
+                // One model delete per refund (soft): each reverses its journal entry.
+                $payments->each->delete();
             }
 
         }, 10);
