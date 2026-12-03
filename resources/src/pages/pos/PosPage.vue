@@ -9480,6 +9480,9 @@ export default {
               ...basePayload,
               // Include offline_id so backend can optionally enforce idempotency
               offline_id: sale.id,
+              // When the sale was rung up: the server dates the invoice with it
+              // (if within the last 7 days) instead of the sync time.
+              offline_created_at: basePayload.offline_created_at || sale.createdAt || null,
               details: normalizedDetails,
             };
 

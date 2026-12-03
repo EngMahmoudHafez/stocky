@@ -146,7 +146,9 @@ class PosController extends BaseController
             'discount_from_points' => $request->discount_from_points,
         ];
         $decimals = helpers::price_decimals();
-        $saleDate = Carbon::now();
+        // Offline POS: a queued sale keeps the time it was rung up (sent as
+        // offline_created_at when synced), if within the last 7 days.
+        $saleDate = $this->offlineSaleDate($request->input('offline_created_at'));
 
         // Promotions are re-evaluated from the server's own line subtotals, so the
         // client can neither fabricate a discount nor lose one it was shown.
@@ -218,8 +220,8 @@ class PosController extends BaseController
                 $order = new Sale;
 
                 $order->is_pos = 1;
-                $order->date = Carbon::now();
-                $order->time = now()->toTimeString();
+                $order->date = $saleDate->toDateString();
+                $order->time = $saleDate->toTimeString();
                 $order->Ref = app('App\Http\Controllers\SalesController')->getNumberOrder();
                 $order->client_id = $request->client_id;
                 $order->warehouse_id = $request->warehouse_id;
@@ -289,11 +291,11 @@ class PosController extends BaseController
                     $packMultiplier = isset($value['pack_multiplier']) && (float) $value['pack_multiplier'] > 0
                         ? (float) $value['pack_multiplier'] : 1;
 
-                    $baseDate = Carbon::now();
+                    $baseDate = $saleDate->copy();
                     $warrantyGuarantee = SaleDetail::computeWarrantyGuaranteeDates($product, $baseDate);
 
                     $orderDetails[] = array_merge([
-                        'date' => Carbon::now(),
+                        'date' => $saleDate->toDateString(),
                         'sale_id' => $order->id,
                         'sale_unit_id' => $value['sale_unit_id'],
                         'quantity' => $value['quantity'],
@@ -723,6 +725,22 @@ class PosController extends BaseController
         }
 
         return response()->json($response, 200);
+    }
+
+    /** offline_created_at when it is a real time in the last 7 days, otherwise now. */
+    private function offlineSaleDate(mixed $offlineCreatedAt): Carbon
+    {
+        $now = Carbon::now();
+        if (! is_string($offlineCreatedAt) || trim($offlineCreatedAt) === '') {
+            return $now;
+        }
+        try {
+            $at = Carbon::parse($offlineCreatedAt)->setTimezone($now->getTimezone());
+        } catch (\Throwable $e) {
+            return $now;
+        }
+
+        return $at->betweenIncluded($now->copy()->subDays(7), $now->copy()->addMinutes(5)) ? $at : $now;
     }
 
     public function Send_Email($id)
