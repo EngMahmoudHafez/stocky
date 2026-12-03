@@ -290,6 +290,8 @@ class SalesReturnController extends BaseController
             return $order;
         }, 10);
 
+        $this->recalculateCommission([(int) $order->id]);
+
         // id + server total: the POS refunds exactly this amount.
         return response()->json(['success' => true, 'id' => $order->id, 'GrandTotal' => (float) $order->GrandTotal]);
     }
@@ -474,6 +476,8 @@ class SalesReturnController extends BaseController
 
         }, 10);
 
+        $this->recalculateCommission([(int) $id]);
+
         return response()->json(['success' => true]);
     }
 
@@ -563,6 +567,8 @@ class SalesReturnController extends BaseController
 
         }, 10);
 
+        $this->recalculateCommission([(int) $id]);
+
         return response()->json(['success' => true]);
     }
 
@@ -647,7 +653,16 @@ class SalesReturnController extends BaseController
 
         }, 10);
 
+        $this->recalculateCommission(array_map('intval', (array) $request->selectedIds));
+
         return response()->json(['success' => true]);
+    }
+
+    /** After commit: the returns' sales re-base their commission (net of received returns). */
+    private function recalculateCommission(array $returnIds): void
+    {
+        $saleIds = SaleReturn::whereIn('id', $returnIds)->whereNotNull('sale_id')->pluck('sale_id')->map(fn ($id) => (int) $id)->all();
+        app(\App\Services\CommissionService::class)->recalculateQuietly(...$saleIds);
     }
 
     // ------------- GET Payments Sale Return-----------\\

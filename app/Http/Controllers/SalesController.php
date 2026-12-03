@@ -482,18 +482,8 @@ class SalesController extends BaseController
 
         }, 10);
 
-        // Calculate commissions when sale is completed
-        if ($sale->statut === 'completed') {
-            try {
-                // Use a fresh instance: paid_amount/payment_statut were written to a
-                // separately-loaded Sale instance inside the transaction, so the in-memory
-                // $sale (the returned $order) still has a stale paid_amount of 0. Without
-                // this, a "Paid Amount" source rule computes a base of 0 and creates nothing.
-                app(\App\Services\CommissionService::class)->calculateForSale($sale->fresh());
-            } catch (\Throwable $e) {
-                \Log::warning('Commission calculation failed (non-blocking): '.$e->getMessage(), ['sale_id' => $sale->id]);
-            }
-        }
+        // Commissions (reads the committed sale: paid_amount was written on another instance).
+        app(\App\Services\CommissionService::class)->recalculateQuietly((int) $sale->id);
 
         // (at the very end of your store() method, after the transaction)
         $qboSync = 'skipped';
@@ -810,14 +800,9 @@ class SalesController extends BaseController
 
         }, 10);
 
-        // Calculate commissions when sale is completed (idempotent)
-        if ($sale->statut === 'completed') {
-            try {
-                app(\App\Services\CommissionService::class)->calculateForSale($sale->fresh());
-            } catch (\Throwable $e) {
-                \Log::warning('Commission calculation failed (non-blocking): '.$e->getMessage(), ['sale_id' => $sale->id]);
-            }
-        }
+        // Commissions follow the edit, whatever the status: a sale moved back to
+        // pending (or with a smaller total) must lose what it no longer earns.
+        app(\App\Services\CommissionService::class)->recalculateQuietly((int) $sale->id);
 
         // ---------- AFTER COMMIT: QBO sync (update-only) ----------
         $qboSync = 'skipped';
@@ -965,6 +950,9 @@ class SalesController extends BaseController
                 'shipping_status' => null,
             ]);
         }, 10);
+
+        // Deleted sale: pending commission disappears, paid commission is clawed back.
+        app(\App\Services\CommissionService::class)->recalculateQuietly((int) $id);
 
         // ---------- AFTER COMMIT: QBO delete (best effort; non-blocking) ----------
         $qboSync = 'skipped';
@@ -1118,6 +1106,8 @@ class SalesController extends BaseController
             }
 
         }, 10);
+
+        app(\App\Services\CommissionService::class)->recalculateQuietly(...array_map('intval', (array) $request->selectedIds));
 
         return response()->json(['success' => true]);
     }

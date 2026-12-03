@@ -48,6 +48,26 @@ class CommissionService
         });
     }
 
+    /**
+     * Controllers call this AFTER their transaction commits, for every sale a
+     * request touched (POS sale, edit, delete, return, payment). A deleted or
+     * non-completed sale targets zero, so this also reverses. Never fails
+     * the request: a commission error is logged, not shown to the cashier.
+     */
+    public function recalculateQuietly(int ...$saleIds): void
+    {
+        foreach (array_unique(array_filter($saleIds)) as $saleId) {
+            try {
+                $sale = Sale::withoutGlobalScopes()->find($saleId);
+                if ($sale) {
+                    $this->recalculate($sale);
+                }
+            } catch (\Throwable $e) {
+                \Log::warning('Commission recalculation failed (non-blocking): '.$e->getMessage(), ['sale_id' => $saleId]);
+            }
+        }
+    }
+
     /** Sale deleted / cancelled: pending commission disappears, paid commission is clawed back. */
     public function reverseForSale(Sale $sale): array
     {

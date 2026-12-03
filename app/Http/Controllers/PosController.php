@@ -581,6 +581,9 @@ class PosController extends BaseController
         }
 
 
+        // ---------- AFTER COMMIT: commission (non-blocking) ----------
+        app(\App\Services\CommissionService::class)->recalculateQuietly((int) $sale->id);
+
         // ---------- AFTER COMMIT: QBO sync (best effort, non-blocking) ----------
         $qboSync = 'skipped';
         try {
