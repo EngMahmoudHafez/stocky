@@ -31,8 +31,13 @@ php artisan migrate --path=database/migrations/2026_12_05_500002_hide_unused_sys
 ملاحظات:
 - الترحيل الأول يكتب 849 صفًا عربيًا و1197 صفًا إنجليزيًا حسب (اللغة، المفتاح)، ويمكن تشغيله أكثر من مرة بأمان.
 - **أي ترجمة عدّلها العميل بنفسه** من «الإعدادات ← اللغات» لا يتم تغييرها.
-- تحديث البرنامج من شاشة «التحديثات» يعيد تشغيل ملف الترجمة الأصلي (TranslationSeeder) وقد يرجّع بعض الكلمات القديمة؛ في هذه الحالة أعد تشغيل الترحيل الأول بالأمر `php artisan migrate:refresh --path=database/migrations/2026_12_05_500001_eleraky_arabic_wording_and_missing_translations.php --force` (لا يحذف بيانات، يعيد كتابة الترجمات فقط).
-- لإظهار تبويب مخفي في إعدادات النظام: احذف المفتاح المقابل (`/settings/zatca` أو `/settings/pharmacy` أو `/settings/demo-data`) من `settings.module_flags`.
+- تحديث البرنامج من شاشة «التحديثات» يعيد تشغيل ملف الترجمة الأصلي (TranslationSeeder) وقد يرجّع بعض الكلمات القديمة؛ في هذه الحالة أعد كتابة الترجمات فقط (بدون أي rollback) بالأمر:
+
+```bash
+php artisan tinker --execute="(require database_path('migrations/2026_12_05_500001_eleraky_arabic_wording_and_missing_translations.php'))->up();"
+```
+
+- لإظهار تبويب مخفي في إعدادات النظام: احذف المفتاح المقابل (`/settings/zatca` أو `/settings/pharmacy` أو `/settings/demo-data`) من `settings.module_flags`. زر «استعادة الافتراضي» في شاشة الموديولات يمسح هذه المفاتيح أيضًا فتعود التبويبات للظهور.
 
 ## جدول المصطلحات (Glossary)
 

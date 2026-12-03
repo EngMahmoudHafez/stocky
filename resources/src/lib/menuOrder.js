@@ -39,8 +39,25 @@ export function defaultOrder(menu = MENU) {
  * arrays are rebuilt. Falls back to segments of the default order for anything
  * the saved tree doesn't cover.
  */
+/**
+ * Reports used to be one flat list (plus Payments / Profit sub-groups). An
+ * order saved before the regrouping lists those leaves directly under
+ * `reports`, which would keep them flat and leave the new sub-groups empty —
+ * so for such an order the Reports module falls back to its default layout
+ * (its position among the modules is kept). Applied by applyMenuOrder, so
+ * both the sidebar and the Sidebar Menu manager see the upgraded tree.
+ */
+export function upgradeSavedOrder(order) {
+    return order.map(node => {
+        if (!node || node.id !== 'reports' || !Array.isArray(node.children)) return node;
+        const grouped = node.children.some(c => c && typeof c.id === 'string' && c.id.startsWith('group:Reports_Group_'));
+        return grouped ? node : { id: 'reports' };
+    });
+}
+
 export function applyMenuOrder(order, menu = MENU) {
     if (!Array.isArray(order) || !order.length) return menu;
+    order = upgradeSavedOrder(order);
 
     // Pool of every movable (non-top-level) entry: id → { entry, parentId }.
     const pool = new Map();

@@ -115,6 +115,10 @@ label.filter-label {
   .ant-btn.ant-btn-sm {
     min-height: 40px;
     padding-inline: 10px;
+    /* Ant buttons are inline-block: center icon/text in the taller box. */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
   .ant-btn.ant-btn-sm.ant-btn-icon-only {
     min-width: 40px;
