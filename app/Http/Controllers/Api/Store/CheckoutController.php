@@ -416,12 +416,14 @@ class CheckoutController extends BaseController
                     'flag_reason' => $flagReason,
                 ]);
 
-                $rows = array_map(function ($i) {
+                $rows = array_map(function ($i) use ($order) {
                     return [
+                        'order_id' => $order->id,
                         'product_id' => $i['product_id'],
                         'product_variant_id' => $i['product_variant_id'],
                         'qty' => $i['qty'],
                         'price' => $i['price'],
+                        'list_price' => $i['list_price'] ?? null,
                         'line_total' => $i['line_total'],
                         'TaxNet' => $i['TaxNet'],
                         'discount' => $i['discount'],
@@ -433,7 +435,8 @@ class CheckoutController extends BaseController
                     ];
                 }, $breakdown['items']);
 
-                $order->items()->createMany($rows);
+                // Query builder: list_price is not in OnlineOrderItem::$fillable.
+                DB::table('online_order_items')->insert($rows);
 
                 // ---- (5f) Reserve the stock under row locks (prevent overselling) ----
                 // Availability is the combined stock of the enabled warehouses

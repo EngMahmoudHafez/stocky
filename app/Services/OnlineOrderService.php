@@ -243,22 +243,29 @@ class OnlineOrderService
         foreach ($order->items as $it) {
             $product = Product::find($it->product_id);
             $unit = $this->saleUnitForProduct($product);
-            $unitPrice = (float) $it->price;
             $qty = (float) $it->qty;
+            $lineTotal = $it->line_total !== null ? (float) $it->line_total : round((float) $it->price * $qty, 2);
 
-            SaleDetail::create([
+            // Stocky reads a detail as (price − discount) [+ TaxNet % when
+            // tax_method is exclusive]. Orders placed with the unified price
+            // keep the list price, the per-unit discount and the product tax,
+            // so that maths gives back exactly the unit price charged. Older
+            // orders (no list_price) record the charged price as-is, so the
+            // product discount is never applied a second time.
+            $listPrice = $it->getAttribute('list_price');
+            $priced = $listPrice !== null
+                ? ['price' => (float) $listPrice, 'discount' => (float) $it->discount, 'TaxNet' => (float) $it->TaxNet, 'tax_method' => (string) ($it->tax_method ?: '1')]
+                : ['price' => (float) $it->price, 'discount' => 0.0, 'TaxNet' => 0.0, 'tax_method' => '1'];
+
+            SaleDetail::create($priced + [
                 'date' => $sale->date,
                 'sale_id' => $sale->id,
                 'sale_unit_id' => $unit ? $unit->id : null,
                 'quantity' => $qty,
-                'price' => $unitPrice,
-                'TaxNet' => isset($it->TaxNet) ? (float) $it->TaxNet : (float) ($product->TaxNet ?? 0),
-                'tax_method' => $it->tax_method ?? ($product->tax_method ?? null),
-                'discount' => isset($it->discount) ? (float) $it->discount : (float) ($product->discount ?? 0),
-                'discount_method' => $it->discount_method ?? ($product->discount_method ?? null),
+                'discount_method' => '2',
                 'product_id' => (int) $it->product_id,
                 'product_variant_id' => $it->product_variant_id ?: null,
-                'total' => round($unitPrice * $qty, 2),
+                'total' => $lineTotal,
             ]);
         }
 
