@@ -6,6 +6,7 @@ use App\Models\Product;
 use App\Models\product_warehouse;
 use App\Models\ProductVariant;
 use App\Models\Warehouse;
+use App\Services\Inventory\DeleteGuard;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 
@@ -147,6 +148,10 @@ class WarehouseController extends Controller
     {
         $this->authorizeForUser($request->user('api'), 'delete', Warehouse::class);
 
+        // Deleting used to soft-delete the stock rows with their quantities:
+        // refused (422) while the warehouse holds stock or has open transfers.
+        DeleteGuard::warehouse((int) $id);
+
         \DB::transaction(function () use ($id) {
 
             Warehouse::whereId($id)->update([
@@ -168,6 +173,11 @@ class WarehouseController extends Controller
     {
 
         $this->authorizeForUser($request->user('api'), 'delete', Warehouse::class);
+
+        $request->validate(['selectedIds' => ['required', 'array'], 'selectedIds.*' => ['integer']]);
+        foreach ($request->selectedIds as $warehouse_id) {
+            DeleteGuard::warehouse((int) $warehouse_id);
+        }
 
         \DB::transaction(function () use ($request) {
             $selectedIds = $request->selectedIds;

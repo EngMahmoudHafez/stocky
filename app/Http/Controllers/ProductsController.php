@@ -10,6 +10,7 @@ use App\Models\Adjustment;
 use App\Models\AdjustmentDetail;
 use App\Models\Category;
 use App\Services\CatalogAttributes;
+use App\Services\Inventory\DeleteGuard;
 use App\Models\SubCategory;
 use App\Models\CombinedProduct;
 use App\Models\CountStock;
@@ -1390,8 +1391,11 @@ class ProductsController extends BaseController
                         foreach ($oldVariants as $key => $value) {
                             $old_variants_id[] = $value->id;
 
-                            // Delete Variant
+                            // Delete Variant — refused (422) while it still has stock
+                            // or sits on an open transfer: its stock rows would
+                            // vanish with their quantities.
                             if (! in_array($old_variants_id[$key], $new_variants_id)) {
+                                DeleteGuard::product((int) $id, (int) $value->id);
                                 $ProductVariant = ProductVariant::findOrFail($value->id);
                                 $ProductVariant->deleted_at = Carbon::now();
                                 $ProductVariant->save();
@@ -1523,6 +1527,9 @@ class ProductsController extends BaseController
                         }
 
                     } else {
+                        // Turning a single product into a colour/size product
+                        // drops its product-level stock rows: only when empty.
+                        DeleteGuard::product((int) $id);
                         $ProducttWarehouse = product_warehouse::where('product_id', $id)
                             ->update([
                                 'deleted_at' => Carbon::now(),
@@ -1581,6 +1588,10 @@ class ProductsController extends BaseController
                     }
                 } else {
                     if ($oldVariants->isNotEmpty()) {
+                        // Dropping the variants drops their stock rows: only when empty.
+                        foreach ($oldVariants as $old_var) {
+                            DeleteGuard::product((int) $id, (int) $old_var['id']);
+                        }
                         foreach ($oldVariants as $old_var) {
                             $var_old = ProductVariant::where('product_id', $old_var['product_id'])
                                 ->where('deleted_at', null)
@@ -1701,6 +1712,9 @@ class ProductsController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'delete', Product::class);
 
+        // Refused while stock is recorded or a transfer is open (422).
+        DeleteGuard::product((int) $id);
+
         \DB::transaction(function () use ($id) {
 
             $Product = Product::findOrFail($id);
@@ -1743,6 +1757,11 @@ class ProductsController extends BaseController
     public function delete_by_selection(Request $request)
     {
         $this->authorizeForUser($request->user('api'), 'delete', Product::class);
+
+        $request->validate(['selectedIds' => ['required', 'array'], 'selectedIds.*' => ['integer']]);
+        foreach ($request->selectedIds as $product_id) {
+            DeleteGuard::product((int) $product_id);
+        }
 
         \DB::transaction(function () use ($request) {
             $selectedIds = $request->selectedIds;
