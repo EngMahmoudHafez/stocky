@@ -184,6 +184,24 @@
               </div>
             </div>
 
+            <!-- Refund the customer from the drawer in the same step, so the
+                 cash count matches at shift close. -->
+            <div v-if="cashMethods.length" style="margin-top: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; background: #f7f7fb; border-radius: 10px; padding: 10px 12px;">
+              <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #1f1f2c; cursor: pointer;">
+                <input type="checkbox" v-model="refundNow" :disabled="!!pendingRefund" />
+                <span>{{ isAr ? 'رد المبلغ للعميل الآن من الدرج' : 'Refund the customer now from the drawer' }}</span>
+              </label>
+              <select v-if="refundNow && cashMethods.length > 1" v-model="refundMethodId" :disabled="!!pendingRefund"
+                style="height: 32px; padding: 0 8px; border: 1px solid #e6e6ec; border-radius: 6px; font-size: 12px; outline: none;">
+                <option v-for="m in cashMethods" :key="m.id" :value="m.id">{{ m.name }}</option>
+              </select>
+              <span v-if="pendingRefund" style="font-size: 12px; color: #a83232;">
+                {{ isAr
+                  ? ('تم حفظ المرتجع لكن لم يُسجَّل رد المبلغ (' + money(pendingRefund.amount) + '). أعد المحاولة.')
+                  : ('The return was saved but the refund (' + money(pendingRefund.amount) + ') was not recorded. Retry.') }}
+              </span>
+            </div>
+
             <div style="margin-top: 14px;">
               <div style="font-size: 9px; font-weight: 700; letter-spacing: 0.08em; color: #8d8da0; margin-bottom: 4px; text-transform: uppercase;">{{ $t('Note') || 'Note' }}</div>
               <textarea v-model="sale_return.notes" rows="2" :placeholder="$t('Afewwords') || 'A few words...'"
@@ -202,7 +220,9 @@
             style="height: 42px; padding: 0 24px; background: #6f53d9; color: #fff; border: 0; border-radius: 9px; font-size: 14px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 4px 14px rgba(111,83,217,0.32);"
             :style="{ opacity: SubmitProcessing ? 0.6 : 1 }">
             <lucide-icon name="check" />
-            <span>{{ SubmitProcessing ? ($t('pos.Processing') || 'Processing...') : ($t('Confirm_Return') || 'Confirm Return') }}</span>
+            <span v-if="SubmitProcessing">{{ $t('pos.Processing') || 'Processing...' }}</span>
+            <span v-else-if="pendingRefund">{{ isAr ? 'إعادة محاولة رد المبلغ' : 'Retry refund' }}</span>
+            <span v-else>{{ $t('Confirm_Return') || 'Confirm Return' }}</span>
           </button>
         </div>
       </div>
@@ -217,6 +237,7 @@ import { bvToast } from "./bv";
 import { posCompatComponents } from "./components";
 import { getPriceDecimals } from "./priceFormat";
 import NProgress from "./nprogress";
+import { serverMessage } from "./serverError";
 
 export default {
   components: { ...posCompatComponents },
@@ -225,6 +246,8 @@ export default {
   props: {
     warehouseId: { type: [Number, String], default: "" },
     currency: { type: String, default: "" },
+    // Payment methods of the POS (cash ones are offered for the refund).
+    paymentMethods: { type: Array, default: () => [] },
   },
 
   data() {
@@ -251,6 +274,10 @@ export default {
       },
       total: 0,
       GrandTotal: 0,
+      refundNow: true,
+      refundMethodId: null,
+      // Return saved but its refund failed: { id, amount } — retry only the refund.
+      pendingRefund: null,
     };
   },
 
@@ -258,6 +285,14 @@ export default {
     currentUser() { return useAuthStore().user || {}; },
     priceDecimals() {
       return getPriceDecimals({ store: this.$store });
+    },
+    isAr() {
+      return !this.$i18n || this.$i18n.locale !== 'en';
+    },
+    cashMethods() {
+      // Refunding needs the payment_returns_add permission (server policy).
+      if (!useAuthStore().can('payment_returns_add')) return [];
+      return (this.paymentMethods || []).filter((m) => m && (m.is_cash === true || m.is_cash === 1 || m.is_cash === '1'));
     },
   },
 
@@ -281,6 +316,9 @@ export default {
       this.details = [];
       this.total = 0;
       this.GrandTotal = 0;
+      this.refundNow = true;
+      this.refundMethodId = this.cashMethods.length ? this.cashMethods[0].id : null;
+      this.pendingRefund = null;
       this.sale_return = {
         date: new Date().toISOString().slice(0, 10),
         statut: "received",
@@ -322,10 +360,10 @@ export default {
           this.searching = false;
           this.searched = true;
         })
-        .catch(() => {
+        .catch((error) => {
           this.searching = false;
           this.searched = true;
-          this.makeToast("danger", this.$t("InvalidData") || "Invalid data", this.$t("Failed") || "Failed");
+          this.makeToast("danger", serverMessage(error, this.$t("InvalidData") || "Invalid data"), this.$t("Failed") || "Failed");
         });
     },
 
@@ -345,9 +383,9 @@ export default {
           this.step = 2;
           NProgress.done();
         })
-        .catch(() => {
+        .catch((error) => {
           NProgress.done();
-          this.makeToast("danger", this.$t("InvalidData") || "Invalid data", this.$t("Failed") || "Failed");
+          this.makeToast("danger", serverMessage(error, this.$t("InvalidData") || "Invalid data"), this.$t("Failed") || "Failed");
         });
     },
 
@@ -442,7 +480,14 @@ export default {
     },
 
     // ---- Submit -------------------------------------------------------------
-    submitReturn() {
+    // 1) save the return (the server recomputes its amount from the original
+    //    sale); 2) refund that amount through payment/returns_sale, which takes
+    //    the cash out of the open shift's drawer. If only step 2 fails, the
+    //    button retries the refund alone — never a second return.
+    async submitReturn() {
+      if (this.pendingRefund) {
+        return this.postRefund(this.pendingRefund);
+      }
       if (!this.verifiedForm()) return;
 
       this.SubmitProcessing = true;
@@ -452,8 +497,9 @@ export default {
       // Only send lines that are actually being returned.
       const details = this.details.filter((d) => (parseFloat(d.quantity) || 0) > 0);
 
-      axios
-        .post("returns/sale", {
+      let saved;
+      try {
+        const response = await axios.post("returns/sale", {
           date: this.sale_return.date,
           client_id: this.sale_return.client_id,
           sale_id: this.sale_return.sale_id,
@@ -466,19 +512,60 @@ export default {
           shipping: this.sale_return.shipping ? this.sale_return.shipping : 0,
           GrandTotal: this.GrandTotal,
           details: details,
-        })
-        .then(() => {
-          NProgress.done();
-          this.SubmitProcessing = false;
-          this.makeToast("success", this.$t("Successfully_Created") || "Successfully created", this.$t("Success") || "Success");
-          this.$emit("return-success");
-          this.$refs.returnModal.hide();
-        })
-        .catch(() => {
-          NProgress.done();
-          this.SubmitProcessing = false;
-          this.makeToast("danger", this.$t("InvalidData") || "Invalid data", this.$t("Failed") || "Failed");
         });
+        saved = response.data || {};
+      } catch (error) {
+        NProgress.done();
+        this.SubmitProcessing = false;
+        this.makeToast("danger", serverMessage(error, this.$t("InvalidData") || "Invalid data"), this.$t("Failed") || "Failed");
+        return;
+      }
+
+      const amount = Number(saved.GrandTotal) || 0;
+      if (this.refundNow && this.cashMethods.length && saved.id && amount > 0) {
+        await this.postRefund({ id: saved.id, amount });
+        return;
+      }
+      this.finish();
+    },
+
+    async postRefund(refund) {
+      this.SubmitProcessing = true;
+      NProgress.start();
+      try {
+        await axios.post("payment/returns_sale", {
+          sale_return_id: refund.id,
+          date: new Date().toISOString().slice(0, 10),
+          montant: refund.amount,
+          change: 0,
+          payment_method_id: this.refundMethodId || (this.cashMethods[0] && this.cashMethods[0].id),
+          account_id: null,
+          notes: this.sale_return.notes || "",
+        });
+        this.pendingRefund = null;
+        this.finish(refund.amount);
+      } catch (error) {
+        NProgress.done();
+        this.SubmitProcessing = false;
+        this.pendingRefund = refund;
+        this.$emit("return-success");
+        this.makeToast(
+          "danger",
+          serverMessage(error, this.isAr ? "تعذّر تسجيل رد المبلغ." : "The refund could not be recorded."),
+          this.isAr ? "تم حفظ المرتجع بدون رد المبلغ" : "Return saved without refund"
+        );
+      }
+    },
+
+    finish(refunded) {
+      NProgress.done();
+      this.SubmitProcessing = false;
+      const msg = refunded
+        ? (this.isAr ? ("تم حفظ المرتجع ورد " + this.money(refunded) + " للعميل") : ("Return saved, " + this.money(refunded) + " refunded"))
+        : (this.$t("Successfully_Created") || "Successfully created");
+      this.makeToast("success", msg, this.$t("Success") || "Success");
+      this.$emit("return-success");
+      this.$refs.returnModal.hide();
     },
   },
 };

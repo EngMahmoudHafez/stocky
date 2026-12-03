@@ -33,6 +33,8 @@ use App\Services\BatchService;
 use App\Services\PromotionEngine;
 use App\Services\SerialNumberService;
 use App\Services\CashRegisterService;
+use App\Services\SaleGuard;
+use App\Services\SaleStock;
 use App\utils\helpers;
 use Carbon\Carbon;
 use DB;
@@ -94,30 +96,89 @@ class PosController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'Sales_pos', Sale::class);
 
+        // Optional idempotency key generated on the frontend (crypto.randomUUID).
+        // Checked FIRST: a retried submission (double click, offline queue sync)
+        // of a sale that was already saved returns that sale, before any of the
+        // checks below can reject it — never a second sale, stock move or payment.
+        $saleUuid = $request->input('sale_uuid');
+        if ($saleUuid) {
+            $existing = Sale::where('sale_uuid', $saleUuid)->first();
+            if ($existing) {
+                return response()->json([
+                    'success' => true,
+                    'id' => $existing->id,
+                    'qbo_sync' => 'skipped',
+                ], 200);
+            }
+        }
+
         request()->validate([
-            'client_id' => 'required',
-            'warehouse_id' => 'required',
+            'client_id' => 'required|integer',
+            'warehouse_id' => 'required|integer',
+            'GrandTotal' => 'required|numeric',
+            'details' => 'required|array|min:1',
+            'details.*.product_id' => 'required|integer',
+            'details.*.quantity' => 'required|numeric|gt:0',
+            'details.*.Unit_price' => 'required|numeric|min:0',
+            'details.*.discount' => 'nullable|numeric|min:0',
+            'details.*.tax_percent' => 'nullable|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0',
+            'tax_rate' => 'nullable|numeric|min:0',
+            'shipping' => 'nullable|numeric|min:0',
+            'used_points' => 'nullable|numeric|min:0',
+            'discount_from_points' => 'nullable|numeric|min:0',
             'payments' => 'required|array|min:1',
             'payments.*.amount' => 'required|numeric|min:0',
             'payments.*.account_id' => 'nullable|integer|exists:accounts,id',
             'payments.*.payment_method_id' => 'required|integer|exists:payment_methods,id',
         ]);
 
+        // Server-side prices, permissions and totals: the browser's numbers are
+        // only accepted when they match what the server computes.
+        $guard = app(SaleGuard::class);
+        $guard->assertWarehouse($request->user('api'), (int) $request->warehouse_id);
+        $lines = array_values((array) $request->details);
+        $guard->assertLinePrices($request->user('api'), $lines);
+        $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']));
+        $orderInputs = [
+            'discount' => $request->discount, 'discount_Method' => $request->input('discount_Method', '2'),
+            'tax_rate' => $request->tax_rate, 'shipping' => $request->shipping,
+            'discount_from_points' => $request->discount_from_points,
+        ];
+        $decimals = helpers::price_decimals();
+        // Offline POS: a queued sale keeps the time it was rung up (sent as
+        // offline_created_at when synced), if within the last 7 days.
+        $saleDate = $this->offlineSaleDate($request->input('offline_created_at'));
+
+        // Promotions are re-evaluated from the server's own line subtotals, so the
+        // client can neither fabricate a discount nor lose one it was shown.
+        $calc = SaleGuard::totals($lines, $orderInputs, $decimals);
+        $promotionResult = app(PromotionEngine::class)->applyTo(SaleGuard::promotionContext($lines, $calc['lines']) + [
+            'warehouse_id' => (int) $request->warehouse_id,
+            'code' => $request->input('promotion_code'),
+            'client_id' => $request->input('client_id'),
+            'now' => $saleDate,
+        ]);
+        $promotionDiscount = (float) ($promotionResult['total_discount'] ?? 0);
+        $promotionCodeApplied = trim((string) $request->input('promotion_code', '')) ?: null;
+        $appliedPromotions = $promotionResult['applied'] ?? [];
+        $calc = SaleGuard::totals($lines, $orderInputs + ['promotion_discount' => $promotionDiscount], $decimals);
+        $guard->assertGrandTotal($request->GrandTotal, $calc['GrandTotal']);
+        $grandTotal = $calc['GrandTotal'];
+
         $payments = collect($request->payments);
         $paymentMethodNames = PaymentMethod::whereIn('id', $payments->pluck('payment_method_id'))
             ->pluck('name', 'id')
             ->map(fn ($name) => strtolower(trim($name)));
 
-        // Multi-Pack Selling: a pack line consumes pack_multiplier base units per
-        // pack — reject if that would oversell (unless overselling is allowed).
-        $this->assertPackStockSufficient($request);
-
         // Block overpayment if multiple methods used
-        $totalPaid = $payments->sum('amount');
-        if (count($request->payments) > 1 && $totalPaid > $request->GrandTotal) {
+        $totalPaid = (float) $payments->sum('amount');
+        if (count($request->payments) > 1 && $totalPaid > $grandTotal + 0.000001) {
             return response()->json([
-                'message' => 'Total Paid Exceeds Grand Total',
-                'change_return' => $totalPaid - $request->GrandTotal,
+                'message' => app()->getLocale() === 'en'
+                    ? 'The total paid exceeds the invoice total.'
+                    : 'إجمالي المدفوع أكبر من إجمالي الفاتورة.',
+                'change_return' => $totalPaid - $grandTotal,
             ], 422);
         }
 
@@ -142,66 +203,37 @@ class PosController extends BaseController
             }
         }
 
-        // Optional idempotency key generated on the frontend (crypto.randomUUID).
-        // When provided, we must:
-        //  - avoid creating duplicate sales (and therefore duplicate stock/payments)
-        //  - treat a repeat request with the same UUID as a success that returns the existing sale
-        $saleUuid = $request->input('sale_uuid');
-
-        if ($saleUuid) {
-            $existing = Sale::where('sale_uuid', $saleUuid)->first();
-            if ($existing) {
-                // Short‑circuit: this sale was already created earlier with the same UUID.
-                // Do NOT run stock/payment logic again; simply return a success payload
-                // compatible with the original response shape.
-                return response()->json([
-                    'success' => true,
-                    'id' => $existing->id,
-                    'qbo_sync' => 'skipped',
-                ], 200);
-            }
-        }
-
-        // Re-evaluate promotions server-side so the client can't fabricate a discount.
-        // The frontend sends the cart context; we recompute and persist what *we* see.
-        $promotionResult = app(PromotionEngine::class)->applyTo([
-            'warehouse_id' => (int) $request->warehouse_id,
-            'subtotal'     => (float) ($request->input('promotion_subtotal', 0)),
-            'item_count'   => (int) ($request->input('promotion_item_count', 0)),
-            'product_ids'  => array_map('intval', (array) $request->input('promotion_product_ids', [])),
-            'product_subtotals' => (array) $request->input('promotion_product_subtotals', []),
-            'code'         => $request->input('promotion_code'),
-            'client_id'    => $request->input('client_id'),
-            'now'          => Carbon::now(),
-        ]);
-        $promotionDiscount = (float) ($promotionResult['total_discount'] ?? 0);
-        $promotionCodeApplied = trim((string) $request->input('promotion_code', '')) ?: null;
-        $appliedPromotions = $promotionResult['applied'] ?? [];
-
         try {
-            $sale = \DB::transaction(function () use ($request, $totalPaid, $saleUuid, $promotionDiscount, $promotionCodeApplied, $appliedPromotions, $paymentMethodNames) {
+            $sale = \DB::transaction(function () use ($request, $totalPaid, $saleUuid, $promotionDiscount, $promotionCodeApplied, $appliedPromotions, $paymentMethodNames, $guard, $lines, $calc, $grandTotal, $saleDate) {
                 $helpers = new helpers;
                 $user = Auth::user();
+
+                // Customer row locked for the rest of the sale: points and credit
+                // limit are checked against a balance nobody else can change meanwhile.
+                $client = $guard->lockClient((int) $request->client_id);
+                $points = $guard->pointsDiscount($client, $request->used_points, $request->discount_from_points);
+                $guard->assertCreditLimit($client, $grandTotal - min($totalPaid, $grandTotal));
+
                 // New way: Check user's record_view field (user-level boolean)
                 // Backward compatibility: If record_view is null, fall back to role permission check
                 $view_records = $user->hasRecordView();
                 $order = new Sale;
 
                 $order->is_pos = 1;
-                $order->date = Carbon::now();
-                $order->time = now()->toTimeString();
+                $order->date = $saleDate->toDateString();
+                $order->time = $saleDate->toTimeString();
                 $order->Ref = app('App\Http\Controllers\SalesController')->getNumberOrder();
                 $order->client_id = $request->client_id;
                 $order->warehouse_id = $request->warehouse_id;
                 $order->tax_rate = $request->tax_rate;
-                $order->TaxNet = $request->TaxNet;
+                $order->TaxNet = $calc['TaxNet'];
                 $order->discount = $request->discount;
-                $order->promotion_discount = $promotionDiscount;
+                $order->promotion_discount = $calc['promotion'];
                 $order->promotion_code = $promotionCodeApplied;
                 // Ensure discount_Method is saved correctly: '1' for percentage, '2' for fixed
                 $order->discount_Method = $request->has('discount_Method') ? (string) $request->discount_Method : '2';
                 $order->shipping = $request->shipping;
-                $order->GrandTotal = $request->GrandTotal;
+                $order->GrandTotal = $grandTotal;
                 $order->notes = $request->notes;
                 $order->statut = 'completed';
                 $order->payment_statut = 'unpaid';
@@ -225,7 +257,7 @@ class PosController extends BaseController
                     ]);
                 }
 
-                $data = $request['details'];
+                $data = $lines;
                 $total_points_earned = 0;
 
                 foreach ($data as $key => $value) {
@@ -258,19 +290,18 @@ class PosController extends BaseController
                     // stock movement. Defaults to 1 so non-pack lines are unchanged.
                     $packMultiplier = isset($value['pack_multiplier']) && (float) $value['pack_multiplier'] > 0
                         ? (float) $value['pack_multiplier'] : 1;
-                    $packQty = $value['quantity'] * $packMultiplier;
 
-                    $baseDate = Carbon::now();
+                    $baseDate = $saleDate->copy();
                     $warrantyGuarantee = SaleDetail::computeWarrantyGuaranteeDates($product, $baseDate);
 
                     $orderDetails[] = array_merge([
-                        'date' => Carbon::now(),
+                        'date' => $saleDate->toDateString(),
                         'sale_id' => $order->id,
                         'sale_unit_id' => $value['sale_unit_id'],
                         'quantity' => $value['quantity'],
                         'product_id' => $value['product_id'],
-                        'product_variant_id' => $value['product_variant_id'],
-                        'total' => $value['subtotal'],
+                        'product_variant_id' => SaleStock::variantId($value['product_variant_id'] ?? null),
+                        'total' => $calc['lines'][$key]['subtotal'],
                         'price' => $value['Unit_price'],
                         'TaxNet' => $value['tax_percent'],
                         'tax_method' => $value['tax_method'],
@@ -283,33 +314,13 @@ class PosController extends BaseController
                         'pack_name' => $value['pack_name'] ?? null,
                     ], $warrantyGuarantee);
 
-                    // Stock deduction only applies to non-service items.
-                    // If unit or product_warehouse cannot be resolved, we skip stock adjustment
-                    // but still create the sale; this prevents hard failures for legacy/offline data.
-                    if (! $isService && $unit) {
-                        if ($value['product_variant_id'] !== null) {
-                            $product_warehouse = product_warehouse::where('warehouse_id', $order->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->where('product_variant_id', $value['product_variant_id'])
-                                ->first();
-                        } else {
-                            $product_warehouse = product_warehouse::where('warehouse_id', $order->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-                        }
-
-                        if ($product_warehouse) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse->qte -= $packQty / $unit->operator_value;
-                            } else {
-                                $product_warehouse->qte -= $packQty * $unit->operator_value;
-                            }
-                            $product_warehouse->save();
-                        }
-                    }
                 }
 
                 SaleDetail::insert($orderDetails);
+
+                // Stock: one locked, checked, ledgered move per product/variant
+                // (services are skipped by StockService; overselling only when allowed).
+                app(SaleStock::class)->move((int) $order->warehouse_id, $data, -1, 'sale', $order->id);
 
                 // Pharmacy: for batch-tracked products in the cart, consume batches FEFO.
                 // We keep the bulk insert above for POS speed; only when at least one line is
@@ -375,9 +386,9 @@ class PosController extends BaseController
                         $changeReturn = 0;
 
                         // Adjust if overpaid in single-payment mode
-                        if (count($request->payments) === 1 && $originalAmount > $request->GrandTotal) {
-                            $paymentAmount = $request->GrandTotal;
-                            $changeReturn = $originalAmount - $request->GrandTotal;
+                        if (count($request->payments) === 1 && $originalAmount > $grandTotal) {
+                            $paymentAmount = $grandTotal;
+                            $changeReturn = $originalAmount - $grandTotal;
                         }
 
                         if ($paymentMethodName === 'credit card') {
@@ -447,8 +458,8 @@ class PosController extends BaseController
 
                             } catch (\Stripe\Exception\CardException $e) {
 
-                                // ✅ Correct: Stripe card error → bubble up
-                                throw new \Exception($e->getError()->message);
+                                // Card declined: the processor's reason is meant for the cashier.
+                                throw \Illuminate\Validation\ValidationException::withMessages(['payment' => $e->getError()->message]);
 
                             } catch (\Throwable $e) {
 
@@ -496,34 +507,23 @@ class PosController extends BaseController
                     }
                 }
 
-                $totalPaidAdjusted = min($totalPaid, $request->GrandTotal);
+                $totalPaidAdjusted = min($totalPaid, $grandTotal);
                 $due = $order->GrandTotal - $totalPaidAdjusted;
 
-                // 🪙 Points logic
-                $client = Client::find($request->client_id);
-                $used_points = $request->used_points ?? 0;
-                $discount_from_points = $request->discount_from_points ?? 0;
-                $earned_points = 0;
-
-                if ($client && ($client->is_royalty_eligible == 1 || $client->is_royalty_eligible || $client->is_royalty_eligible === 1)) {
-
-                    // Deduct used points if valid
-                    if ($used_points > 0 && $client->points >= $used_points) {
-                        $client->decrement('points', $used_points);
+                // 🪙 Points: the used points were validated against the locked
+                // balance above (pointsDiscount), so the deduction always happens.
+                $order_used_points = 0;
+                $order_earned_points = 0;
+                $order_discount_from_points = 0;
+                if ($client && $client->is_royalty_eligible) {
+                    if ($points['used'] > 0) {
+                        $client->decrement('points', $points['used']);
                     }
+                    $client->increment('points', $total_points_earned);
 
-                    // Earn points
-                    $earned_points = $total_points_earned;
-
-                    $client->increment('points', $earned_points);
-
-                    $order_used_points = $used_points;
-                    $order_earned_points = $earned_points;
-                    $order_discount_from_points = $discount_from_points;
-                } else {
-                    $order_used_points = 0;
-                    $order_earned_points = 0;
-                    $order_discount_from_points = 0;
+                    $order_used_points = $points['used'];
+                    $order_earned_points = $total_points_earned;
+                    $order_discount_from_points = $points['discount'];
                 }
 
                 $order->update([
@@ -573,9 +573,20 @@ class PosController extends BaseController
                 }
             }
 
+            // Validation (stock, open shift, wallet…) and HTTP errors carry a
+            // message meant for the cashier: let Laravel render them as-is.
+            if ($e instanceof \Illuminate\Validation\ValidationException
+                || $e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface
+                || $e instanceof \Illuminate\Auth\Access\AuthorizationException) {
+                throw $e;
+            }
+            \Log::error('POS sale failed: '.$e->getMessage(), ['exception' => $e]);
+
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => app()->getLocale() === 'en'
+                    ? 'The sale could not be saved. Please try again.'
+                    : 'تعذّر حفظ البيع. حاول مرة أخرى.',
             ], 422);
         }
 
@@ -714,6 +725,22 @@ class PosController extends BaseController
         }
 
         return response()->json($response, 200);
+    }
+
+    /** offline_created_at when it is a real time in the last 7 days, otherwise now. */
+    private function offlineSaleDate(mixed $offlineCreatedAt): Carbon
+    {
+        $now = Carbon::now();
+        if (! is_string($offlineCreatedAt) || trim($offlineCreatedAt) === '') {
+            return $now;
+        }
+        try {
+            $at = Carbon::parse($offlineCreatedAt)->setTimezone($now->getTimezone());
+        } catch (\Throwable $e) {
+            return $now;
+        }
+
+        return $at->betweenIncluded($now->copy()->subDays(7), $now->copy()->addMinutes(5)) ? $at : $now;
     }
 
     public function Send_Email($id)
@@ -1115,354 +1142,6 @@ class PosController extends BaseController
         }, 10);
 
         return response()->json(['success' => true]);
-    }
-
-    // ------------ submit_sale_from_draft --------------\\
-
-    public function submit_sale_from_draft(Request $request)
-    {
-        $this->authorizeForUser($request->user('api'), 'Sales_pos', Sale::class);
-
-        request()->validate([
-            'client_id' => 'required',
-            'warehouse_id' => 'required',
-            'payment.amount' => 'required',
-        ]);
-
-        // Multi-Pack Selling: reject pack lines that would oversell base stock.
-        $this->assertPackStockSufficient($request);
-
-        $draft = DraftSale::findOrFail($request['draft_sale_id']);
-        if ($draft) {
-
-            $sale = \DB::transaction(function () use ($request, $draft) {
-                $helpers = new helpers;
-                $user = Auth::user();
-                // New way: Check user's record_view field (user-level boolean)
-                // Backward compatibility: If record_view is null, fall back to role permission check
-                $order = new Sale;
-
-                $order->is_pos = 1;
-                $order->date = Carbon::now();
-                $order->time = now()->toTimeString();
-                $order->Ref = app('App\Http\Controllers\SalesController')->getNumberOrder();
-                $order->client_id = $request->client_id;
-                $order->warehouse_id = $request->warehouse_id;
-                $order->tax_rate = $request->tax_rate;
-                $order->TaxNet = $request->TaxNet;
-                $order->discount = $request->discount;
-                // Ensure discount_Method is saved correctly: '1' for percentage, '2' for fixed
-                $order->discount_Method = $request->has('discount_Method') ? (string) $request->discount_Method : '2';
-                $order->shipping = $request->shipping;
-                $order->GrandTotal = $request->GrandTotal;
-                $order->notes = $request->notes;
-                $order->statut = 'completed';
-                $order->payment_statut = 'unpaid';
-                $order->user_id = Auth::user()->id;
-
-                $order->save();
-
-                $data = $request['details'];
-                $total_points_earned = 0;
-                foreach ($data as $key => $value) {
-
-                    $product = Product::find($value['product_id']);
-                    $unit = Unit::where('id', $value['sale_unit_id'])->first();
-                    $total_points_earned += $value['quantity'] * $product->points;
-
-                    // Multi-Pack Selling: a selected pack multiplies the base-unit
-                    // stock movement. Defaults to 1 so non-pack lines are unchanged.
-                    $packMultiplier = isset($value['pack_multiplier']) && (float) $value['pack_multiplier'] > 0
-                        ? (float) $value['pack_multiplier'] : 1;
-                    $packQty = $value['quantity'] * $packMultiplier;
-
-                    $baseDate = Carbon::now();
-                    $warrantyGuarantee = SaleDetail::computeWarrantyGuaranteeDates($product, $baseDate);
-
-                    $orderDetails[] = array_merge([
-                        'date' => Carbon::now(),
-                        'sale_id' => $order->id,
-                        'sale_unit_id' => $value['sale_unit_id'],
-                        'quantity' => $value['quantity'],
-                        'product_id' => $value['product_id'],
-                        'product_variant_id' => $value['product_variant_id'],
-                        'total' => $value['subtotal'],
-                        'price' => $value['Unit_price'],
-                        'TaxNet' => $value['tax_percent'],
-                        'tax_method' => $value['tax_method'],
-                        'discount' => $value['discount'],
-                        'discount_method' => $value['discount_Method'],
-                        'imei_number' => $this->resolveImeiString($value),
-                        'price_type' => isset($value['price_type']) ? $value['price_type'] : 'retail',
-                        'product_pack_id' => isset($value['product_pack_id']) && $value['product_pack_id'] ? (int) $value['product_pack_id'] : null,
-                        'pack_multiplier' => $packMultiplier,
-                        'pack_name' => $value['pack_name'] ?? null,
-                    ], $warrantyGuarantee);
-
-                    if ($value['product_variant_id'] !== null) {
-                        $product_warehouse = product_warehouse::where('warehouse_id', $order->warehouse_id)
-                            ->where('product_id', $value['product_id'])->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse->qte -= $packQty / $unit->operator_value;
-                            } else {
-                                $product_warehouse->qte -= $packQty * $unit->operator_value;
-                            }
-                            $product_warehouse->save();
-                        }
-
-                    } else {
-                        $product_warehouse = product_warehouse::where('warehouse_id', $order->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->first();
-                        if ($unit && $product_warehouse) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse->qte -= $packQty / $unit->operator_value;
-                            } else {
-                                $product_warehouse->qte -= $packQty * $unit->operator_value;
-                            }
-                            $product_warehouse->save();
-                        }
-                    }
-                }
-
-                SaleDetail::insert($orderDetails);
-
-                // Serial / IMEI: mark selected serials as sold.
-                $serialService = app(SerialNumberService::class);
-                if ($serialService->isSupported()) {
-                    $persistedSerials = SaleDetail::where('sale_id', $order->id)
-                        ->orderBy('id', 'asc')
-                        ->get();
-                    foreach (array_values($data) as $i => $row) {
-                        $detail = $persistedSerials->get($i);
-                        if (! $detail) {
-                            continue;
-                        }
-                        $serialService->sellOnSale($order, $detail, $row['serial_numbers'] ?? null);
-                    }
-                }
-
-                $sale = Sale::findOrFail($order->id);
-
-                try {
-
-                    $request->merge(['amount' => min(max(0, (float) $request['amount']), max(0, $sale->GrandTotal - $sale->paid_amount))]);
-                    $total_paid = $sale->paid_amount + $request['amount'];
-                    $due = $sale->GrandTotal - $total_paid;
-
-                    if ($due === 0.0 || $due < 0.0) {
-                        $payment_statut = 'paid';
-                    } elseif ($due != $sale->GrandTotal) {
-                        $payment_statut = 'partial';
-                    } elseif ($due == $sale->GrandTotal) {
-                        $payment_statut = 'unpaid';
-                    }
-
-                    if ($request['amount'] > 0) {
-                        $paymentMethod = PaymentMethod::findOrFail($request->payment['payment_method_id']);
-                        $paymentContext = app(CashRegisterService::class)->paymentContext(
-                            $request->user('api'), (int) $order->warehouse_id, $paymentMethod,
-                            !empty($request->payment['account_id']) ? (int) $request->payment['account_id'] : null
-                        );
-                        $paymentMethodName = $paymentMethod->name;
-                        if (strtolower(trim((string) $paymentMethodName)) === 'credit card') {
-
-                            $Client = Client::whereId($request->client_id)->first();
-                            Stripe\Stripe::setApiKey(config('app.STRIPE_SECRET'));
-
-                            // Always require a fresh card token for each transaction.
-                            if (! $request->token) {
-                                throw new \Exception('Stripe card token is missing');
-                            }
-
-                            // Optionally reuse the Stripe customer, but never reuse a saved card without a new token.
-                            $PaymentWithCreditCard = PaymentWithCreditCard::where('customer_id', $request->client_id)->first();
-
-                            if (! $PaymentWithCreditCard) {
-                                // Create a new customer and charge with the provided card token
-                                $customer = \Stripe\Customer::create([
-                                    'source' => $request->token,
-                                    'email' => $Client->email,
-                                    'name' => $Client->name,
-                                ]);
-
-                                $charge = \Stripe\Charge::create([
-                                    'amount' => $request['amount'] * 100,
-                                    'currency' => strtolower(\App\Models\Currency::RETAIL_CODE),
-                                    'customer' => $customer->id,
-                                ]);
-
-                                $PaymentCard['customer_stripe_id'] = $customer->id;
-                            } else {
-                                // Reuse the Stripe customer but attach/charge using the new card token
-                                $customer_id = $PaymentWithCreditCard->customer_stripe_id;
-
-                                // Attach new card source to existing customer
-                                $card = \Stripe\Customer::createSource(
-                                    $customer_id,
-                                    [
-                                        'source' => $request->token,
-                                    ]
-                                );
-
-                                $charge = \Stripe\Charge::create([
-                                    'amount' => $request['amount'] * 100,
-                                    'currency' => strtolower(\App\Models\Currency::RETAIL_CODE),
-                                    'customer' => $customer_id,
-                                    'source' => $card->id,
-                                ]);
-
-                                $PaymentCard['customer_stripe_id'] = $customer_id;
-                            }
-
-                            $PaymentSale = app(CashRegisterService::class)->postSalePayment([
-                                'sale_id' => $order->id,
-                                'Ref' => app('App\Http\Controllers\PaymentSalesController')->getNumberOrder(),
-                                'date' => Carbon::now(),
-                                'payment_method_id' => $request->payment['payment_method_id'],
-                                'montant' => $request['amount'],
-                                'change' => $request['change'],
-                                'notes' => $request->payment['notes'] ?? null,
-                                'user_id' => Auth::user()->id,
-                            ], $paymentContext);
-
-                            $sale->update([
-                                'paid_amount' => $total_paid,
-                                'payment_statut' => $payment_statut,
-                            ]);
-
-                            $PaymentCard['customer_id'] = $request->client_id;
-                            $PaymentCard['payment_id'] = $PaymentSale->id;
-                            $PaymentCard['charge_id'] = $charge->id;
-                            PaymentWithCreditCard::create($PaymentCard);
-
-                            // Paying Method Cash
-                        } else {
-
-                            app(CashRegisterService::class)->postSalePayment([
-                                'sale_id' => $order->id,
-                                'Ref' => app('App\Http\Controllers\PaymentSalesController')->getNumberOrder(),
-                                'date' => Carbon::now(),
-                                'payment_method_id' => $request->payment['payment_method_id'],
-                                'montant' => $request['amount'],
-                                'change' => $request['change'],
-                                'notes' => $request->payment['notes'] ?? null,
-                                'user_id' => Auth::user()->id,
-                            ], $paymentContext);
-
-                            $sale->update([
-                                'paid_amount' => $total_paid,
-                                'payment_statut' => $payment_statut,
-                            ]);
-                        }
-
-                    }
-
-                } catch (Exception $e) {
-                    return response()->json(['message' => $e->getMessage()], 500);
-                }
-
-                // 🪙 Points logic
-                $client = Client::find($request->client_id);
-                $used_points = $request->used_points ?? 0;
-                $discount_from_points = $request->discount_from_points ?? 0;
-                $earned_points = 0;
-
-                if ($client && ($client->is_royalty_eligible == 1 || $client->is_royalty_eligible || $client->is_royalty_eligible === 1)) {
-
-                    // Deduct used points if valid
-                    if ($used_points > 0 && $client->points >= $used_points) {
-                        $client->decrement('points', $used_points);
-                    }
-
-                    // Earn points
-                    $earned_points = $total_points_earned;
-
-                    $client->increment('points', $earned_points);
-
-                    $order_used_points = $used_points;
-                    $order_earned_points = $earned_points;
-                    $order_discount_from_points = $discount_from_points;
-                } else {
-                    $order_used_points = 0;
-                    $order_earned_points = 0;
-                    $order_discount_from_points = 0;
-                }
-
-                $order->update([
-                    'used_points' => $order_used_points,
-                    'earned_points' => $order_earned_points,
-                    'discount_from_points' => $order_discount_from_points,
-                ]);
-
-                $draft->details()->delete();
-                $draft->update([
-                    'deleted_at' => Carbon::now(),
-                ]);
-
-                return $order;
-
-            }, 10);
-
-            // ============================ END TRANSACTION ============================
-
-            // ---------- AFTER COMMIT: QBO sync (best effort, non-blocking) ----------
-            $qboSync = 'skipped';
-            try {
-                if (class_exists(\App\Jobs\SyncSaleToQuickBooks::class)) {
-                    \App\Jobs\SyncSaleToQuickBooks::dispatch($sale->id)->afterCommit();
-                    $qboSync = 'queued';
-                } else {
-                    $sale->load(['saleDetails.product', 'client']);
-                    /** @var \App\Services\QuickBooksService $qb */
-                    $qb = app(\App\Services\QuickBooksService::class);
-
-                    $res = ! empty($sale->quickbooks_invoice_id)
-                        ? $qb->updateInvoice($sale)
-                        : $qb->createInvoice($sale);
-
-                    if (! ($res['ok'] ?? false)) {
-                        \Log::warning('QBO sync failed (submit_sale_from_draft)', [
-                            'sale_id' => $sale->id,
-                            'error' => $res['error'] ?? 'unknown',
-                            'http' => $res['http'] ?? null,
-                            'body' => $res['body'] ?? null,
-                        ]);
-                        $sale->update([
-                            'quickbooks_sync_error' => substr(($res['error'] ?? '').' '.($res['body'] ?? ''), 0, 65000),
-                        ]);
-                        $qboSync = 'failed';
-                    } else {
-                        $sale->update([
-                            'quickbooks_invoice_id' => $sale->quickbooks_invoice_id ?: ($res['id'] ?? null),
-                            'quickbooks_realm_id' => $res['realm'] ?? ($sale->quickbooks_realm_id ?? null),
-                            'quickbooks_synced_at' => now(),
-                            'quickbooks_sync_error' => null,
-                        ]);
-                        $qboSync = 'ok';
-                    }
-                }
-            } catch (\Throwable $e) {
-                \Log::warning('QuickBooks sync failed (non-blocking from draft): '.$e->getMessage(), [
-                    'sale_id' => $sale->id,
-                    'trace' => $e->getTraceAsString(),
-                ]);
-                $qboSync = 'failed';
-            }
-
-            return response()->json([
-                'success' => true,
-                'id' => $sale->id,
-                'qbo_sync' => $qboSync, // ok | queued | failed | skipped
-            ]);
-
-        } else {
-            return response()->json(['success' => false], 404);
-        }
-
     }
 
     // --------------------- data_draft_convert_sale ------------------------\\
@@ -2207,89 +1886,5 @@ class PosController extends BaseController
         }
 
         return $code;
-    }
-
-    /**
-     * Multi-Pack Selling stock guard.
-     *
-     * A pack line removes `quantity × pack_multiplier` base units (then the unit
-     * operator) from stock. If overselling is disabled, reject any pack line
-     * (pack_multiplier > 1) that would drive a managed-stock product negative,
-     * so a "pack of 4" can't be sold when only 1 piece is on hand. Non-pack
-     * lines are untouched (the existing frontend guard already covers them).
-     *
-     * @throws \Illuminate\Validation\ValidationException
-     */
-    protected function assertPackStockSufficient(Request $request): void
-    {
-        $mpSetting = Setting::whereNull('deleted_at')->first();
-        if ((bool) ($mpSetting->allow_overselling ?? false)) {
-            return; // overselling permitted by the global Features switch
-        }
-        if (! (bool) ($mpSetting->enable_multi_pack_selling ?? false)) {
-            return; // feature off
-        }
-
-        $warehouseId = $request->warehouse_id;
-        $errors = [];
-
-        foreach ((array) $request['details'] as $value) {
-            $mult = isset($value['pack_multiplier']) && (float) $value['pack_multiplier'] > 0
-                ? (float) $value['pack_multiplier'] : 1;
-            if ($mult <= 1) {
-                continue; // only validate real packs
-            }
-            if (isset($value['product_type']) && $value['product_type'] === 'is_service') {
-                continue;
-            }
-
-            $product = Product::find($value['product_id']);
-            if (! $product) {
-                continue;
-            }
-
-            $pwQuery = product_warehouse::whereNull('deleted_at')
-                ->where('warehouse_id', $warehouseId)
-                ->where('product_id', $value['product_id']);
-            if (! empty($value['product_variant_id'])) {
-                $pwQuery->where('product_variant_id', $value['product_variant_id']);
-            } else {
-                $pwQuery->whereNull('product_variant_id');
-            }
-            $pw = $pwQuery->first();
-
-            // Only managed-stock lines can oversell; skip otherwise (manage_stock
-            // lives on the product_warehouse row, not on products).
-            if (! $pw || ! $pw->manage_stock) {
-                continue;
-            }
-
-            // Resolve the sale unit (explicit, else product default).
-            $unit = ! empty($value['sale_unit_id']) ? Unit::find($value['sale_unit_id']) : null;
-            if (! $unit) {
-                $unit = optional(Product::with('unitSale')->find($value['product_id']))->unitSale;
-            }
-            $opv = (float) ($unit->operator_value ?? 1) ?: 1;
-            $packQty = (float) $value['quantity'] * $mult;
-            $required = ($unit && $unit->operator === '/') ? ($packQty / $opv) : ($packQty * $opv);
-            $available = (float) $pw->qte;
-
-            if ($required > $available + 1e-9) {
-                $name = $product->name ?? ('#'.$value['product_id']);
-                $packName = isset($value['pack_name']) && $value['pack_name'] !== '' ? $value['pack_name'] : ('×'.$mult);
-                $errors[] = $name.' ('.$packName.'): needs '.$this->trimNumber($required)
-                    .' but only '.$this->trimNumber($available).' in stock.';
-            }
-        }
-
-        if (! empty($errors)) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['pack_stock' => $errors]);
-        }
-    }
-
-    /** Format a stock figure without trailing zeros for error messages. */
-    protected function trimNumber($n): string
-    {
-        return rtrim(rtrim(number_format((float) $n, 3, '.', ''), '0'), '.');
     }
 }

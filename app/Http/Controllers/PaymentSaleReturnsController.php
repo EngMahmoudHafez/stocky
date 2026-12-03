@@ -194,13 +194,20 @@ class PaymentSaleReturnsController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'create', PaymentSaleReturns::class);
 
+        request()->validate([
+            'sale_return_id' => 'required|integer',
+            'montant' => 'required|numeric|min:0',
+            'payment_method_id' => 'required|integer|exists:payment_methods,id',
+        ]);
+
         if ($request['montant'] > 0) {
             \DB::transaction(function () use ($request) {
                 $user = Auth::user();
                 // New way: Check user's record_view field (user-level boolean)
                 // Backward compatibility: If record_view is null, fall back to role permission check
                 $view_records = $user->hasRecordView();
-                $SaleReturn = SaleReturn::findOrFail($request['sale_return_id']);
+                // Locked: two refunds of the same return are checked one after the other.
+                $SaleReturn = SaleReturn::whereNull('deleted_at')->lockForUpdate()->findOrFail($request['sale_return_id']);
 
                 // Check If User Has Permission view All Records
                 if (! $view_records) {
@@ -208,16 +215,18 @@ class PaymentSaleReturnsController extends BaseController
                     $this->authorizeForUser($request->user('api'), 'check_record', $SaleReturn);
                 }
 
-                $total_paid = $SaleReturn->paid_amount + $request['montant'];
-                $due = $SaleReturn->GrandTotal - $total_paid;
-
-                if ($due === 0.0 || $due < 0.0) {
-                    $payment_statut = 'paid';
-                } elseif ($due !== $SaleReturn->GrandTotal) {
-                    $payment_statut = 'partial';
-                } elseif ($due === $SaleReturn->GrandTotal) {
-                    $payment_statut = 'unpaid';
+                // Never refund more than the return still owes the customer.
+                $amount = round((float) $request['montant'], 2);
+                $stillDue = round((float) $SaleReturn->GrandTotal - (float) $SaleReturn->paid_amount, 2);
+                if ($amount > $stillDue + 0.000001) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['montant' => app()->getLocale() === 'en'
+                        ? 'The refund is more than the return still owes ('.number_format(max($stillDue, 0), 2, '.', '').').'
+                        : 'مبلغ الاسترداد أكبر من المتبقي للعميل في هذا المرتجع ('.number_format(max($stillDue, 0), 2, '.', '').').']);
                 }
+
+                $total_paid = (float) $SaleReturn->paid_amount + $amount;
+                $due = (float) $SaleReturn->GrandTotal - $total_paid;
+                $payment_statut = $due <= 0.000001 ? 'paid' : ($total_paid > 0 ? 'partial' : 'unpaid');
 
                 $paymentContext = app(\App\Services\CashRegisterService::class)->paymentContext($user, (int) $SaleReturn->warehouse_id,
                     \App\Models\PaymentMethod::findOrFail($request['payment_method_id']),
@@ -228,8 +237,8 @@ class PaymentSaleReturnsController extends BaseController
                     'Ref' => $this->getNumberOrder(),
                     'date' => $request['date'],
                     'payment_method_id' => $request['payment_method_id'],
-                    'montant' => $request['montant'],
-                    'change' => $request['change'],
+                    'montant' => $amount,
+                    'change' => $request['change'] ?? 0,
                     'notes' => $request['notes'],
                     'user_id' => Auth::user()->id,
                 ], $paymentContext);

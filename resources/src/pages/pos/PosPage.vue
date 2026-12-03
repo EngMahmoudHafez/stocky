@@ -1120,6 +1120,7 @@
     :stripe-key="stripe_key"
     :discount-from-points="discount_from_points"
     :used-points="used_points"
+    :promotion-code="(promotionCode || '').trim() || null"
     :draft-sale-id="draft_sale_id"
     :client-credit-limit="selectedClientCreditLimit"
     :client-net-balance="selectedClientNetBalance"
@@ -1132,6 +1133,7 @@
   <pos-return-modal
     ref="posReturnModal"
     :warehouse-id="sale.warehouse_id"
+    :payment-methods="payment_methods"
     :currency="currentUser.currency"
     @return-success="onReturnSuccess"
   />
@@ -3431,6 +3433,7 @@ import CustomFieldsForm from "../../pos-compat/CustomFieldsForm.vue";
 import SerialNumbersField from "../../pos-compat/SerialNumbersField.vue";
 import QrcodeScanner from "../../pos-compat/QrcodeScanner";
 import LucideIcon from "../../pos-compat/LucideIcon.vue";
+import { recomputeLine } from "../../lib/lineCalc";
 import { Fire } from "../../pos-compat/bv";
 import "../../pos-compat/bootstrap-subset.scss";
 import "vue-select/dist/vue-select.css";
@@ -4908,248 +4911,8 @@ export default {
         });
     },
 
-    // ==================== PAYMENT METHODS ====================
-    Submit_Payment() {
-      NProgress.start();
-      NProgress.set(0.1);
-
-      const total    = parseFloat(this.totalPaid);
-      const due      = parseFloat(this.GrandTotal.toFixed(this.priceDecimals));
-      const multi    = this.paymentLines.length > 1;
-
-      if (multi && total > due) {
-        NProgress.done();
-        this.makeToast(
-          "warning",
-          this.$t("TotalPaidExceedsGrandTotalForMultiPayment"),
-          this.$t("Warning")
-        );
-        return;
-      }
-
-      this.CreatePOS();
-    },
-
-    CreatePOS() {
-      NProgress.start();
-      NProgress.set(0.1);
-      if (this.paymentLines.length > 1 && this.totalPaid > this.GrandTotal) {
-        this.makeToast(
-          "warning",
-          this.$t("TotalPaidExceedsGrandTotalForMultiPayment"),
-          this.$t("Warning")
-        );
-        NProgress.done();
-        return;
-      }
-
-      // Credit Limit Validation (0 means no limit)
-      // Only applies when this sale is adding new credit (paid amount < sale total)
-      if (this.selectedClientId && this.selectedClientCreditLimit > 0) {
-        const total = parseFloat(this.totalPaid);
-        const due = parseFloat(this.GrandTotal.toFixed(this.priceDecimals));
-
-        if (total < due) {
-          // Calculate the new due amount after this sale
-          const currentDue = parseFloat(this.selectedClientNetBalance || 0);
-          const newSaleDue = due - total; // Remaining due from this sale
-          const newTotalDue = currentDue + newSaleDue;
-
-          if (newTotalDue > this.selectedClientCreditLimit) {
-            NProgress.done();
-            const exceededAmount = newTotalDue - this.selectedClientCreditLimit;
-            this.makeToast(
-              "danger",
-              this.$t("Credit_Limit_Exceeded") + ": " + 
-              this.formatPriceWithCurrentCurrency(exceededAmount, 2) + " " + 
-              this.$t("exceeds_credit_limit_of") + " " + 
-              this.formatPriceWithCurrentCurrency(this.selectedClientCreditLimit, 2),
-              this.$t("Warning")
-            );
-            return;
-          }
-        }
-      }
-
-      const anyNewCard = this.paymentLines.some(
-        p => (p.payment_method_id === '1' || p.payment_method_id === 1) && this.is_new_credit_card
-      );
-
-      if (anyNewCard) {
-        if (this.stripe_key !== '') {
-          this.processPayment();
-        } else {
-          this.makeToast(
-            'danger',
-            this.$t('credit_card_account_not_available'),
-            this.$t('Failed')
-          );
-          NProgress.done();
-        }
-      } else {
-        this.paymentProcessing = true;
-        axios
-          .post("pos/create_pos", {
-            client_id: this.selectedClientId,
-            warehouse_id: this.sale.warehouse_id,
-            tax_rate: this.sale.tax_rate?this.sale.tax_rate:0,
-            TaxNet: this.sale.TaxNet?this.sale.TaxNet:0,
-            discount: this.sale.discount?this.sale.discount:0,
-            discount_Method: String(this.sale.discount_Method || '2'), // Ensure it's always a string: '1' for percentage, '2' for fixed
-            shipping: this.sale.shipping?this.sale.shipping:0,
-            notes: this.sale.notes,
-            details: this.buildSubmitDetails(),
-            GrandTotal: this.GrandTotal,
-            payments: this.paymentLines,
-            send_email: this.sendEmail,
-            send_sms: this.sendSMS,
-            account_id: this.selectedAccount,
-            payment_note: this.globalPaymentNote || '',
-            is_new_credit_card: this.is_new_credit_card,
-            selectedCard: this.selectedCard,
-            card_id: this.card_id,
-            discount_from_points: this.discount_from_points,
-            used_points: this.used_points,
-            draft_sale_id: this.draft_sale_id || undefined,
-            // Cart context for server-side promotion re-evaluation; the backend
-            // recomputes the discount itself and records promotion_usages rows.
-            promotion_code: this.promotionCode || null,
-            promotion_subtotal: Number(this.total || 0),
-            promotion_item_count: this.details.reduce((n, d) => n + Number(d.quantity || 0), 0),
-            promotion_product_ids: this.details.map(d => Number(d.product_id)).filter(Boolean),
-            promotion_product_subtotals: this.buildPromotionProductSubtotals(),
-          })
-          .then(response => {
-            if (response.data.success === true) {
-              NProgress.done();
-              this.paymentProcessing = false;
-              const saleId = response.data.id;
-              const draftId = this.draft_sale_id;
-              // Patch in-memory stock with the server-authoritative values
-              // for the items we just sold so the grid updates without a
-              // full product reload.
-              try {
-                this.applyStockUpdate(response.data.updated_stock, response.data.server_time);
-              } catch (e) {}
-              const afterCleanup = () => {
-                this.last_sale_id = saleId;
-                this.Invoice_POS(saleId);
-                this.$bvModal.hide("Add_Payment");
-                this.Reset_Pos();
-              };
-              if (draftId) {
-                axios.delete("remove_draft_sale/" + draftId)
-                  .then(() => { try { Fire.$emit("event_delete_draft_sale"); } catch(e) {} })
-                  .catch(() => {})
-                  .finally(() => { this.draft_sale_id = ''; afterCleanup(); });
-              } else {
-                afterCleanup();
-              }
-            }
-          })
-          .catch(error => {
-            NProgress.done();
-            this.paymentProcessing = false;
-            this.makeToast("danger", this.$t("InvalidData"), this.$t("Failed"));
-          });
-      }
-    },
-
-    async processPayment() {
-      this.paymentProcessing = true;
-
-      const { paymentMethod, error } = await this.stripe.createPaymentMethod({
-        type: "card",
-        card: this.cardElement,
-        billing_details: {
-          name: this.client_name || "",
-        },
-      });
-
-      if (error) {
-        this.paymentProcessing = false;
-        NProgress.done();
-        this.makeToast("danger", this.$t("InvalidData"), this.$t("Failed"));
-      } else {
-        // Attach the Stripe Payment Method ID (pm_...) to all credit‑card lines
-        const paymentsWithMethod = this.paymentLines.map(p => {
-          if (p.payment_method_id === "1" || p.payment_method_id === 1) {
-            return {
-              ...p,
-              payment_method_id_stripe: paymentMethod.id,
-            };
-          }
-          return p;
-        });
-
-        axios
-          .post("pos/create_pos", {
-            client_id: this.selectedClientId,
-            warehouse_id: this.sale.warehouse_id,
-            tax_rate: this.sale.tax_rate ? this.sale.tax_rate : 0,
-            TaxNet: this.sale.TaxNet ? this.sale.TaxNet : 0,
-            discount: this.sale.discount ? this.sale.discount : 0,
-            shipping: this.sale.shipping ? this.sale.shipping : 0,
-            details: this.buildSubmitDetails(),
-            GrandTotal: this.GrandTotal,
-            notes: this.sale.notes,
-            payments: paymentsWithMethod,
-            send_email: this.sendEmail,
-            send_sms: this.sendSMS,
-            account_id: this.selectedAccount,
-            payment_note: this.globalPaymentNote || "",
-            is_new_credit_card: this.is_new_credit_card,
-            selectedCard: this.selectedCard,
-            card_id: this.card_id,
-            discount_from_points: this.discount_from_points,
-            used_points: this.used_points,
-            draft_sale_id: this.draft_sale_id || undefined,
-            promotion_code: this.promotionCode || null,
-            promotion_subtotal: Number(this.total || 0),
-            promotion_item_count: this.details.reduce((n, d) => n + Number(d.quantity || 0), 0),
-            promotion_product_ids: this.details.map(d => Number(d.product_id)).filter(Boolean),
-            promotion_product_subtotals: this.buildPromotionProductSubtotals(),
-          })
-          .then(response => {
-            this.paymentProcessing = false;
-            if (response.data.success === true) {
-              NProgress.done();
-              const saleId = response.data.id;
-              const draftId = this.draft_sale_id;
-              try {
-                this.applyStockUpdate(response.data.updated_stock, response.data.server_time);
-              } catch (e) {}
-              const afterCleanup = () => {
-                this.last_sale_id = saleId;
-                this.Invoice_POS(saleId);
-                this.$bvModal.hide("Add_Payment");
-                this.Reset_Pos();
-              };
-              if (draftId) {
-                axios
-                  .delete("remove_draft_sale/" + draftId)
-                  .then(() => {
-                    try {
-                      Fire.$emit("event_delete_draft_sale");
-                    } catch (e) {}
-                  })
-                  .catch(() => {})
-                  .finally(() => {
-                    this.draft_sale_id = "";
-                    afterCleanup();
-                  });
-              } else {
-                afterCleanup();
-              }
-            }
-          })
-          .catch(error => {
-            this.paymentProcessing = false;
-            NProgress.done();
-            this.makeToast("danger", this.$t("InvalidData"), this.$t("Failed"));
-          });
-      }
-    },
+    // Payment goes through ModernPaymentModal (CreatePOS / processPayment there);
+    // the legacy Submit_Payment / CreatePOS / processPayment copies were unreachable.
 
     // ==================== UTILITY & CALCULATION METHODS ====================
     formatNumber(number, dec) {
@@ -5215,11 +4978,22 @@ export default {
     CalculTotal() {
       this.total = 0;
       for (var i = 0; i < this.details.length; i++) {
-        var tax = this.details[i].taxe * this.details[i].quantity;
-        this.details[i].subtotal = parseFloat(
-          this.details[i].quantity * this.details[i].Net_price + tax
-        );
-        this.total = parseFloat(this.total + this.details[i].subtotal);
+        // Same line maths as the server (lib/lineCalc.js): the server recomputes
+        // every total and refuses the sale when ours differs by more than 0.01.
+        // Lines from some paths (drafts, products without a discount method)
+        // lack the method keys: default them the way the cart always showed
+        // them (fixed discount, tax exclusive) so the payload carries them.
+        const line = this.details[i];
+        if (line.discount_Method === undefined || line.discount_Method === null || line.discount_Method === '') {
+          line.discount_Method = (line.discount_method !== undefined && line.discount_method !== null && line.discount_method !== '')
+            ? String(line.discount_method) : '2';
+        }
+        if (line.tax_method === undefined || line.tax_method === null || line.tax_method === '') {
+          line.tax_method = '1';
+        }
+        recomputeLine(line);
+        this.details[i].Total_price = parseFloat(this.details[i].Net_price + this.details[i].taxe);
+        this.total = parseFloat((this.total + this.details[i].subtotal).toFixed(2));
       }
       // Calculate discount based on type (backward compatible: default to fixed if not set)
       const discountMethod = String(this.sale.discount_Method || '2');
@@ -5252,10 +5026,10 @@ export default {
         (this.total - discountAmount - promoDiscount).toFixed(this.priceDecimals)
       );
       this.sale.TaxNet = parseFloat(
-        (total_without_discount * this.sale.tax_rate) / 100
+        ((total_without_discount * (Number(this.sale.tax_rate) || 0)) / 100).toFixed(6)
       );
       this.GrandTotal = parseFloat(
-        total_without_discount + this.sale.TaxNet + this.sale.shipping
+        total_without_discount + this.sale.TaxNet + (Number(this.sale.shipping) || 0)
       );
     var grand_total =  this.GrandTotal.toFixed(this.priceDecimals);
     this.GrandTotal = parseFloat(grand_total);
@@ -5379,16 +5153,20 @@ export default {
           const data = response && response.data ? response.data : {};
           if (data.ok) {
             this.promotionCodeStatus = "ok";
-            this.promotionCodeMessage = (data.promotion && data.promotion.name) || "Code applied";
+            this.promotionCodeMessage = (data.promotion && data.promotion.name)
+              || (this.$i18n.locale === 'en' ? "Code applied" : "تم تطبيق الكود");
             this.Refresh_Promotions();
           } else {
+            // The engine's reason is English-only: show it only in English.
             this.promotionCodeStatus = "error";
-            this.promotionCodeMessage = data.reason || "Invalid code";
+            this.promotionCodeMessage = this.$i18n.locale === 'en'
+              ? (data.reason || "Invalid code")
+              : "كود الخصم غير صالح";
           }
         })
         .catch(() => {
           this.promotionCodeStatus = "error";
-          this.promotionCodeMessage = "Invalid code";
+          this.promotionCodeMessage = this.$i18n.locale === 'en' ? "Invalid code" : "كود الخصم غير صالح";
         });
     },
 
@@ -9473,6 +9251,9 @@ export default {
               ...basePayload,
               // Include offline_id so backend can optionally enforce idempotency
               offline_id: sale.id,
+              // When the sale was rung up: the server dates the invoice with it
+              // (if within the last 7 days) instead of the sync time.
+              offline_created_at: basePayload.offline_created_at || sale.createdAt || null,
               details: normalizedDetails,
             };
 

@@ -319,6 +319,7 @@ import axios from "./axios";
 import { bvToast } from "./bv";
 import { posCompatComponents } from "./components";
 import Util from "./util";
+import { serverMessage } from "./serverError";
 import { getPriceDecimals } from "./priceFormat";
 import { receiptFontHeadTags, whenPrintFontsReady } from "../lib/receiptFont";
 export default {
@@ -337,6 +338,9 @@ export default {
     grandTotal: { type: Number, default: 0 },
     discountFromPoints: { type: Number, default: 0 },
     usedPoints: { type: Number, default: 0 },
+    // Promotion code accepted in the cart (the server re-evaluates every
+    // promotion from the lines; automatic ones need no code).
+    promotionCode: { type: String, default: null },
     // Client credit control
     clientCreditLimit: { type: Number, default: 0 },
     clientNetBalance: { type: Number, default: 0 },
@@ -947,7 +951,8 @@ export default {
           discount_from_points: this.discountFromPoints || 0,
           used_points: this.usedPoints || 0,
           draft_sale_id: this.draftSaleId || null,
-          sale_uuid: saleUuid || null
+          sale_uuid: saleUuid || null,
+          promotion_code: this.promotionCode || null
         };
 
         const response = await axios.post(this.createPosUrl, payload);
@@ -970,14 +975,20 @@ export default {
           this.$refs.paymentModal && this.$refs.paymentModal.hide && this.$refs.paymentModal.hide();
         } else {
           if (typeof NProgress !== 'undefined') NProgress.done();
-          this.makeToast('danger', this.$t ? this.$t('InvalidData') : 'Invalid data', this.$t ? this.$t('Failed') : 'Failed');
+          this.makeToast('danger', this.saleError({ response }), this.$t ? this.$t('Failed') : 'Failed');
         }
       } catch (e) {
         this.paymentProcessing = false;
         this.isSubmitting = false;
         if (typeof NProgress !== 'undefined') NProgress.done();
-        this.makeToast('danger', this.$t ? this.$t('InvalidData') : 'Invalid data', this.$t ? this.$t('Failed') : 'Failed');
+        this.makeToast('danger', this.saleError(e), this.$t ? this.$t('Failed') : 'Failed');
       }
+    },
+
+    // The server's reason (no open shift, not enough stock, total changed,
+    // credit limit…) instead of a generic "Invalid data".
+    saleError(error) {
+      return serverMessage(error, this.$t ? this.$t('InvalidData') : 'Invalid data');
     },
 
     //----------------------------------Create POS (mirror old, with offline queue) ------------------------------\\
@@ -1073,6 +1084,7 @@ export default {
           used_points: this.usedPoints || 0,
           draft_sale_id: this.draftSaleId || null,
           sale_uuid: saleUuid || null,
+          promotion_code: this.promotionCode || null,
           // Kitchen routing: only 'send' creates a kitchen ticket on the server (and only
           // when the feature is enabled). 'none' / 'later' leave the sales flow untouched.
           kitchen_action: this.kitchenEnabled ? this.kitchenAction : 'none'
@@ -1165,7 +1177,7 @@ export default {
           if (typeof NProgress !== 'undefined') NProgress.done();
           this.paymentProcessing = false;
           this.isSubmitting = false;
-          this.makeToast('danger', this.$t ? this.$t('InvalidData') : 'Invalid data', this.$t ? this.$t('Failed') : 'Failed');
+          this.makeToast('danger', this.saleError({ response }), this.$t ? this.$t('Failed') : 'Failed');
         }
       } catch (error) {
         if (typeof NProgress !== 'undefined') NProgress.done();
@@ -1182,7 +1194,7 @@ export default {
             : 'Network error, please try again.';
           this.makeToast && this.makeToast('danger', msg, this.$t ? this.$t('Failed') : 'Failed');
         } else {
-          this.makeToast('danger', this.$t ? this.$t('InvalidData') : 'Invalid data', this.$t ? this.$t('Failed') : 'Failed');
+          this.makeToast('danger', this.saleError(error), this.$t ? this.$t('Failed') : 'Failed');
         }
       }
     },
