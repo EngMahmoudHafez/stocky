@@ -110,6 +110,21 @@ class FinanceCommissionTest extends FinanceTestCase
         $this->assertSame('pending', $rows[1]->status);
     }
 
+    public function test_deactivating_an_agent_does_not_claw_back_their_commission(): void
+    {
+        $this->rule();
+        $sale = $this->agentSale();
+        $this->service()->calculateForSale($sale);
+        DB::table('sale_commissions')->where('sale_id', $sale->id)->update(['status' => 'paid']);
+        DB::table('sales_agents')->where('id', $this->agent)->update(['is_active' => 0]);
+
+        DB::table('sales')->where('id', $sale->id)->update(['paid_amount' => 1190]); // a late payment
+        $this->service()->recalculate($sale->fresh());
+
+        $this->assertCount(1, $this->commissions($sale->id));
+        $this->assertEquals(100, $this->commissions($sale->id)->sum('commission_amount'));
+    }
+
     public function test_reversing_a_deleted_sale_removes_pending_and_claws_back_paid(): void
     {
         $this->rule();

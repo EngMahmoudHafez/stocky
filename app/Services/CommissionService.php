@@ -66,13 +66,16 @@ class CommissionService
         $targets = [];
         $agent = $this->resolveAgentForSale($sale);
 
-        // Rules that already produced a row keep being evaluated (with their own
-        // rule, even if since deactivated) so a return can claw them back.
+        // Rules that already produced a row keep being evaluated with their own rule
+        // and agent, even if either was deactivated since: deactivating an agent
+        // must not claw back what they earned; only a sale change (return, edit,
+        // delete, another agent on the sale) does.
+        $ownerId = $this->saleAgentId($sale);
         $existing = SaleCommission::where('sale_id', $sale->id)->get(['commission_rule_id', 'sales_agent_id'])->toBase()->unique(fn ($r) => $r->commission_rule_id.':'.$r->sales_agent_id);
         foreach ($existing as $row) {
             $rule = CommissionRule::withTrashed()->find($row->commission_rule_id);
-            if ($rule && $agent && (int) $row->sales_agent_id === (int) $agent->id) {
-                $targets[$rule->id.':'.$agent->id] = $this->target($sale, $rule, (int) $agent->id);
+            if ($rule && $ownerId !== null && (int) $row->sales_agent_id === $ownerId) {
+                $targets[$rule->id.':'.$ownerId] = $this->target($sale, $rule, $ownerId);
             }
         }
 
@@ -150,6 +153,17 @@ class CommissionService
         }
 
         return $changed;
+    }
+
+    /** The sale's agent id, active or not (who owns its existing commission rows). */
+    protected function saleAgentId(Sale $sale): ?int
+    {
+        if ($sale->sales_agent_id) {
+            return (int) $sale->sales_agent_id;
+        }
+        $id = $sale->user_id ? SalesAgent::where('user_id', $sale->user_id)->value('id') : null;
+
+        return $id ? (int) $id : null;
     }
 
     protected function resolveAgentForSale(Sale $sale): ?SalesAgent
