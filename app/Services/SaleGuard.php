@@ -156,7 +156,10 @@ final class SaleGuard
             $variant = $variantId ? ProductVariant::where('product_id', $product->id)->find($variantId) : null;
             $name = $variant ? "{$product->name} ({$variant->name})" : (string) $product->name;
             $computed = self::line($line);
-            $perUnit = $this->saleStock->basePerLineUnit($line);
+            // Minimum price per line unit (box of 12 → 12 × min). A pack keeps the
+            // raw minimum, like the POS: pack prices are bundle prices set in the
+            // catalogue, not "pieces sold below their minimum".
+            $perUnit = app(StockService::class)->toBaseUnits(1.0, $this->saleStock->unitFor($line));
 
             $min = $variant && (float) $variant->min_price > 0 ? (float) $variant->min_price : (float) ($product->min_price ?? 0);
             if ($min > 0 && $computed['Net_price'] < $min * $perUnit - self::TOLERANCE) {

@@ -4980,7 +4980,18 @@ export default {
       for (var i = 0; i < this.details.length; i++) {
         // Same line maths as the server (lib/lineCalc.js): the server recomputes
         // every total and refuses the sale when ours differs by more than 0.01.
-        recomputeLine(this.details[i]);
+        // Lines from some paths (drafts, products without a discount method)
+        // lack the method keys: default them the way the cart always showed
+        // them (fixed discount, tax exclusive) so the payload carries them.
+        const line = this.details[i];
+        if (line.discount_Method === undefined || line.discount_Method === null || line.discount_Method === '') {
+          line.discount_Method = (line.discount_method !== undefined && line.discount_method !== null && line.discount_method !== '')
+            ? String(line.discount_method) : '2';
+        }
+        if (line.tax_method === undefined || line.tax_method === null || line.tax_method === '') {
+          line.tax_method = '1';
+        }
+        recomputeLine(line);
         this.details[i].Total_price = parseFloat(this.details[i].Net_price + this.details[i].taxe);
         this.total = parseFloat((this.total + this.details[i].subtotal).toFixed(2));
       }
