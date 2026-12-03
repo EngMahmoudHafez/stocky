@@ -734,6 +734,12 @@ class ClientController extends BaseController
                 if ($context['account_id'] !== null) {
                     Account::whereKey($context['account_id'])->increment('balance', $openingPaid);
                 }
+                // Opening-balance payments carry no register link, so the drawer's
+                // expected cash would miss this money and show it as a surplus at
+                // close: count it as cash added to the open drawer.
+                if ($context['cash_register_id'] !== null) {
+                    \App\Models\CashRegister::whereKey($context['cash_register_id'])->increment('cash_in', $openingPaid);
+                }
                 $remaining = round($remaining - $openingPaid, 2);
             }
 

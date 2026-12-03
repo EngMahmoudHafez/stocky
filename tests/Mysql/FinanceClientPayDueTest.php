@@ -64,6 +64,21 @@ class FinanceClientPayDueTest extends FinanceTestCase
         $this->assertEquals(600, $this->balanceOf($drawer['account']));
     }
 
+    public function test_cash_collected_on_an_opening_balance_is_part_of_the_drawer_expected_cash(): void
+    {
+        $owner = $this->signIn($this->owner());
+        DB::table('clients')->where('id', $this->b['client'])->update(['opening_balance' => 200]);
+        $this->owe(300, now()->toDateString());
+        $drawer = $this->openDrawer($owner->id);
+
+        $this->postJson('/api/clients_pay_due', ['client_id' => $this->b['client'], 'amount' => 500,
+            'payment_method_id' => $this->b['cash']])->assertOk();
+
+        $summary = app(\App\Services\CashRegisterService::class)->summary(\App\Models\CashRegister::findOrFail($drawer['register']));
+        $this->assertEquals(600, $summary['expected_cash']); // 100 float + 200 opening balance + 300 sale
+        $this->assertEquals(600, $summary['account_balance']);
+    }
+
     public function test_cash_collection_without_an_open_drawer_is_refused(): void
     {
         $this->signIn($this->owner());
