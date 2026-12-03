@@ -200,35 +200,25 @@ class ReportController extends BaseController
             ->orderBy($sqlOrder, $dir ?: 'desc')
             ->get();
 
+        // Page totals in two grouped queries instead of five per customer.
+        $pageIds = $clients->pluck('id')->all();
+        $saleTotals = DB::table('sales')->whereNull('deleted_at')->whereIn('client_id', $pageIds)->groupBy('client_id')
+            ->selectRaw("client_id, COUNT(*) AS cnt,
+                SUM(CASE WHEN statut = 'completed' THEN GrandTotal ELSE 0 END) AS amount,
+                SUM(CASE WHEN statut = 'completed' THEN paid_amount ELSE 0 END) AS paid")
+            ->get()->keyBy('client_id');
+        $returnTotals = DB::table('sale_returns')->whereNull('deleted_at')->whereIn('client_id', $pageIds)->groupBy('client_id')
+            ->selectRaw('client_id, SUM(GrandTotal) AS amount, SUM(paid_amount) AS paid')->get()->keyBy('client_id');
+
         foreach ($clients as $client) {
-            $item['total_sales'] = DB::table('sales')
-                ->where('deleted_at', '=', null)
-                ->where('client_id', $client->id)
-                ->count();
-
-            $item['total_amount'] = DB::table('sales')
-                ->where('deleted_at', '=', null)
-                ->where('statut', 'completed')
-                ->where('client_id', $client->id)
-                ->sum('GrandTotal');
-
-            $item['total_paid'] = DB::table('sales')
-                ->where('deleted_at', '=', null)
-                ->where('statut', 'completed')
-                ->where('client_id', $client->id)
-                ->sum('paid_amount');
+            $item['total_sales'] = (int) ($saleTotals[$client->id]->cnt ?? 0);
+            $item['total_amount'] = (float) ($saleTotals[$client->id]->amount ?? 0);
+            $item['total_paid'] = (float) ($saleTotals[$client->id]->paid ?? 0);
 
             $item['due'] = $item['total_amount'] - $item['total_paid'];
 
-            $item['total_amount_return'] = DB::table('sale_returns')
-                ->where('deleted_at', '=', null)
-                ->where('client_id', $client->id)
-                ->sum('GrandTotal');
-
-            $item['total_paid_return'] = DB::table('sale_returns')
-                ->where('sale_returns.deleted_at', '=', null)
-                ->where('sale_returns.client_id', $client->id)
-                ->sum('paid_amount');
+            $item['total_amount_return'] = (float) ($returnTotals[$client->id]->amount ?? 0);
+            $item['total_paid_return'] = (float) ($returnTotals[$client->id]->paid ?? 0);
 
             $item['return_Due'] = $item['total_amount_return'] - $item['total_paid_return'];
 
