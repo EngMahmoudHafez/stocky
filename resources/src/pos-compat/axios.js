@@ -15,7 +15,7 @@ function csrfHeaders() {
 async function blobGet(url) {
     const res = await fetch('/api/' + url.replace(/^\//, ''), {
         credentials: 'same-origin',
-        headers: { 'X-Requested-With': 'XMLHttpRequest', ...csrfHeaders() },
+        headers: { 'X-Requested-With': 'XMLHttpRequest', ...(document.documentElement.lang ? { 'X-Locale': document.documentElement.lang } : {}), ...csrfHeaders() },
     });
     if (!res.ok) {
         const err = new Error(`HTTP ${res.status}`);
