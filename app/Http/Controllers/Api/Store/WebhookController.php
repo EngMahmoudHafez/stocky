@@ -102,6 +102,20 @@ class WebhookController extends Controller
             return;
         }
 
+        // A validly signed event only proves the GATEWAY saw a payment — not
+        // that it paid THIS order. Anyone can start a tiny payment with
+        // someone else's online_order_id in the metadata, so the order must
+        // have been sent to this gateway at checkout, the gateway reference
+        // must be the one stored then, and the amount and currency must be
+        // what the order costs. Otherwise a cash-on-delivery order could be
+        // flagged paid and shipped without collecting.
+        $mismatch = $this->paymentMismatch($gateway, $order, $result);
+        if ($mismatch !== null) {
+            Log::warning("Store webhook ({$gateway}): paid event ignored for order {$order->id} — {$mismatch}.", $result);
+
+            return;
+        }
+
         $order->update([
             'payment_status' => 'paid',
             // If the order was auto-cancelled (e.g. verify failed transiently)
@@ -119,6 +133,40 @@ class WebhookController extends Controller
         $checkout = app(CheckoutController::class);
         $checkout->sendOrderEmail($order);
         $checkout->notifyAdminsOfOrder($order);
+    }
+
+    /** Why a paid event does not belong to this order, or null when it does. */
+    private function paymentMismatch(string $gateway, OnlineOrder $order, array $result): ?string
+    {
+        if ((string) $order->payment_method !== $gateway) {
+            return "order payment method is '{$order->payment_method}'";
+        }
+
+        $txn = (string) ($result['transaction_id'] ?? '');
+        $ref = (string) ($result['gateway_payment_id'] ?? '');
+        $stored = match ($gateway) {
+            'paystack' => [(string) $order->paystack_reference],
+            'flutterwave' => [(string) $order->flutterwave_tx_ref],
+            'razorpay' => [(string) $order->razorpay_payment_link_id],
+            'paypal' => [(string) $order->paypal_order_id, (string) $order->paypal_capture_id],
+            default => [],
+        };
+        $stored = array_values(array_filter($stored, fn ($v) => $v !== ''));
+        $seen = array_filter([$txn, $ref, (string) ($result['related_order_id'] ?? '')], fn ($v) => $v !== '');
+        if (! $stored || ! array_intersect($stored, $seen)) {
+            return 'gateway reference does not match the one created at checkout';
+        }
+
+        if (! isset($result['amount']) || abs((float) $result['amount'] - (float) $order->total) > 0.01) {
+            return 'amount '.var_export($result['amount'] ?? null, true).' does not match order total '.$order->total;
+        }
+
+        $currency = strtoupper((string) ($result['currency'] ?? ''));
+        if ($currency !== '' && $currency !== strtoupper(\App\Models\Currency::RETAIL_CODE)) {
+            return "currency {$currency} does not match the store currency";
+        }
+
+        return null;
     }
 
     private function handleRefunded(string $gateway, array $result): void

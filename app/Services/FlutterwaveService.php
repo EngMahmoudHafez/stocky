@@ -150,6 +150,10 @@ class FlutterwaveService
             'gateway_payment_id' => '',
             'transaction_id' => '',
             'online_order_id' => null,
+            // Charged amount in major units + currency, so the webhook can
+            // check it against the order (null when the event carries none).
+            'amount' => null,
+            'currency' => null,
             'status' => 'unknown',
         ];
 
@@ -182,6 +186,8 @@ class FlutterwaveService
             $result['gateway_payment_id'] = $data['tx_ref'] ?? '';
             $result['transaction_id'] = (string) ($data['id'] ?? $data['tx_ref'] ?? '');
             $result['online_order_id'] = isset($meta['online_order_id']) ? (int) $meta['online_order_id'] : null;
+            $result['amount'] = isset($data['amount']) ? (float) $data['amount'] : null; // major units
+            $result['currency'] = isset($data['currency']) ? strtoupper((string) $data['currency']) : null;
             $result['status'] = 'paid';
         } elseif ($result['event_type'] === 'charge.completed' && $chargeStatus === 'failed') {
             $result['gateway_payment_id'] = $data['tx_ref'] ?? '';

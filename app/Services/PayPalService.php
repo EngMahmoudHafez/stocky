@@ -167,6 +167,10 @@ class PayPalService
             'gateway_payment_id' => '',
             'transaction_id' => '',
             'online_order_id' => null,
+            // Charged amount in major units + currency, so the webhook can
+            // check it against the order (null when the event carries none).
+            'amount' => null,
+            'currency' => null,
             'status' => 'unknown',
         ];
 
@@ -225,6 +229,12 @@ class PayPalService
             $result['gateway_payment_id'] = $resource['id'] ?? '';
             $result['transaction_id'] = $resource['id'] ?? '';
             $result['online_order_id'] = isset($meta['online_order_id']) ? (int) $meta['online_order_id'] : null;
+            // The PayPal order this capture belongs to (compared with the order
+            // id stored at checkout).
+            $result['related_order_id'] = (string) ($resource['supplementary_data']['related_ids']['order_id'] ?? '');
+            $value = $resource['amount']['value'] ?? $resource['amount']['total'] ?? null;
+            $result['amount'] = $value !== null ? (float) $value : null;
+            $result['currency'] = strtoupper((string) ($resource['amount']['currency_code'] ?? $resource['amount']['currency'] ?? '')) ?: null;
             $result['status'] = 'paid';
         }
 

@@ -132,8 +132,20 @@ class PaystackService
             'gateway_payment_id' => '',
             'transaction_id' => '',
             'online_order_id' => null,
+            // Charged amount in major units + currency, so the webhook can
+            // check it against the order (null when the event carries none).
+            'amount' => null,
+            'currency' => null,
             'status' => 'unknown',
         ];
+
+        // An unconfigured secret would make the HMAC key '' — anyone could
+        // sign a forged event with it. Refuse, like the other gateways.
+        if ($this->secretKey() === '') {
+            Log::error('Paystack webhook rejected: secret key not configured');
+
+            return $result;
+        }
 
         // Primary security gate — reject on signature mismatch.
         $expectedSig = hash_hmac('sha512', $payload, $this->secretKey());
@@ -159,6 +171,8 @@ class PaystackService
             $result['gateway_payment_id'] = $data['reference'] ?? '';
             $result['transaction_id'] = (string) ($data['id'] ?? $data['reference'] ?? '');
             $result['online_order_id'] = isset($meta['online_order_id']) ? (int) $meta['online_order_id'] : null;
+            $result['amount'] = isset($data['amount']) ? ((float) $data['amount']) / 100 : null; // kobo → major
+            $result['currency'] = isset($data['currency']) ? strtoupper((string) $data['currency']) : null;
             $result['status'] = 'paid';
         }
 

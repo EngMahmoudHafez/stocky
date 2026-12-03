@@ -151,6 +151,10 @@ class RazorpayService
             'gateway_payment_id' => '',
             'transaction_id' => '',
             'online_order_id' => null,
+            // Charged amount in major units + currency, so the webhook can
+            // check it against the order (null when the event carries none).
+            'amount' => null,
+            'currency' => null,
             'status' => 'unknown',
         ];
 
@@ -192,6 +196,9 @@ class RazorpayService
             $result['gateway_payment_id'] = (string) ($link['id'] ?? '');
             $result['transaction_id'] = (string) ($payment['id'] ?? '');
             $result['online_order_id'] = isset($notes['online_order_id']) ? (int) $notes['online_order_id'] : null;
+            $paise = $link['amount_paid'] ?? $payment['amount'] ?? null;
+            $result['amount'] = $paise !== null ? ((float) $paise) / 100 : null; // paise → major
+            $result['currency'] = strtoupper((string) ($link['currency'] ?? $payment['currency'] ?? '')) ?: null;
             $result['status'] = 'paid';
         }
 
