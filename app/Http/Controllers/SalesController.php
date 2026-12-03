@@ -72,13 +72,15 @@ class SalesController extends BaseController
         // Backward compatibility: If record_view is null, fall back to role permission check
         $view_records = $user->hasRecordView();
         // How many items do you want to display.
-        $perPage = $request->limit;
+        $perPage = $request->filled('limit') ? $request->limit : 10;
 
         $pageStart = \Request::get('page', 1);
         // Start displaying items from this number;
         $offSet = ($pageStart * $perPage) - $perPage;
-        $order = $request->SortField;
-        $dir = $request->SortType;
+        // Sort only by known columns (a missing/unknown SortField used to 500).
+        $sortable = ['id', 'date', 'Ref', 'GrandTotal', 'paid_amount', 'payment_statut', 'statut', 'shipping_status', 'client_id', 'warehouse_id', 'created_at'];
+        $order = in_array($request->SortField, $sortable, true) ? $request->SortField : 'id';
+        $dir = strtolower((string) $request->SortType) === 'asc' ? 'asc' : 'desc';
         $helpers = new helpers;
         // Filter fields With Params to retrieve
         $param = [
