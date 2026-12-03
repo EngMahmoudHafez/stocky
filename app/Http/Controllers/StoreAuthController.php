@@ -129,7 +129,7 @@ class StoreAuthController extends BaseController
                 'required',
                 'email',
                 'max:190',
-                Rule::unique('clients', 'email')->whereNull('deleted_at'),
+                // An existing clients row (branch customer) is linked below.
                 Rule::unique('ecommerce_clients', 'email')->whereNull('deleted_at'),
             ],
             'phone' => ['required', 'string', 'max:30'],
@@ -165,16 +165,28 @@ class StoreAuthController extends BaseController
         $requireApproval = $s->require_admin_approval ?? false;
         $initialStatus = $requireApproval ? 0 : 1;
 
-        $user = DB::transaction(function () use ($data, $initialStatus, $inviteCode, $requireVerification) {
-            $client = Client::firstOrCreate(
-                ['email' => $data['email']],
-                [
-                    'name' => $data['name'],
-                    'code' => $this->getNumberOrder(),
-                    'phone' => $data['phone'],
-                    'adresse' => $data['address'],
-                ]
-            );
+        // A branch customer (clients row with this email, no store account
+        // yet) is linked to the new account. That account then sees the
+        // client's orders, wallet and points, so linking is only allowed
+        // while login requires a verified email (proves the inbox is theirs).
+        $existingClient = Client::where('email', $data['email'])->whereNull('deleted_at')->orderBy('id')->first();
+        if ($existingClient) {
+            $hasAccount = EcommerceClient::withTrashed()->where('client_id', $existingClient->id)->exists();
+            if ($hasAccount || ! $requireVerification) {
+                return back()
+                    ->withErrors(['email' => __('validation.unique', ['attribute' => __('validation.attributes.email')])])
+                    ->withInput($request->except('password', 'password_confirmation'));
+            }
+        }
+
+        $user = DB::transaction(function () use ($data, $initialStatus, $inviteCode, $requireVerification, $existingClient) {
+            $client = $existingClient ?? Client::create([
+                'email' => $data['email'],
+                'name' => $data['name'],
+                'code' => $this->getNumberOrder(),
+                'phone' => $data['phone'],
+                'adresse' => $data['address'],
+            ]);
 
             $ecomClient = EcommerceClient::create([
                 'client_id' => $client->id,
