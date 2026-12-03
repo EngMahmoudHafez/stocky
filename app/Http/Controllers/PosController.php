@@ -136,6 +136,7 @@ class PosController extends BaseController
         // Server-side prices, permissions and totals: the browser's numbers are
         // only accepted when they match what the server computes.
         $guard = app(SaleGuard::class);
+        $guard->assertWarehouse($request->user('api'), (int) $request->warehouse_id);
         $lines = array_values((array) $request->details);
         $guard->assertLinePrices($request->user('api'), $lines);
         $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']));

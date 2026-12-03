@@ -253,6 +253,7 @@ class SalesController extends BaseController
 
         // Server-side prices, permissions and totals (same formulas as lineCalc.js).
         $guard = app(SaleGuard::class);
+        $guard->assertWarehouse($request->user('api'), (int) $request->warehouse_id);
         $lines = array_values((array) $request->details);
         $guard->assertLinePrices($request->user('api'), $lines);
         $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']));
@@ -595,6 +596,7 @@ class SalesController extends BaseController
         // unchanged from the saved sale stay allowed for users without the edit
         // permissions (catalogue prices may have changed since).
         $guard = app(SaleGuard::class);
+        $guard->assertWarehouse($request->user('api'), (int) $request->warehouse_id);
         $saved = Sale::findOrFail($id);
         $lines = array_values((array) $request->details);
         $guard->assertLinePrices($request->user('api'), $lines, SaleDetail::where('sale_id', $id)->get()->toArray());
