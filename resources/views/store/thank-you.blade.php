@@ -61,6 +61,18 @@
               <span>{{ __('messages.Subtotal') }}</span>
               <strong class="text-fg-primary" id="ty-subtotal">{{ $currency }}0.00</strong>
             </div>
+            <div class="flex justify-between text-sm text-fg-muted" id="ty-discount-row" style="display:none">
+              <span>{{ __('messages.Discount') }}</span>
+              <strong class="text-fg-primary" id="ty-discount">{{ $currency }}0.00</strong>
+            </div>
+            <div class="flex justify-between text-sm text-fg-muted" id="ty-tax-row" style="display:none">
+              <span>{{ __('messages.Tax') }}</span>
+              <strong class="text-fg-primary" id="ty-tax">{{ $currency }}0.00</strong>
+            </div>
+            <div class="flex justify-between text-sm text-fg-muted" id="ty-shipping-row" style="display:none">
+              <span>{{ __('messages.Shipping') }}</span>
+              <strong class="text-fg-primary" id="ty-shipping">{{ $currency }}0.00</strong>
+            </div>
             <div class="flex justify-between text-lg font-bold">
               <span>{{ __('messages.GrandTotal') }}</span>
               <strong class="text-accent-500" id="ty-grand">{{ $currency }}0.00</strong>
@@ -154,6 +166,13 @@
   const subtotal = Number(rec.totals?.subtotal || 0);
   subEl.textContent   = fmt(subtotal);
   grandEl.textContent = fmt(Number(rec.totals?.grand ?? subtotal));
+  [['discount', 'ty-discount', '-'], ['tax', 'ty-tax', ''], ['shipping', 'ty-shipping', '']].forEach(function (r) {
+    const v = Number(rec.totals?.[r[0]] || 0);
+    const row = document.getElementById(r[1] + '-row');
+    if (!row || !(v > 0)) return;
+    row.style.display = '';
+    document.getElementById(r[1]).textContent = r[2] + fmt(v);
+  });
 
   const paymentInfo  = document.getElementById('ty-payment-info');
   const paymentIcon  = document.getElementById('ty-payment-icon');
