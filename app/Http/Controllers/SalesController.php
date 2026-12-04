@@ -561,6 +561,7 @@ class SalesController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'update', Sale::class);
         app(\App\Services\CashRegisterService::class)->assertSaleMutable((int) $id);
+        \App\Models\SaleExchange::assertSaleMutable((int) $id);
 
         request()->validate([
             'warehouse_id' => 'required|integer',
@@ -856,6 +857,7 @@ class SalesController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'delete', \App\Models\Sale::class);
         app(\App\Services\CashRegisterService::class)->assertSaleMutable((int) $id);
+        \App\Models\SaleExchange::assertSaleMutable((int) $id);
 
         // We’ll capture QBO identifiers before deletion so we can sync after commit
         $qboInfo = [
@@ -1020,6 +1022,7 @@ class SalesController extends BaseController
             $selectedIds = $request->selectedIds;
             foreach ($selectedIds as $sale_id) {
                 app(\App\Services\CashRegisterService::class)->assertSaleMutable((int) $sale_id);
+                \App\Models\SaleExchange::assertSaleMutable((int) $sale_id);
 
                 if (SaleReturn::where('sale_id', $sale_id)->where('deleted_at', '=', null)->exists()) {
                     throw \Illuminate\Validation\ValidationException::withMessages(['sale' => app()->getLocale() === 'en' ? 'This sale has a return: delete the return first.' : 'لهذه الفاتورة مرتجع: احذف المرتجع أولاً.']);
@@ -1391,8 +1394,44 @@ class SalesController extends BaseController
             'details' => $details,
             'zatca_qr' => $zatcaQr,
             'public_invoice_url' => $publicInvoiceUrl,
+            // Phase 4 – W2-A: exchange receipt (returned lines + difference), null for a normal sale.
+            'exchange' => $this->exchangeReceipt((int) $sale->id),
         ]);
 
+    }
+
+    /** Phase 4 – W2-A: what came back in an exchange, for the POS receipt of its new sale. */
+    private function exchangeReceipt(int $saleId): ?array
+    {
+        $exchange = \App\Models\SaleExchange::where('new_sale_id', $saleId)->first();
+        if (! $exchange) {
+            return null;
+        }
+        $decimals = helpers::price_decimals();
+        $returned = \App\Models\SaleReturnDetails::with('product:id,name,code')->where('sale_return_id', $exchange->sale_return_id)->get()
+            ->map(function ($d) use ($decimals) {
+                $variant = $d->product_variant_id ? ProductVariant::find($d->product_variant_id) : null;
+
+                return [
+                    'name' => $variant ? '['.$variant->name.']'.optional($d->product)->name : optional($d->product)->name,
+                    'code' => $variant ? $variant->code : optional($d->product)->code,
+                    'quantity' => number_format((float) $d->quantity, $decimals, '.', ''),
+                    'total' => number_format((float) $d->total, $decimals, '.', ''),
+                ];
+            })->values()->all();
+
+        return [
+            'original_ref' => (string) Sale::whereKey($exchange->original_sale_id)->value('Ref'),
+            'return_ref' => (string) SaleReturn::whereKey($exchange->sale_return_id)->value('Ref'),
+            'returned' => $returned,
+            'return_total' => number_format($exchange->return_total, $decimals, '.', ''),
+            'sale_total' => number_format($exchange->sale_total, $decimals, '.', ''),
+            'difference' => number_format($exchange->difference, $decimals, '.', ''),
+            'paid_now' => number_format($exchange->paid_now, $decimals, '.', ''),
+            'refunded_now' => number_format($exchange->refunded_now, $decimals, '.', ''),
+            'settlement' => $exchange->settlement,
+            'reason' => $exchange->reason,
+        ];
     }
 
     // ------------- DIRECT NETWORK PRINT (RAW / port 9100) -----------\\

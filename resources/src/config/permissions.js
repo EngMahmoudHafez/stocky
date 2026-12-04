@@ -1507,6 +1507,17 @@ export const PERMISSION_GROUPS = [
                 "f": "Messages"
             }
         ]
+    },
+    // Phase 4 – W2-A (sales features)
+    {
+        "label": "Sales_controls",
+        "items": [
+            {
+                "v": "exchange_credit",
+                "l": "exchange_credit",
+                "f": "Exchange difference as customer credit"
+            }
+        ]
     }
 ];
 

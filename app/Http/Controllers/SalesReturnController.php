@@ -304,6 +304,7 @@ class SalesReturnController extends BaseController
 
         $this->authorizeForUser($request->user('api'), 'update', SaleReturn::class);
         app(\App\Services\CashRegisterService::class)->assertReturnMutable((int) $id);
+        \App\Models\SaleExchange::assertReturnMutable((int) $id);
 
         request()->validate([
             'details' => 'required|array|min:1',
@@ -488,6 +489,7 @@ class SalesReturnController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'delete', SaleReturn::class);
         app(\App\Services\CashRegisterService::class)->assertReturnMutable((int) $id);
+        \App\Models\SaleExchange::assertReturnMutable((int) $id);
 
         \DB::transaction(function () use ($id, $request) {
             $user = Auth::user();
@@ -581,6 +583,7 @@ class SalesReturnController extends BaseController
             $selectedIds = $request->selectedIds;
             foreach ($selectedIds as $SaleReturn_id) {
                 app(\App\Services\CashRegisterService::class)->assertReturnMutable((int) $SaleReturn_id);
+                \App\Models\SaleExchange::assertReturnMutable((int) $SaleReturn_id);
 
                 $current_SaleReturn = SaleReturn::findOrFail($SaleReturn_id);
 

@@ -1631,6 +1631,10 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     // Close a rejected / short-received transfer: outstanding qty back to the source or written off.
     Route::post('transfers/{id}/resolve', 'TransferController@resolve');
 
+    // Phase 4 – W2-A (sales features)
+    Route::post('pos/exchange/preview', 'PosController@exchangePreview');
+    Route::post('pos/exchange', 'PosController@exchange');
+
 });
 
 // NEW FEATURE - SAFE ADDITION: Accounting V2 (isolated routes)
