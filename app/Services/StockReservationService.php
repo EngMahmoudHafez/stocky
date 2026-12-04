@@ -24,8 +24,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Branch sales / POS (StockService 'respect_reservations') may not sell
  * reserved stock either, and the POS shows qte − reservations. Every change
- * to the reservations touches the stock rows' updated_at so the POS
- * incremental refresh (pos/get_products_pos_changes) sees it.
+ * to the reservations touches the stock rows' updated_at (after commit) so
+ * the POS incremental refresh (pos/get_products_pos_changes) sees it.
  */
 class StockReservationService
 {
@@ -84,8 +84,8 @@ class StockReservationService
             'updated_at' => $now,
         ], array_values($needs));
         if ($rows) {
-            $this->touchStock($rows);
             DB::table('stock_reservations')->insert($rows);
+            $this->touchStock($rows);
         }
 
         return [];
@@ -130,8 +130,11 @@ class StockReservationService
 
     /**
      * Bump updated_at of the stock rows behind these reservations (POS
-     * incremental refresh). Rows in a stable order, stock rows before the
-     * reservation write — the same lock order as reserve() and StockService.
+     * incremental refresh) AFTER the caller's transaction commits, in its own
+     * short statements: callers such as OnlineOrderService::holdForPayment()
+     * lock reservation rows before releasing them, and touching the stock rows
+     * inside that transaction would take locks in the opposite order to a POS
+     * sale (stock row, then reservations).
      */
     private function touchStock(iterable $reservations): void
     {
@@ -141,10 +144,15 @@ class StockReservationService
             $vid = $r['product_variant_id'] ?? null;
             $keys[sprintf('%010d:%010d:%010d', $r['warehouse_id'], $r['product_id'], $vid ?? 0)] = [(int) $r['warehouse_id'], (int) $r['product_id'], $vid ? (int) $vid : null];
         }
-        ksort($keys);
-        foreach ($keys as [$warehouseId, $productId, $variantId]) {
-            $this->stockRows([$warehouseId], $productId, $variantId)->update(['updated_at' => now()]);
+        if (! $keys) {
+            return;
         }
+        ksort($keys);
+        DB::afterCommit(function () use ($keys) {
+            foreach ($keys as [$warehouseId, $productId, $variantId]) {
+                $this->stockRows([$warehouseId], $productId, $variantId)->update(['updated_at' => now()]);
+            }
+        });
     }
 
     /**
