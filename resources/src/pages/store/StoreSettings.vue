@@ -401,6 +401,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Store settings — GET admin/store/settings → {settings, warehouses,
  * currencies, pending_customers_count, curated_products}. All legacy
@@ -715,7 +716,7 @@ async function fetch() {
 
     buildHomeRows();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     isLoading.value = false;
   }
@@ -783,7 +784,7 @@ async function save() {
       message.error(t('InvalidData'));
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     saving.value = false;
   }

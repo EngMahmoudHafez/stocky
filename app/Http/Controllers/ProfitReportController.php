@@ -60,6 +60,7 @@ class ProfitReportController extends Controller
             ->join('products as p', 'p.id', '=', 'sd.product_id')
             ->leftJoin('product_variants as pv', 'pv.id', '=', 'sd.product_variant_id')
             ->whereNull('s.deleted_at')
+            ->where('s.statut', 'completed')
             ->whereBetween('s.date', [$from, $to])
             ->when($allowed !== null, fn ($q) => $q->whereIn('s.warehouse_id', $allowed))
             ->when($warehouseId, fn ($q) => $q->where('s.warehouse_id', $warehouseId));
@@ -113,13 +114,20 @@ class ProfitReportController extends Controller
             return $r;
         });
 
-        // ---- KPIs over the whole filtered set
-        $k = $base()->selectRaw("COALESCE(SUM(sd.total),0) as revenue, COALESCE(SUM({$costExpr}),0) as cost")->first();
+        // ---- KPIs: the same definition as the Profit & Loss report (ProfitService):
+        // net sales excl. VAT/shipping minus net returns, FIFO cost of sold minus
+        // returned qty. Rows stay line-level (line total, current cost) to break the
+        // figure down by dimension, so their sum can differ from these KPIs.
+        $p = app(\App\Services\ProfitService::class)->summary(
+            $from, $to, $warehouseId ? (int) $warehouseId : null,
+            $allowed ?? \App\Services\ProfitService::warehouseIdsFor($user)
+        );
+        $revenue = $p['sales_net'] - $p['returns_net'];
         $kpis = [
-            'revenue' => round((float) $k->revenue, 2),
-            'cost' => round((float) $k->cost, 2),
-            'profit' => round($k->revenue - $k->cost, 2),
-            'margin' => $k->revenue > 0 ? round(($k->revenue - $k->cost) / $k->revenue * 100, 1) : 0,
+            'revenue' => round($revenue, 2),
+            'cost' => round($p['cogs_fifo'], 2),
+            'profit' => round($revenue - $p['cogs_fifo'], 2),
+            'margin' => $revenue > 0 ? round(($revenue - $p['cogs_fifo']) / $revenue * 100, 1) : 0,
         ];
 
         // ---- Chart: chronological for dates, top 10 by profit otherwise

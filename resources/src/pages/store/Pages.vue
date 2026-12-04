@@ -89,6 +89,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Store pages — GET store/pages?q&per_page=100 → {data}; save POST/PUT
  * store/pages[/{id}] {title, slug, content, seo_title, seo_description,
@@ -177,7 +178,7 @@ async function submit() {
     modalOpen.value = false;
     fetch();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     saving.value = false;
   }

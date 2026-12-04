@@ -73,6 +73,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import DataTable from '../../components/DataTable.vue';
 import { useCrudTable } from '../../composables/useCrudTable';
 import { uploadForm } from '../../lib/upload';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -119,16 +120,16 @@ async function save() {
     if (form.value.description) fd.append('description', form.value.description);
     if (imageFile.value) fd.append('image_file', imageFile.value);
     const url = editMode.value ? `realestate/categories/${form.value.id}` : 'realestate/categories';
-    const { status } = await uploadForm(url, fd);
+    const { status, data } = await uploadForm(url, fd);
     if (status >= 200 && status < 300) {
       modalOpen.value = false;
       message.success(t('Created_in_successfully'));
       await crud.fetchRows();
     } else {
-      message.error(t('InvalidData'));
+      message.error(apiError({ status, data }));
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     saving.value = false;
   }

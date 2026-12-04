@@ -141,6 +141,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Popup messages — GET store/popups → {popups}; save MULTIPART POST
  * store/popups[/{id}] (edit is POST too — legacy) with all fields, enabled
@@ -228,7 +229,7 @@ async function submit() {
       message.error(t('InvalidData'));
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     saving.value = false;
   }

@@ -66,6 +66,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Departments: list GET departments → {departments, totalRows}; companies from
  * GET /departments/create; department-head options load per company via
@@ -182,7 +183,7 @@ async function submit() {
     modalOpen.value = false;
     crud.fetchRows();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }

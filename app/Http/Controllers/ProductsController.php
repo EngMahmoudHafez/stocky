@@ -10,6 +10,9 @@ use App\Models\Adjustment;
 use App\Models\AdjustmentDetail;
 use App\Models\Category;
 use App\Services\CatalogAttributes;
+use App\Services\Inventory\DeleteGuard;
+use App\Services\Inventory\StockBatch;
+use App\Services\Inventory\WarehouseAccess;
 use App\Models\SubCategory;
 use App\Models\CombinedProduct;
 use App\Models\CountStock;
@@ -878,6 +881,7 @@ class ProductsController extends BaseController
                     $variantOpening = json_decode($request->input('variant_opening', '[]'), true) ?: [];
 
                     $insertRows = [];
+                    $openingMoves = [];
 
                     foreach ($warehouseIds as $wid) {
                         // grab or default
@@ -894,21 +898,30 @@ class ProductsController extends BaseController
                                     'warehouse_id' => $wid,
                                     'product_variant_id' => $variant->id,
                                     'manage_stock' => $manage_stock,
-                                    'qte' => (float) ($variantOpening[$wid][$vIndex] ?? 0),
+                                    'qte' => 0,
                                 ];
+                                $openingMoves[] = [(int) $wid, (int) $variant->id, (float) ($variantOpening[$wid][$vIndex] ?? 0)];
                             }
                         } else {
                             $insertRows[] = [
                                 'product_id' => $Product->id,
                                 'warehouse_id' => $wid,
                                 'manage_stock' => $manage_stock,
-                                'qte' => $qty,
+                                'qte' => 0,
                             ];
+                            $openingMoves[] = [(int) $wid, null, $qty];
                         }
                     }
 
-                    // bulk insert
+                    // bulk insert (empty rows), then the opening quantities through
+                    // StockService: locked row + stock_movements ("opening_stock").
                     product_warehouse::insert($insertRows);
+                    $stockService = app(\App\Services\StockService::class);
+                    foreach ($openingMoves as [$wid, $variantId, $openingQty]) {
+                        $stockService->move($wid, (int) $Product->id, $variantId, $openingQty, 'opening_stock', (int) $Product->id, [
+                            'allow_negative' => true, 'reason' => 'Opening stock (product create)',
+                        ]);
+                    }
 
                     // Store default warehouse location (Rack/Location) per warehouse (no stock-by-location)
                     $now = now();
@@ -1390,8 +1403,11 @@ class ProductsController extends BaseController
                         foreach ($oldVariants as $key => $value) {
                             $old_variants_id[] = $value->id;
 
-                            // Delete Variant
+                            // Delete Variant — refused (422) while it still has stock
+                            // or sits on an open transfer: its stock rows would
+                            // vanish with their quantities.
                             if (! in_array($old_variants_id[$key], $new_variants_id)) {
+                                DeleteGuard::product((int) $id, (int) $value->id);
                                 $ProductVariant = ProductVariant::findOrFail($value->id);
                                 $ProductVariant->deleted_at = Carbon::now();
                                 $ProductVariant->save();
@@ -1523,6 +1539,9 @@ class ProductsController extends BaseController
                         }
 
                     } else {
+                        // Turning a single product into a colour/size product
+                        // drops its product-level stock rows: only when empty.
+                        DeleteGuard::product((int) $id);
                         $ProducttWarehouse = product_warehouse::where('product_id', $id)
                             ->update([
                                 'deleted_at' => Carbon::now(),
@@ -1581,6 +1600,10 @@ class ProductsController extends BaseController
                     }
                 } else {
                     if ($oldVariants->isNotEmpty()) {
+                        // Dropping the variants drops their stock rows: only when empty.
+                        foreach ($oldVariants as $old_var) {
+                            DeleteGuard::product((int) $id, (int) $old_var['id']);
+                        }
                         foreach ($oldVariants as $old_var) {
                             $var_old = ProductVariant::where('product_id', $old_var['product_id'])
                                 ->where('deleted_at', null)
@@ -1701,6 +1724,9 @@ class ProductsController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'delete', Product::class);
 
+        // Refused while stock is recorded or a transfer is open (422).
+        DeleteGuard::product((int) $id);
+
         \DB::transaction(function () use ($id) {
 
             $Product = Product::findOrFail($id);
@@ -1743,6 +1769,11 @@ class ProductsController extends BaseController
     public function delete_by_selection(Request $request)
     {
         $this->authorizeForUser($request->user('api'), 'delete', Product::class);
+
+        $request->validate(['selectedIds' => ['required', 'array'], 'selectedIds.*' => ['integer']]);
+        foreach ($request->selectedIds as $product_id) {
+            DeleteGuard::product((int) $product_id);
+        }
 
         \DB::transaction(function () use ($request) {
             $selectedIds = $request->selectedIds;
@@ -1980,6 +2011,10 @@ class ProductsController extends BaseController
 
     public function Products_by_Warehouse(request $request, $id)
     {
+        // Had no check at all: any signed-in user could list another branch's
+        // stock (and pick its rows into a sale/transfer form).
+        WarehouseAccess::authorize($request->user('api'), $id);
+
         $data = [];
         $product_warehouse_data = product_warehouse::with('warehouse', 'product', 'productVariant')
             ->where(function ($query) use ($request, $id) {
@@ -4068,6 +4103,8 @@ class ProductsController extends BaseController
             ], 422);
         }
 
+        WarehouseAccess::authorize($request->user('api'), $request->warehouse_id);
+
         $rows = Excel::toArray(new OpeningStockRowsImport, $request->file('products'))[0] ?? [];
         if (empty($rows)) {
             return response()->json(['status' => false, 'message' => 'The imported file is empty.', 'errors' => ['The imported file is empty.']]);
@@ -4088,6 +4125,8 @@ class ProductsController extends BaseController
             }
             if ($qty === null || ! is_numeric($qty)) {
                 $errors[] = "Row {$rowNum}: qty must be a number.";
+            } elseif ((float) $qty < 0) {
+                $errors[] = __('inventory.opening_negative', ['row' => $rowNum]);
             }
 
             if ($code !== '') {
@@ -4104,6 +4143,12 @@ class ProductsController extends BaseController
         // Validate existence of products
         $codes = array_values(array_unique(array_column($clean, 'code')));
         $existing = Product::whereNull('deleted_at')->whereIn('code', $codes)->pluck('id', 'code')->toArray();
+        $variantProducts = Product::whereNull('deleted_at')->whereIn('code', $codes)->where('type', 'is_variant')->pluck('code')->all();
+        foreach ($clean as $c) {
+            if (in_array($c['code'], $variantProducts, true)) {
+                $errors[] = "Row {$c['row']}: '{$c['code']}' has colours/sizes, use the variants import.";
+            }
+        }
         foreach ($codes as $code) {
             if ($code !== '' && ! isset($existing[$code])) {
                 // Provide detailed, row-by-row errors:
@@ -4119,65 +4164,9 @@ class ProductsController extends BaseController
             return response()->json(['status' => false, 'message' => 'Validation failed', 'errors' => $errors]);
         }
 
-        // Apply stock + record virtual adjustments (similar to product create "opening stock")
         DB::transaction(function () use ($clean, $existing, $request) {
-            $warehouseId = (int) $request->warehouse_id;
-
-            // 1) Apply stock to product_warehouse
-            foreach ($clean as $c) {
-                $productId = $existing[$c['code']];
-                $pw = product_warehouse::firstOrNew([
-                    'warehouse_id' => $warehouseId,
-                    'product_id' => $productId,
-                    'product_variant_id' => null,
-                ]);
-                if (! $pw->exists) {
-                    $pw->manage_stock = 1;
-                    $pw->qte = 0;
-                }
-                $pw->qte = (float) $pw->qte + (float) $c['qty'];
-                $pw->save();
-            }
-
-            // 2) Create a lightweight Adjustment with one detail per product
-            //    so average‑cost/COGS logic can treat this as opening stock.
-            $detailsByProduct = [];
-            foreach ($clean as $c) {
-                $qty = (float) $c['qty'];
-                if ($qty <= 0) {
-                    continue;
-                }
-
-                $productId = $existing[$c['code']];
-                if (! isset($detailsByProduct[$productId])) {
-                    $detailsByProduct[$productId] = 0.0;
-                }
-                $detailsByProduct[$productId] += $qty;
-            }
-
-            if (! empty($detailsByProduct)) {
-                $adjRef = app('App\Http\Controllers\AdjustmentController')->getNumberOrder();
-
-                $adjustment = Adjustment::create([
-                    'date' => now()->toDateString(),
-                    'time' => now()->toTimeString(),
-                    'Ref' => $adjRef,
-                    'warehouse_id' => $warehouseId,
-                    'items' => count($detailsByProduct),
-                    'notes' => 'Opening stock import (auto)',
-                    'user_id' => Auth::id(),
-                ]);
-
-                foreach ($detailsByProduct as $productId => $qty) {
-                    AdjustmentDetail::create([
-                        'adjustment_id' => $adjustment->id,
-                        'product_id' => $productId,
-                        'product_variant_id' => null,
-                        'quantity' => $qty,
-                        'type' => 'add',
-                    ]);
-                }
-            }
+            $items = array_map(fn ($c) => [$existing[$c['code']], null, (float) $c['qty']], $clean);
+            $this->applyOpeningStock((int) $request->warehouse_id, $items, __('inventory.opening_note'));
         });
 
         return response()->json(['status' => true]);
@@ -4201,6 +4190,8 @@ class ProductsController extends BaseController
             ], 422);
         }
 
+        WarehouseAccess::authorize($request->user('api'), $request->warehouse_id);
+
         $rows = Excel::toArray(new OpeningStockRowsImport, $request->file('products'))[0] ?? [];
         if (empty($rows)) {
             return response()->json(['status' => false, 'message' => 'The imported file is empty.', 'errors' => ['The imported file is empty.']]);
@@ -4209,6 +4200,7 @@ class ProductsController extends BaseController
         // Expected keys: product_code, variant_code, qty
         $errors = [];
         $clean = [];
+        $seenVariants = [];
 
         foreach ($rows as $i => $row) {
             $rowNum = $i + 2;
@@ -4224,7 +4216,13 @@ class ProductsController extends BaseController
             }
             if ($qty === null || ! is_numeric($qty)) {
                 $errors[] = "Row {$rowNum}: qty must be a number.";
+            } elseif ((float) $qty < 0) {
+                $errors[] = __('inventory.opening_negative', ['row' => $rowNum]);
             }
+            if ($vcode !== '' && isset($seenVariants[$vcode])) {
+                $errors[] = "Row {$rowNum}: duplicate variant_code '{$vcode}' in file.";
+            }
+            $seenVariants[$vcode] = true;
 
             $clean[] = ['row' => $rowNum, 'pcode' => $pcode, 'vcode' => $vcode, 'qty' => (float) $qty];
         }
@@ -4265,65 +4263,62 @@ class ProductsController extends BaseController
             return response()->json(['status' => false, 'message' => 'Validation failed', 'errors' => $errors]);
         }
 
-        // Apply stock + record virtual adjustments (similar to product create "opening stock")
         DB::transaction(function () use ($clean, $products, $variants, $request) {
-            $warehouseId = (int) $request->warehouse_id;
-            $detailRows = [];
-
-            // 1) Apply stock to product_warehouse
-            foreach ($clean as $c) {
-                $productId = $products[$c['pcode']];
-                $variantId = $variants->get($c['vcode'])->id;
-
-                $pw = product_warehouse::firstOrNew([
-                    'warehouse_id' => $warehouseId,
-                    'product_id' => $productId,
-                    'product_variant_id' => $variantId,
-                ]);
-                if (! $pw->exists) {
-                    $pw->manage_stock = 1;
-                    $pw->qte = 0;
-                }
-                $pw->qte = (float) $pw->qte + (float) $c['qty'];
-                $pw->save();
-
-                $qty = (float) $c['qty'];
-                if ($qty > 0) {
-                    $detailRows[] = [
-                        'product_id' => $productId,
-                        'product_variant_id' => $variantId,
-                        'quantity' => $qty,
-                    ];
-                }
-            }
-
-            // 2) Single Adjustment header per import+warehouse, with one detail per variant row
-            if (! empty($detailRows)) {
-                $adjRef = app('App\Http\Controllers\AdjustmentController')->getNumberOrder();
-
-                $adjustment = Adjustment::create([
-                    'date' => now()->toDateString(),
-                    'time' => now()->toTimeString(),
-                    'Ref' => $adjRef,
-                    'warehouse_id' => $warehouseId,
-                    'items' => count($detailRows),
-                    'notes' => 'Opening stock import (variants, auto)',
-                    'user_id' => Auth::id(),
-                ]);
-
-                foreach ($detailRows as $row) {
-                    AdjustmentDetail::create([
-                        'adjustment_id' => $adjustment->id,
-                        'product_id' => $row['product_id'],
-                        'product_variant_id' => $row['product_variant_id'],
-                        'quantity' => $row['quantity'],
-                        'type' => 'add',
-                    ]);
-                }
-            }
+            $items = array_map(fn ($c) => [$products[$c['pcode']], $variants->get($c['vcode'])->id, (float) $c['qty']], $clean);
+            $this->applyOpeningStock((int) $request->warehouse_id, $items, __('inventory.opening_note'));
         });
 
         return response()->json(['status' => true]);
+    }
+
+    /**
+     * Opening stock import SETS the balance: the quantity in the file becomes
+     * the warehouse's stock of that item, so importing the same file twice
+     * changes nothing (it used to ADD every time, doubling the stock). The
+     * auto adjustment records only the change (add or sub) and the stock moves
+     * through StockService, so adjustment history, ledger and balance agree.
+     *
+     * @param  array<int, array{0:int,1:?int,2:float}>  $items  [product_id, variant_id, quantity]
+     */
+    private function applyOpeningStock(int $warehouseId, array $items, string $note): void
+    {
+        $changes = [];
+        foreach ($items as [$productId, $variantId, $qty]) {
+            $current = (float) DB::table('product_warehouse')
+                ->where('warehouse_id', $warehouseId)->where('product_id', $productId)
+                ->when($variantId, fn ($q) => $q->where('product_variant_id', $variantId), fn ($q) => $q->whereNull('product_variant_id'))
+                ->whereNull('deleted_at')->orderBy('id')->lockForUpdate()->value('qte');
+            $delta = round($qty - $current, 4);
+            if (abs($delta) >= 1e-9) {
+                $changes[] = [$productId, $variantId, $delta];
+            }
+        }
+        if (! $changes) {
+            return;
+        }
+
+        $adjustment = Adjustment::create([
+            'date' => now()->toDateString(),
+            'time' => now()->toTimeString(),
+            'Ref' => app(AdjustmentController::class)->getNumberOrder(),
+            'warehouse_id' => $warehouseId,
+            'items' => count($changes),
+            'notes' => $note,
+            'user_id' => Auth::id(),
+        ]);
+
+        $stock = new StockBatch('adjustment', $adjustment->id);
+        foreach ($changes as [$productId, $variantId, $delta]) {
+            AdjustmentDetail::create([
+                'adjustment_id' => $adjustment->id,
+                'product_id' => $productId,
+                'product_variant_id' => $variantId,
+                'quantity' => abs($delta),
+                'type' => $delta > 0 ? 'add' : 'sub',
+            ]);
+            $stock->add($warehouseId, $productId, $variantId, $delta);
+        }
+        $stock->apply(['reason' => 'opening_stock']);
     }
 
     public function cleanNames()

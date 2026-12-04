@@ -4,6 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Mail\CustomEmail;
 use App\Services\BatchService;
+use App\Services\DocumentSequence;
+use App\Services\LoyaltyService;
+use App\Services\SaleGuard;
+use App\Services\SaleStock;
 use App\Services\SerialNumberService;
 use App\Models\Account;
 use App\Models\CashRegister;
@@ -69,13 +73,15 @@ class SalesController extends BaseController
         // Backward compatibility: If record_view is null, fall back to role permission check
         $view_records = $user->hasRecordView();
         // How many items do you want to display.
-        $perPage = $request->limit;
+        $perPage = $request->filled('limit') ? $request->limit : 10;
 
         $pageStart = \Request::get('page', 1);
         // Start displaying items from this number;
         $offSet = ($pageStart * $perPage) - $perPage;
-        $order = $request->SortField;
-        $dir = $request->SortType;
+        // Sort only by known columns (a missing/unknown SortField used to 500).
+        $sortable = ['id', 'date', 'Ref', 'GrandTotal', 'paid_amount', 'payment_statut', 'statut', 'shipping_status', 'client_id', 'warehouse_id', 'created_at'];
+        $order = in_array($request->SortField, $sortable, true) ? $request->SortField : 'id';
+        $dir = strtolower((string) $request->SortType) === 'asc' ? 'asc' : 'desc';
         $helpers = new helpers;
         // Filter fields With Params to retrieve
         $param = [
@@ -233,20 +239,48 @@ class SalesController extends BaseController
         $this->authorizeForUser($request->user('api'), 'create', Sale::class);
 
         request()->validate([
-            'client_id' => 'required',
-            'warehouse_id' => 'required',
+            'client_id' => 'required|integer',
+            'warehouse_id' => 'required|integer',
+            'GrandTotal' => 'required|numeric',
             'details' => 'required|array|min:1',
+            'details.*.product_id' => 'required|integer',
             'details.*.quantity' => 'required|numeric|gt:0',
+            'details.*.Unit_price' => 'required|numeric|min:0',
+            'details.*.discount' => 'nullable|numeric|min:0',
+            'details.*.tax_percent' => 'nullable|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0',
+            'tax_rate' => 'nullable|numeric|min:0',
+            'shipping' => 'nullable|numeric|min:0',
+            'used_points' => 'nullable|numeric|min:0',
+            'discount_from_points' => 'nullable|numeric|min:0',
         ]);
 
-        // Multi-Pack Selling: a completed sale deducts quantity × pack_multiplier
-        // base units per pack — reject if that would oversell.
-        if ($request->statut === 'completed') {
-            $this->assertPackStockSufficient($request);
-        }
+        // Server-side prices, permissions and totals (same formulas as lineCalc.js).
+        $guard = app(SaleGuard::class);
+        $guard->assertWarehouse($request->user('api'), (int) $request->warehouse_id);
+        $lines = array_values((array) $request->details);
+        $guard->assertLinePrices($request->user('api'), $lines);
+        $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']));
+        $calc = SaleGuard::totals($lines, [
+            'discount' => $request->discount, 'discount_Method' => $request->input('discount_Method', '2'),
+            'tax_rate' => $request->tax_rate, 'shipping' => $request->shipping,
+            'discount_from_points' => $request->discount_from_points,
+        ]);
+        $guard->assertGrandTotal($request->GrandTotal, $calc['GrandTotal']);
 
-        $sale = \DB::transaction(function () use ($request) {
+        $sale = \DB::transaction(function () use ($request, $guard, $lines, $calc) {
             $helpers = new helpers;
+
+            // Converting a quotation: lock it so a double click / two users
+            // cannot turn the same quotation into two invoices.
+            $quotation = null;
+            if ($request->filled('quotation_id')) {
+                $quotation = Quotation::whereKey((int) $request->quotation_id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail();
+                $this->assertQuotationNotConverted($quotation);
+            }
+
+            $client = $guard->lockClient((int) $request->client_id);
+            $points = $guard->pointsDiscount($client, $request->used_points, $request->discount_from_points);
             $order = new Sale;
 
             $order->is_pos = 0;
@@ -254,10 +288,10 @@ class SalesController extends BaseController
             $order->time = now()->toTimeString();
             $order->Ref = $this->getNumberOrder();
             $order->client_id = $request->client_id;
-            $order->GrandTotal = $request->GrandTotal;
+            $order->GrandTotal = $calc['GrandTotal'];
             $order->warehouse_id = $request->warehouse_id;
             $order->tax_rate = $request->tax_rate;
-            $order->TaxNet = $request->TaxNet;
+            $order->TaxNet = $calc['TaxNet'];
             $order->discount = $request->discount;
             // Ensure order-level discount method is saved: '1' for percentage, '2' for fixed
             $order->discount_Method = $request->has('discount_Method') ? (string) $request->discount_Method : '2';
@@ -271,26 +305,22 @@ class SalesController extends BaseController
 
             // Sale created from a quotation: remember the link so the
             // quotations list can flag it and hide "Convert to Invoice".
-            if ($request->filled('quotation_id') && Schema::hasColumn('quotations', 'converted_sale_id')) {
-                Quotation::where('id', $request->quotation_id)
-                    ->whereNull('converted_sale_id')
-                    ->update(['converted_sale_id' => $order->id]);
+            if ($quotation) {
+                $quotation->forceFill(['converted_sale_id' => $order->id])->save();
             }
 
-            $data = $request['details'];
+            $data = $lines;
             $total_points_earned = 0;
             $inputDetailsForBatches = [];
             foreach ($data as $key => $value) {
 
                 $product = Product::find($value['product_id']);
-                $unit = Unit::where('id', $value['sale_unit_id'])->first();
                 $total_points_earned += $value['quantity'] * $product->points;
 
                 // Multi-Pack Selling: a selected pack multiplies the base-unit
                 // stock movement. Defaults to 1 so non-pack lines are unchanged.
                 $packMultiplier = isset($value['pack_multiplier']) && (float) $value['pack_multiplier'] > 0
                     ? (float) $value['pack_multiplier'] : 1;
-                $packQty = $value['quantity'] * $packMultiplier;
 
                 $inputDetailsForBatches[] = [
                     'product_id' => (int) $value['product_id'],
@@ -311,8 +341,8 @@ class SalesController extends BaseController
                     'discount' => $value['discount'],
                     'discount_method' => $value['discount_Method'],
                     'product_id' => $value['product_id'],
-                    'product_variant_id' => $value['product_variant_id'] ? $value['product_variant_id'] : null,
-                    'total' => $value['subtotal'],
+                    'product_variant_id' => SaleStock::variantId($value['product_variant_id'] ?? null),
+                    'total' => $calc['lines'][$key]['subtotal'],
                     'imei_number' => $this->resolveImeiString($value),
                     'price_type' => isset($value['price_type']) ? $value['price_type'] : 'retail',
                     'product_pack_id' => isset($value['product_pack_id']) && $value['product_pack_id'] ? (int) $value['product_pack_id'] : null,
@@ -320,41 +350,12 @@ class SalesController extends BaseController
                     'pack_name' => $value['pack_name'] ?? null,
                 ], $warrantyGuarantee);
 
-                if ($order->statut == 'completed') {
-                    if ($value['product_variant_id'] !== null) {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $order->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse->qte -= $packQty / $unit->operator_value;
-                            } else {
-                                $product_warehouse->qte -= $packQty * $unit->operator_value;
-                            }
-                            $product_warehouse->save();
-                        }
-
-                    } else {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $order->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse->qte -= $packQty / $unit->operator_value;
-                            } else {
-                                $product_warehouse->qte -= $packQty * $unit->operator_value;
-                            }
-                            $product_warehouse->save();
-                        }
-                    }
-                }
             }
             SaleDetail::insert($orderDetails);
+
+            if ($order->statut === 'completed') {
+                app(SaleStock::class)->move((int) $order->warehouse_id, $data, -1, 'sale', $order->id);
+            }
 
             // Apply batch consumption for batch-tracked products (only when completed).
             $batchService = app(BatchService::class);
@@ -393,8 +394,7 @@ class SalesController extends BaseController
                     $this->authorizeForUser($request->user('api'), 'check_record', $sale);
                 }
 
-                try {
-
+                {
                     // Support multiple payment lines. When a `payments` array is
                     // provided, create one PaymentSale per line; otherwise fall back
                     // to the legacy single-payment fields for backward compatibility.
@@ -462,61 +462,28 @@ class SalesController extends BaseController
                             'payment_statut' => $payment_statut,
                         ]);
                     }
-                } catch (Exception $e) {
-                    return response()->json(['message' => $e->getMessage()], 500);
                 }
-
             }
 
-            // 🪙 Points logic
-            $client = Client::find($request->client_id);
-            $used_points = $request->used_points ?? 0;
-            $discount_from_points = $request->discount_from_points ?? 0;
-            $earned_points = 0;
-
-            if ($client && ($client->is_royalty_eligible == 1 || $client->is_royalty_eligible || $client->is_royalty_eligible === 1)) {
-
-                // Deduct used points if valid
-                if ($used_points > 0 && $client->points >= $used_points) {
-                    $client->decrement('points', $used_points);
-                }
-
-                // Earn points
-                $earned_points = $total_points_earned;
-
-                $client->increment('points', $earned_points);
-
-                $order_used_points = $used_points;
-                $order_earned_points = $earned_points;
-                $order_discount_from_points = $discount_from_points;
-            } else {
-                $order_used_points = 0;
-                $order_earned_points = 0;
-                $order_discount_from_points = 0;
+            // Credit limit: previous balance + what this completed sale leaves unpaid.
+            if ($order->statut === 'completed') {
+                $guard->assertCreditLimit($client, (float) $order->GrandTotal - (float) Sale::whereKey($order->id)->value('paid_amount'), $order->id);
             }
+
+            // 🪙 Points (validated against the locked balance by pointsDiscount);
+            // LoyaltyService moves them, writes the ledger and used/earned_points.
+            $applied = app(LoyaltyService::class)->applyToSale($order, $points['used'], (float) $total_points_earned);
 
             $order->update([
-                'used_points' => $order_used_points,
-                'earned_points' => $order_earned_points,
-                'discount_from_points' => $order_discount_from_points,
+                'discount_from_points' => $applied['used'] > 0 ? $points['discount'] : 0,
             ]);
 
             return $order;
 
         }, 10);
 
-        // Calculate commissions when sale is completed
-        if ($sale->statut === 'completed') {
-            try {
-                // Use a fresh instance: paid_amount/payment_statut were written to a
-                // separately-loaded Sale instance inside the transaction, so the in-memory
-                // $sale (the returned $order) still has a stale paid_amount of 0. Without
-                // this, a "Paid Amount" source rule computes a base of 0 and creates nothing.
-                app(\App\Services\CommissionService::class)->calculateForSale($sale->fresh());
-            } catch (\Throwable $e) {
-                \Log::warning('Commission calculation failed (non-blocking): '.$e->getMessage(), ['sale_id' => $sale->id]);
-            }
-        }
+        // Commissions (reads the committed sale: paid_amount was written on another instance).
+        app(\App\Services\CommissionService::class)->recalculateQuietly((int) $sale->id);
 
         // (at the very end of your store() method, after the transaction)
         $qboSync = 'skipped';
@@ -596,11 +563,37 @@ class SalesController extends BaseController
         app(\App\Services\CashRegisterService::class)->assertSaleMutable((int) $id);
 
         request()->validate([
-            'warehouse_id' => 'required',
-            'client_id' => 'required',
+            'warehouse_id' => 'required|integer',
+            'client_id' => 'required|integer',
+            'GrandTotal' => 'required|numeric',
+            'details' => 'required|array|min:1',
+            'details.*.product_id' => 'required|integer',
+            'details.*.quantity' => 'required|numeric|gt:0',
+            'details.*.Unit_price' => 'required|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0',
+            'tax_rate' => 'nullable|numeric|min:0',
+            'shipping' => 'nullable|numeric|min:0',
+            'used_points' => 'nullable|numeric|min:0',
+            'discount_from_points' => 'nullable|numeric|min:0',
         ]);
 
-        $sale = \DB::transaction(function () use ($request, $id) {
+        // Same server-side rules as store(); lines and order values that are
+        // unchanged from the saved sale stay allowed for users without the edit
+        // permissions (catalogue prices may have changed since).
+        $guard = app(SaleGuard::class);
+        $guard->assertWarehouse($request->user('api'), (int) $request->warehouse_id);
+        $saved = Sale::findOrFail($id);
+        $lines = array_values((array) $request->details);
+        $guard->assertLinePrices($request->user('api'), $lines, SaleDetail::where('sale_id', $id)->get()->toArray());
+        $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']), $saved);
+        $calc = SaleGuard::totals($lines, [
+            'discount' => $request->discount, 'discount_Method' => $request->input('discount_Method', '2'),
+            'tax_rate' => $request->tax_rate, 'shipping' => $request->shipping,
+            'discount_from_points' => $request->discount_from_points,
+        ]);
+        $guard->assertGrandTotal($request->GrandTotal, $calc['GrandTotal']);
+
+        $sale = \DB::transaction(function () use ($request, $id, $guard, $lines, $calc) {
 
             $user = Auth::user();
             // New way: Check user's record_view field (user-level boolean)
@@ -622,15 +615,12 @@ class SalesController extends BaseController
                     ->toArray();
 
                 if (empty($current_Sale->warehouse_id) || ! in_array($current_Sale->warehouse_id, $warehouses_id)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                    ], 403);
+                    abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
                 }
             }
 
             if (SaleReturn::where('sale_id', $id)->where('deleted_at', '=', null)->exists()) {
-                return response()->json(['success' => false, 'Return exist for the Transaction' => false], 403);
+                throw \Illuminate\Validation\ValidationException::withMessages(['sale' => app()->getLocale() === 'en' ? 'This sale has a return: delete the return first.' : 'لهذه الفاتورة مرتجع: احذف المرتجع أولاً.']);
             } else {
                 // Check If User Has Permission view All Records
                 if (! $view_records) {
@@ -638,7 +628,18 @@ class SalesController extends BaseController
                     $this->authorizeForUser($request->user('api'), 'check_record', $current_Sale);
                 }
                 $old_sale_details = SaleDetail::where('sale_id', $id)->get();
-                $new_sale_details = $request['details'];
+                $new_sale_details = $lines;
+
+                // Customer locked: points (this sale's own used points count as
+                // available again) and the credit limit are checked on a stable balance.
+                $lockedClient = $guard->lockClient((int) $request->client_id);
+                // On the same customer the edit first gives back what the sale spent
+                // and takes back what it earned (LoyaltyService::reverseForSale).
+                $guard->pointsDiscount($lockedClient, $request->used_points, $request->discount_from_points,
+                    (int) $current_Sale->client_id === (int) $request->client_id ? (float) $current_Sale->used_points - (float) $current_Sale->earned_points : 0.0);
+                if ($request['statut'] === 'completed') {
+                    $guard->assertCreditLimit($lockedClient, $calc['GrandTotal'] - (float) $current_Sale->paid_amount, (int) $id);
+                }
                 $length = count($new_sale_details);
 
                 // Get Ids for new Details
@@ -664,74 +665,24 @@ class SalesController extends BaseController
                     $serialService->reverseForSaleDetails($old_sale_details);
                 }
 
-                // Init Data with old Parametre
+                // Put the old (completed) quantities back before taking the new ones.
+                if ($current_Sale->statut == 'completed') {
+                    app(SaleStock::class)->move((int) $current_Sale->warehouse_id, $old_sale_details, 1, 'sale', (int) $id);
+                }
+
+                // Drop the lines removed from the document.
                 $old_products_id = [];
-                foreach ($old_sale_details as $key => $value) {
+                foreach ($old_sale_details as $value) {
                     $old_products_id[] = $value->id;
-
-                    // check if detail has sale_unit_id Or Null
-                    if ($value['sale_unit_id'] !== null) {
-                        $old_unit = Unit::where('id', $value['sale_unit_id'])->first();
-                    } else {
-                        $product_unit_sale_id = Product::with('unitSale')
-                            ->where('id', $value['product_id'])
-                            ->first();
-
-                        if ($product_unit_sale_id['unitSale']) {
-                            $old_unit = Unit::where('id', $product_unit_sale_id['unitSale']->id)->first();
-                        }
-                        $old_unit = null;
-
-                    }
-
-                    // Multi-Pack Selling: reverse using the pack multiplier snapshot
-                    // stored on the original line (defaults to 1 for legacy rows).
-                    $oldPackMultiplier = (float) ($value['pack_multiplier'] ?? 0) > 0 ? (float) $value['pack_multiplier'] : 1;
-                    $oldPackQty = $value['quantity'] * $oldPackMultiplier;
-
-                    if ($current_Sale->statut == 'completed') {
-
-                        if ($value['product_variant_id'] !== null) {
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Sale->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->where('product_variant_id', $value['product_variant_id'])
-                                ->first();
-
-                            if ($product_warehouse && $old_unit) {
-                                if ($old_unit->operator == '/') {
-                                    $product_warehouse->qte += $oldPackQty / $old_unit->operator_value;
-                                } else {
-                                    $product_warehouse->qte += $oldPackQty * $old_unit->operator_value;
-                                }
-                                $product_warehouse->save();
-                            }
-
-                        } else {
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Sale->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-                            if ($product_warehouse && $old_unit) {
-                                if ($old_unit->operator == '/') {
-                                    $product_warehouse->qte += $oldPackQty / $old_unit->operator_value;
-                                } else {
-                                    $product_warehouse->qte += $oldPackQty * $old_unit->operator_value;
-                                }
-                                $product_warehouse->save();
-                            }
-                        }
-                    }
-                    // Delete Detail
-                    if (! in_array($old_products_id[$key], $new_products_id)) {
-                        $SaleDetail = SaleDetail::findOrFail($value->id);
-                        $SaleDetail->delete();
+                    if (! in_array($value->id, $new_products_id)) {
+                        $value->delete();
                     }
                 }
 
                 // Update Data with New request
                 $total_points_earned = 0;
                 $newPersistedDetails = [];
+                $stockLines = [];
                 foreach ($new_sale_details as $prd => $prod_detail) {
 
                     $product = Product::find($prod_detail['product_id']);
@@ -745,43 +696,8 @@ class SalesController extends BaseController
                         // Multi-Pack Selling: apply the pack multiplier to stock movement
                         $newPackMultiplier = isset($prod_detail['pack_multiplier']) && (float) $prod_detail['pack_multiplier'] > 0
                             ? (float) $prod_detail['pack_multiplier'] : 1;
-                        $newPackQty = $prod_detail['quantity'] * $newPackMultiplier;
 
-                        if ($request['statut'] == 'completed') {
-
-                            if ($prod_detail['product_variant_id'] !== null) {
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $request->warehouse_id)
-                                    ->where('product_id', $prod_detail['product_id'])
-                                    ->where('product_variant_id', $prod_detail['product_variant_id'])
-                                    ->first();
-
-                                if ($product_warehouse && $unit_prod) {
-                                    if ($unit_prod->operator == '/') {
-                                        $product_warehouse->qte -= $newPackQty / $unit_prod->operator_value;
-                                    } else {
-                                        $product_warehouse->qte -= $newPackQty * $unit_prod->operator_value;
-                                    }
-                                    $product_warehouse->save();
-                                }
-
-                            } else {
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $request->warehouse_id)
-                                    ->where('product_id', $prod_detail['product_id'])
-                                    ->first();
-
-                                if ($product_warehouse && $unit_prod) {
-                                    if ($unit_prod->operator == '/') {
-                                        $product_warehouse->qte -= $newPackQty / $unit_prod->operator_value;
-                                    } else {
-                                        $product_warehouse->qte -= $newPackQty * $unit_prod->operator_value;
-                                    }
-                                    $product_warehouse->save();
-                                }
-                            }
-
-                        }
+                        $stockLines[] = $prod_detail;
 
                         $orderDetails['sale_id'] = $id;
                         $orderDetails['date'] = $request['date'];
@@ -794,7 +710,7 @@ class SalesController extends BaseController
                         $orderDetails['quantity'] = $prod_detail['quantity'];
                         $orderDetails['product_id'] = $prod_detail['product_id'];
                         $orderDetails['product_variant_id'] = $prod_detail['product_variant_id'];
-                        $orderDetails['total'] = $prod_detail['subtotal'];
+                        $orderDetails['total'] = $calc['lines'][$prd]['subtotal'];
                         $orderDetails['imei_number'] = $this->resolveImeiString($prod_detail);
                         $orderDetails['product_pack_id'] = isset($prod_detail['product_pack_id']) && $prod_detail['product_pack_id'] ? (int) $prod_detail['product_pack_id'] : null;
                         $orderDetails['pack_multiplier'] = $newPackMultiplier;
@@ -819,6 +735,10 @@ class SalesController extends BaseController
                     }
                 }
 
+                if ($request['statut'] == 'completed') {
+                    app(SaleStock::class)->move((int) $request->warehouse_id, $stockLines, -1, 'sale', (int) $id);
+                }
+
                 // Apply batch consumption for the new (completed) state. If the request
                 // carries explicit batch picks per line, those are consumed; otherwise
                 // the line qty is auto-filled via FEFO. The local sale's warehouse_id is
@@ -839,118 +759,17 @@ class SalesController extends BaseController
                     $serialService->resellSaleSerials($current_Sale, $new_sale_details, $newPersistedDetails);
                 }
 
-                // -------------------- Loyalty points update (edit) --------------------
-                // 1) Roll back old points from the original client (if any)
-                // 2) Apply new points to the (possibly new) client based on the request
+                // Loyalty: undo what the sale spent/earned (on its current customer),
+                // re-applied below once the sale row carries the new customer.
+                $loyalty = app(LoyaltyService::class);
+                $loyalty->reverseForSale($current_Sale);
 
-                $oldClient = Client::find($current_Sale->client_id);
-                $newClient = Client::find($request->client_id);
-
-                $previous_used   = (int) ($current_Sale->used_points ?? 0);
-                $previous_earned = (int) ($current_Sale->earned_points ?? 0);
-
-                // Use the same convention as store(): trust used_points coming from frontend
-                $discount_from_points = (float) ($request->discount_from_points ?? 0);
-                $new_used   = (float) ($request->used_points ?? 0);
-                $new_earned = (float) $total_points_earned;
-
-                // Run loyalty logic if:
-                // - the sale previously had loyalty applied, OR
-                // - the client is eligible
-                $salePreviouslyHadLoyalty =
-                    ((int) ($current_Sale->used_points ?? 0) > 0)
-                    || ((int) ($current_Sale->earned_points ?? 0) > 0)
-                    || ((float) ($current_Sale->discount_from_points ?? 0) > 0);
-
-                $clientEligible = $newClient
-                    && ($newClient->is_royalty_eligible == 1 || $newClient->is_royalty_eligible || $newClient->is_royalty_eligible === 1);
-
-                // If the sale previously had loyalty, treat this client "as eligible"
-                // for edit recalculation even if the eligibility flag is currently off.
-                $eligibleForLoyaltyRecalc = $clientEligible || $salePreviouslyHadLoyalty;
-
-                if ($salePreviouslyHadLoyalty || $clientEligible) {
-
-                    // If client stays the same (your case in edit UI), update points by DELTA.
-                    // This avoids "rollback earned points" making the balance negative and skipping deductions.
-                    if ($oldClient && $newClient && (int) $oldClient->id === (int) $newClient->id) {
-
-                        $client = $newClient;
-                        $eligible = $eligibleForLoyaltyRecalc;
-
-                        // Target values for this save
-                        $target_used = $eligible ? max(0, (float) $new_used) : 0.0;
-                        $target_earned = $eligible ? max(0, (float) $new_earned) : 0.0;
-
-                        // Apply USED points delta
-                        $delta_used = $target_used - (float) $previous_used;
-                        if ($delta_used > 0) {
-                            $available = max(0.0, (float) $client->points);
-                            $to_dec = min($delta_used, $available);
-                            if ($to_dec > 0) {
-                                $client->decrement('points', $to_dec);
-                            }
-                            // Persist the effective used points that were actually deducted
-                            $target_used = (float) $previous_used + (float) $to_dec;
-                        } elseif ($delta_used < 0) {
-                            $client->increment('points', abs($delta_used));
-                        }
-
-                        // Apply EARNED points delta
-                        $delta_earned = $target_earned - (float) $previous_earned;
-                        if ($delta_earned > 0) {
-                            $client->increment('points', $delta_earned);
-                        } elseif ($delta_earned < 0) {
-                            $available = max(0.0, (float) $client->points);
-                            $to_dec = min(abs($delta_earned), $available);
-                            if ($to_dec > 0) {
-                                $client->decrement('points', $to_dec);
-                            }
-                        }
-
-                        // Save back onto sale
-                        $new_used = $target_used;
-                        $new_earned = $target_earned;
-                    } else {
-                        // Fallback: client changed (shouldn't happen in your UI, but keep it safe)
-                        if ($oldClient && ($previous_used > 0 || $previous_earned > 0)) {
-                            if ($previous_used > 0) {
-                                $oldClient->increment('points', $previous_used);
-                            }
-                            if ($previous_earned > 0) {
-                                $oldClient->decrement('points', $previous_earned);
-                            }
-                        }
-
-                        if ($eligibleForLoyaltyRecalc) {
-                            if ($new_used > 0) {
-                                $available = max(0.0, (float) $newClient->points);
-                                $to_use = min((float) $new_used, $available);
-                                if ($to_use > 0) {
-                                    $newClient->decrement('points', $to_use);
-                                    $new_used = $to_use;
-                                } else {
-                                    $new_used = 0;
-                                }
-                            }
-                            if ($new_earned > 0) {
-                                $newClient->increment('points', $new_earned);
-                            }
-                        } else {
-                            // Not eligible: ensure sale is cleared and any previous loyalty is rolled back above
-                            $new_used = 0;
-                            $new_earned = 0;
-                        }
-                    }
-                }
-
-
-                $due = $request['GrandTotal'] - $current_Sale->paid_amount;
-                if ($due === 0.0 || $due < 0.0) {
+                $due = $calc['GrandTotal'] - (float) $current_Sale->paid_amount;
+                if ($due <= 0.0) {
                     $payment_statut = 'paid';
-                } elseif ($due != $request['GrandTotal']) {
+                } elseif ((float) $current_Sale->paid_amount > 0) {
                     $payment_statut = 'partial';
-                } elseif ($due == $request['GrandTotal']) {
+                } else {
                     $payment_statut = 'unpaid';
                 }
 
@@ -962,33 +781,28 @@ class SalesController extends BaseController
                     'statut' => $request['statut'],
                     'sales_agent_id' => $request->filled('sales_agent_id') ? $request->sales_agent_id : $current_Sale->sales_agent_id,
                     'tax_rate' => $request['tax_rate'],
-                    'TaxNet' => $request['TaxNet'],
+                    'TaxNet' => $calc['TaxNet'],
                     'discount' => $request['discount'],
                     // Ensure order-level discount method stays in sync when editing
                     'discount_Method' => $request->has('discount_Method')
                         ? (string) $request->discount_Method
                         : ($current_Sale->discount_Method ?? '2'),
                     'shipping' => $request['shipping'],
-                    'GrandTotal' => $request['GrandTotal'],
+                    'GrandTotal' => $calc['GrandTotal'],
                     'payment_statut' => $payment_statut,
-                    'used_points' => $new_used,
-                    'earned_points' => $new_earned,
-                    'discount_from_points' => $request['discount_from_points'],
                 ]);
+
+                $applied = $loyalty->applyToSale($current_Sale, (float) ($request->used_points ?? 0), (float) $total_points_earned);
+                $current_Sale->update(['discount_from_points' => $applied['used'] > 0 ? (float) ($request['discount_from_points'] ?? 0) : 0]);
             }
 
             return $current_Sale;
 
         }, 10);
 
-        // Calculate commissions when sale is completed (idempotent)
-        if ($sale->statut === 'completed') {
-            try {
-                app(\App\Services\CommissionService::class)->calculateForSale($sale->fresh());
-            } catch (\Throwable $e) {
-                \Log::warning('Commission calculation failed (non-blocking): '.$e->getMessage(), ['sale_id' => $sale->id]);
-            }
-        }
+        // Commissions follow the edit, whatever the status: a sale moved back to
+        // pending (or with a smaller total) must lose what it no longer earns.
+        app(\App\Services\CommissionService::class)->recalculateQuietly((int) $sale->id);
 
         // ---------- AFTER COMMIT: QBO sync (update-only) ----------
         $qboSync = 'skipped';
@@ -1071,10 +885,7 @@ class SalesController extends BaseController
                     ->toArray();
 
                 if (empty($current->warehouse_id) || ! in_array($current->warehouse_id, $warehouses_id)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                    ], 403);
+                    abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
                 }
             }
 
@@ -1084,7 +895,7 @@ class SalesController extends BaseController
             $qboInfo['realm'] = $current->quickbooks_realm_id;
 
             if (\App\Models\SaleReturn::where('sale_id', $id)->whereNull('deleted_at')->exists()) {
-                abort(403, 'Return exists for this sale; cannot delete.');
+                throw \Illuminate\Validation\ValidationException::withMessages(['sale' => app()->getLocale() === 'en' ? 'This sale has a return: delete the return first.' : 'لهذه الفاتورة مرتجع: احذف المرتجع أولاً.']);
             }
 
             if (! $view_records) {
@@ -1093,52 +904,11 @@ class SalesController extends BaseController
 
             // Restore stock if sale was completed
             if ($current->statut === 'completed') {
-                foreach ($current->details as $d) {
-                    $product = $d->product;
-                    if (! $product || ($product->type ?? null) === 'is_service') {
-                        continue;
-                    }
-
-                    // find unit used on the line (or fallback to product sale unit)
-                    $unit = $d->sale_unit_id ? \App\Models\Unit::find($d->sale_unit_id)
-                                            : optional($product->unitSale);
-
-                    // Multi-Pack Selling: restock using the pack multiplier snapshot.
-                    $packMul = (float) ($d->pack_multiplier ?? 0) > 0 ? (float) $d->pack_multiplier : 1;
-                    $qty = (float) $d->quantity * $packMul;
-                    $opv = max((float) ($unit->operator_value ?? 1), 1);
-                    $addQ = ($unit && $unit->operator === '/') ? ($qty / $opv) : ($qty * $opv);
-
-                    $pw = \App\Models\product_warehouse::whereNull('deleted_at')
-                        ->where('warehouse_id', $current->warehouse_id)
-                        ->where('product_id', $d->product_id)
-                        ->when($d->product_variant_id, fn ($q) => $q->where('product_variant_id', $d->product_variant_id))
-                        ->first();
-
-                    if ($pw && $unit) {
-                        $pw->qte = max(0, $pw->qte + $addQ);
-                        $pw->save();
-                    }
-                }
+                app(SaleStock::class)->move((int) $current->warehouse_id, $current->details, 1, 'sale', (int) $current->id);
             }
 
-            // Reverse client points (refund used points, remove earned points)
-            $client = Client::find($current->client_id);
-            if ($client) {
-                $used_points = (int) ($current->used_points ?? 0);
-                $earned_points = (int) ($current->earned_points ?? 0);
-
-                if ($used_points > 0) {
-                    // Restore previously used points back to client
-                    $client->increment('points', $used_points);
-                }
-
-                if ($earned_points > 0) {
-                    // Remove previously earned points; avoid negative balance
-                    $new_balance = max(0, (int) $client->points - $earned_points);
-                    $client->update(['points' => $new_balance]);
-                }
-            }
+            // Loyalty: give back the points it spent, take back what it earned (ledgered).
+            app(LoyaltyService::class)->reverseForSale($current);
 
             // Delete shipment if exists
             if ($ship = \App\Models\Shipment::where('sale_id', $id)->first()) {
@@ -1180,6 +950,9 @@ class SalesController extends BaseController
                 'shipping_status' => null,
             ]);
         }, 10);
+
+        // Deleted sale: pending commission disappears, paid commission is clawed back.
+        app(\App\Services\CommissionService::class)->recalculateQuietly((int) $id);
 
         // ---------- AFTER COMMIT: QBO delete (best effort; non-blocking) ----------
         $qboSync = 'skipped';
@@ -1249,7 +1022,7 @@ class SalesController extends BaseController
                 app(\App\Services\CashRegisterService::class)->assertSaleMutable((int) $sale_id);
 
                 if (SaleReturn::where('sale_id', $sale_id)->where('deleted_at', '=', null)->exists()) {
-                    return response()->json(['success' => false, 'Return exist for the Transaction' => false], 403);
+                    throw \Illuminate\Validation\ValidationException::withMessages(['sale' => app()->getLocale() === 'en' ? 'This sale has a return: delete the return first.' : 'لهذه الفاتورة مرتجع: احذف المرتجع أولاً.']);
                 } else {
                     $current_Sale = Sale::findOrFail($sale_id);
 
@@ -1267,10 +1040,7 @@ class SalesController extends BaseController
                             ->toArray();
 
                         if (empty($current_Sale->warehouse_id) || ! in_array($current_Sale->warehouse_id, $warehouses_id)) {
-                            return response()->json([
-                                'success' => false,
-                                'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                            ], 403);
+                            abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
                         }
                     }
 
@@ -1296,77 +1066,12 @@ class SalesController extends BaseController
                         $serialService->reverseForSaleDetails($old_sale_details);
                     }
 
-                    foreach ($old_sale_details as $key => $value) {
-
-                        // check if detail has sale_unit_id Or Null
-                        if ($value['sale_unit_id'] !== null) {
-                            $old_unit = Unit::where('id', $value['sale_unit_id'])->first();
-                        } else {
-                            $product_unit_sale_id = Product::with('unitSale')
-                                ->where('id', $value['product_id'])
-                                ->first();
-                            if ($product_unit_sale_id['unitSale']) {
-                                $old_unit = Unit::where('id', $product_unit_sale_id['unitSale']->id)->first();
-                            }
-                            $old_unit = null;
-
-                        }
-
-                        // Multi-Pack Selling: restock using the pack multiplier snapshot.
-                        $selPackMul = (float) ($value['pack_multiplier'] ?? 0) > 0 ? (float) $value['pack_multiplier'] : 1;
-                        $selPackQty = $value['quantity'] * $selPackMul;
-
-                        if ($current_Sale->statut == 'completed') {
-
-                            if ($value['product_variant_id'] !== null) {
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $current_Sale->warehouse_id)
-                                    ->where('product_id', $value['product_id'])
-                                    ->where('product_variant_id', $value['product_variant_id'])
-                                    ->first();
-
-                                if ($product_warehouse && $old_unit) {
-                                    if ($old_unit->operator == '/') {
-                                        $product_warehouse->qte += $selPackQty / $old_unit->operator_value;
-                                    } else {
-                                        $product_warehouse->qte += $selPackQty * $old_unit->operator_value;
-                                    }
-                                    $product_warehouse->save();
-                                }
-
-                            } else {
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $current_Sale->warehouse_id)
-                                    ->where('product_id', $value['product_id'])
-                                    ->first();
-                                if ($product_warehouse && $old_unit) {
-                                    if ($old_unit->operator == '/') {
-                                        $product_warehouse->qte += $selPackQty / $old_unit->operator_value;
-                                    } else {
-                                        $product_warehouse->qte += $selPackQty * $old_unit->operator_value;
-                                    }
-                                    $product_warehouse->save();
-                                }
-                            }
-                        }
-
+                    if ($current_Sale->statut == 'completed') {
+                        app(SaleStock::class)->move((int) $current_Sale->warehouse_id, $old_sale_details, 1, 'sale', (int) $current_Sale->id);
                     }
 
-                    // Reverse client points for this sale (refund used, remove earned)
-                    $client = Client::find($current_Sale->client_id);
-                    if ($client) {
-                        $used_points = (int) ($current_Sale->used_points ?? 0);
-                        $earned_points = (int) ($current_Sale->earned_points ?? 0);
-
-                        if ($used_points > 0) {
-                            $client->increment('points', $used_points);
-                        }
-
-                        if ($earned_points > 0) {
-                            $new_balance = max(0, (int) $client->points - $earned_points);
-                            $client->update(['points' => $new_balance]);
-                        }
-                    }
+                    // Loyalty: give back the points it spent, take back what it earned (ledgered).
+                    app(LoyaltyService::class)->reverseForSale($current_Sale);
 
                     if ($shipment_data) {
                         $shipment_data->delete();
@@ -1381,7 +1086,7 @@ class SalesController extends BaseController
                     $Payment_Sale_data = PaymentSale::where('sale_id', $sale_id)->get();
                     foreach ($Payment_Sale_data as $Payment_Sale) {
                         if ($Payment_Sale->Reglement == 'credit card') {
-                            $PaymentWithCreditCard = PaymentWithCreditCard::where('payment_id', $Payment_Sale->id)->first();
+                            $PaymentWithCreditCard = \App\Models\PaymentWithCreditCard::where('payment_id', $Payment_Sale->id)->first();
                             if ($PaymentWithCreditCard) {
                                 $PaymentWithCreditCard->delete();
                             }
@@ -1401,6 +1106,8 @@ class SalesController extends BaseController
             }
 
         }, 10);
+
+        app(\App\Services\CommissionService::class)->recalculateQuietly(...array_map('intval', (array) $request->selectedIds));
 
         return response()->json(['success' => true]);
     }
@@ -1871,51 +1578,48 @@ class SalesController extends BaseController
 
     }
 
+    /** 422 when the quotation already became an invoice (that is not deleted). */
+    private function assertQuotationNotConverted(Quotation $quotation): void
+    {
+        if (! $quotation->converted_sale_id) {
+            return;
+        }
+        $ref = Sale::whereKey($quotation->converted_sale_id)->whereNull('deleted_at')->value('Ref');
+        if ($ref === null) {
+            return; // the invoice it became was deleted: converting again is allowed
+        }
+        throw \Illuminate\Validation\ValidationException::withMessages(['quotation_id' => app()->getLocale() === 'en'
+            ? "This quotation was already converted to invoice {$ref}."
+            : "تم تحويل عرض السعر هذا إلى الفاتورة {$ref} من قبل."]);
+    }
+
     // ------------- Reference Number Order SALE -----------\\
 
     public function getNumberOrder()
     {
-        // Get prefix from settings, fallback to 'SL' if not set
+        // Prefix from settings (fallback 'SL'); refs look like SL_0042 (or SL-0042).
         $setting = \App\Models\Setting::where('deleted_at', '=', null)->first();
-        $prefix = !empty($setting->sale_prefix) ? $setting->sale_prefix : 'SL';
-        
-        // Get the last sale with a reference that starts with the prefix
-        // Support both formats: WO_12 and WO-12
-        $last = DB::table('sales')
-            ->where(function ($q) use ($prefix) {
-                $q->where('Ref', 'like', $prefix.'_%')
-                    ->orWhere('Ref', 'like', $prefix.'-%');
-            })
+        $prefix = ! empty($setting->sale_prefix) ? $setting->sale_prefix : 'SL';
+
+        $last = (string) (DB::table('sales')
+            ->where(fn ($q) => $q->where('Ref', 'like', $prefix.'_%')->orWhere('Ref', 'like', $prefix.'-%'))
             ->latest('id')
-            ->first();
+            ->value('Ref') ?? '');
+        $sep = $last !== '' && substr($last, strlen($prefix), 1) === '-' ? '-' : '_';
+        $format = fn (int $n) => $prefix.$sep.str_pad((string) $n, 4, '0', STR_PAD_LEFT);
 
-        if ($last) {
-            $item = (string) $last->Ref;
+        // Locked counter (document_sequences): two cashiers can no longer get
+        // the same number. Seeded from the last existing ref; numbers another
+        // path already used are skipped.
+        $number = app(DocumentSequence::class)->next('sale:'.$prefix,
+            function () use ($last, $prefix) {
+                $tail = substr($last, strlen($prefix) + 1);
 
-            // Accept either '_' or '-' as separator
-            if (strpos($item, '_') !== false) {
-                $nwMsg = explode('_', $item);
-                $sep = '_';
-            } elseif (strpos($item, '-') !== false) {
-                $nwMsg = explode('-', $item);
-                $sep = '-';
-            } else {
-                $nwMsg = [$prefix];
-                $sep = '_';
-            }
+                return $tail !== '' && ctype_digit($tail) ? (int) $tail : 0;
+            },
+            fn (int $n) => DB::table('sales')->where('Ref', $format($n))->exists());
 
-            // Ensure valid structure before processing
-            if (isset($nwMsg[1]) && is_numeric($nwMsg[1])) {
-                $inMsg = $nwMsg[1] + 1;
-                $code = $nwMsg[0].$sep.str_pad($inMsg, 4, '0', STR_PAD_LEFT);
-            } else {
-                $code = $prefix.'_0001'; // Fallback if reference is corrupted
-            }
-        } else {
-            $code = $prefix.'_0001';
-        }
-
-        return $code;
+        return $format($number);
     }
 
     // ---------------- get_import_sales ---------------\\
@@ -2041,29 +1745,14 @@ class SalesController extends BaseController
                     'price_type' => 'retail',
                 ], $warrantyGuarantee);
 
-                if ($order->statut === 'completed' && $product->type !== 'is_service') {
-                    $pwQuery = product_warehouse::whereNull('deleted_at')
-                        ->where('warehouse_id', $order->warehouse_id)
-                        ->where('product_id', $productId);
-                    if ($productVariantId !== null) {
-                        $pwQuery->where('product_variant_id', $productVariantId);
-                    } else {
-                        $pwQuery->whereNull('product_variant_id');
-                    }
-                    $product_warehouse = $pwQuery->first();
-
-                    if ($unit && $product_warehouse) {
-                        if ($unit->operator == '/') {
-                            $product_warehouse->qte -= $qty / $unit->operator_value;
-                        } else {
-                            $product_warehouse->qte -= $qty * $unit->operator_value;
-                        }
-                        $product_warehouse->save();
-                    }
-                }
+                $stockLines[] = ['product_id' => $productId, 'product_variant_id' => $productVariantId, 'quantity' => $qty, 'sale_unit_id' => $unitSaleId];
             }
 
             SaleDetail::insert($orderDetails);
+
+            if ($order->statut === 'completed') {
+                app(SaleStock::class)->move((int) $order->warehouse_id, $stockLines ?? [], -1, 'sale', $order->id);
+            }
 
             $sale_data = Sale::find($order->id);
             $total_without_discount = $total - $sale_data->discount;
@@ -2829,7 +2518,7 @@ if ((int) $user_auth->is_all_warehouses === 1) {
     public function edit(Request $request, $id)
     {
         if (SaleReturn::where('sale_id', $id)->where('deleted_at', '=', null)->exists()) {
-            return response()->json(['success' => false, 'Return exist for the Transaction' => false], 403);
+            throw \Illuminate\Validation\ValidationException::withMessages(['sale' => app()->getLocale() === 'en' ? 'This sale has a return: delete the return first.' : 'لهذه الفاتورة مرتجع: احذف المرتجع أولاً.']);
         } else {
             $this->authorizeForUser($request->user('api'), 'update', Sale::class);
             $user = Auth::user();
@@ -2854,10 +2543,7 @@ if ((int) $user_auth->is_all_warehouses === 1) {
                     ->toArray();
 
                 if (empty($Sale_data->warehouse_id) || ! in_array($Sale_data->warehouse_id, $warehouses_id)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                    ], 403);
+                    abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
                 }
             }
 
@@ -3089,6 +2775,7 @@ if ((int) $user_auth->is_all_warehouses === 1) {
         $Quotation = Quotation::with('details.product.unitSale')
             ->where('deleted_at', '=', null)
             ->findOrFail($id);
+        $this->assertQuotationNotConverted($Quotation);
 
         /**
          * Warehouses restriction
@@ -3104,10 +2791,7 @@ if ((int) $user_auth->is_all_warehouses === 1) {
                 ->toArray();
 
             if (empty($Quotation->warehouse_id) || ! in_array($Quotation->warehouse_id, $warehouses_id)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                ], 403);
+                abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
             }
         }
 
@@ -4179,81 +3863,5 @@ if ((int) $user_auth->is_all_warehouses === 1) {
             'setting' => $settings,
             'symbol' => $symbol,
         ]);
-    }
-
-    /**
-     * Multi-Pack Selling stock guard.
-     *
-     * A pack line removes `quantity × pack_multiplier` base units (then the unit
-     * operator) from stock. Reject any pack line (pack_multiplier > 1) that would
-     * drive a managed-stock product negative, so a "pack of 4" can't be sold when
-     * only 1 piece is on hand. Non-pack lines are untouched.
-     *
-     * @throws \Illuminate\Validation\ValidationException
-     */
-    protected function assertPackStockSufficient(Request $request): void
-    {
-        $mpSetting = Setting::whereNull('deleted_at')->first();
-        if ((bool) ($mpSetting->allow_overselling ?? false)) {
-            return; // overselling permitted by the global Features switch
-        }
-        if (! (bool) ($mpSetting->enable_multi_pack_selling ?? false)) {
-            return; // feature off
-        }
-
-        $warehouseId = $request->warehouse_id;
-        $errors = [];
-
-        foreach ((array) $request['details'] as $value) {
-            $mult = isset($value['pack_multiplier']) && (float) $value['pack_multiplier'] > 0
-                ? (float) $value['pack_multiplier'] : 1;
-            if ($mult <= 1) {
-                continue;
-            }
-            if (isset($value['product_type']) && $value['product_type'] === 'is_service') {
-                continue;
-            }
-
-            $product = Product::find($value['product_id']);
-            if (! $product) {
-                continue;
-            }
-
-            $pwQuery = product_warehouse::whereNull('deleted_at')
-                ->where('warehouse_id', $warehouseId)
-                ->where('product_id', $value['product_id']);
-            if (! empty($value['product_variant_id'])) {
-                $pwQuery->where('product_variant_id', $value['product_variant_id']);
-            } else {
-                $pwQuery->whereNull('product_variant_id');
-            }
-            $pw = $pwQuery->first();
-
-            // Only managed-stock lines can oversell (manage_stock is on the
-            // product_warehouse row, not on products).
-            if (! $pw || ! $pw->manage_stock) {
-                continue;
-            }
-
-            $unit = ! empty($value['sale_unit_id']) ? Unit::find($value['sale_unit_id']) : null;
-            if (! $unit) {
-                $unit = optional(Product::with('unitSale')->find($value['product_id']))->unitSale;
-            }
-            $opv = (float) ($unit->operator_value ?? 1) ?: 1;
-            $packQty = (float) $value['quantity'] * $mult;
-            $required = ($unit && $unit->operator === '/') ? ($packQty / $opv) : ($packQty * $opv);
-            $available = (float) $pw->qte;
-
-            if ($required > $available + 1e-9) {
-                $name = $product->name ?? ('#'.$value['product_id']);
-                $packName = isset($value['pack_name']) && $value['pack_name'] !== '' ? $value['pack_name'] : ('×'.$mult);
-                $fmt = fn ($n) => rtrim(rtrim(number_format((float) $n, 3, '.', ''), '0'), '.');
-                $errors[] = $name.' ('.$packName.'): needs '.$fmt($required).' but only '.$fmt($available).' in stock.';
-            }
-        }
-
-        if (! empty($errors)) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['pack_stock' => $errors]);
-        }
     }
 }

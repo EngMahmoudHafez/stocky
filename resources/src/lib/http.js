@@ -15,6 +15,12 @@ function readCookie(name) {
     return match ? decodeURIComponent(match[1]) : '';
 }
 
+/** Current UI language, so server messages come back in it (X-Locale). */
+function localeHeader() {
+    const lang = globalThis.document?.documentElement.lang;
+    return lang ? { 'X-Locale': lang } : {};
+}
+
 function csrfHeaders() {
     const xsrf = readCookie('XSRF-TOKEN');
     if (xsrf) return { 'X-XSRF-TOKEN': xsrf };
@@ -36,6 +42,7 @@ async function request(method, url, { params, body, formData } = {}) {
     const headers = {
         Accept: 'application/json',
         'X-Requested-With': 'XMLHttpRequest',
+        ...localeHeader(),
         ...csrfHeaders(),
     };
     let payload;
@@ -71,7 +78,7 @@ async function request(method, url, { params, body, formData } = {}) {
 async function download(url, filename) {
     const res = await fetch(BASE + url.replace(/^\//, ''), {
         credentials: 'same-origin',
-        headers: { 'X-Requested-With': 'XMLHttpRequest', ...csrfHeaders() },
+        headers: { 'X-Requested-With': 'XMLHttpRequest', ...localeHeader(), ...csrfHeaders() },
     });
     if (!res.ok) {
         const err = new Error(`HTTP ${res.status}`);
@@ -97,7 +104,7 @@ async function download(url, filename) {
 async function blob(url) {
     const res = await fetch(BASE + url.replace(/^\//, ''), {
         credentials: 'same-origin',
-        headers: { 'X-Requested-With': 'XMLHttpRequest', ...csrfHeaders() },
+        headers: { 'X-Requested-With': 'XMLHttpRequest', ...localeHeader(), ...csrfHeaders() },
     });
     if (!res.ok) {
         const err = new Error(`HTTP ${res.status}`);

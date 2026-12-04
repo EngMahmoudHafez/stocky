@@ -14,6 +14,8 @@ use App\Models\User;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
 use App\Services\BatchService;
+use App\Services\Inventory\StockBatch;
+use App\Services\Inventory\WarehouseAccess;
 use App\utils\helpers;
 use ArPHP\I18N\Arabic;
 use Carbon\Carbon;
@@ -121,56 +123,8 @@ class AdjustmentController extends BaseController
 
         $this->authorizeForUser($request->user('api'), 'create', Adjustment::class);
 
-        // define validation rules
-        $productionRules = [
-            'warehouse_id' => 'required',
-        ];
-
-        // if type prod, add validation for materiels array
-        $productionRules['details'] = [
-            'required',
-            function ($attribute, $value, $fail) use ($request) {
-
-                $products_data = $request['details'];
-
-                foreach ($products_data as $key => $value) {
-
-                    $product_detail = Product::where('deleted_at', '=', null)
-                        ->where('id', $value['product_id'])
-                        ->first();
-
-                    if ($product_detail && $product_detail->type == 'is_combo') {
-
-                        $combined_products = CombinedProduct::where('product_id', $value['product_id'])->with('product')->get();
-
-                        foreach ($combined_products as $combined_product) {
-
-                            $total_stock = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $request->warehouse_id)
-                                ->where('product_id', $combined_product->combined_product_id)
-                                ->first();
-
-                            $unit_qty = $combined_product->quantity;
-
-                            if ($unit_qty * $value['quantity'] > ($total_stock ? $total_stock->qte : 0)) {
-                                $fail('stock insuffisant pour le produit '.' '.$product_detail->name);
-
-                                return;
-                            }
-
-                        }
-
-                    }
-
-                }
-
-            },
-        ];
-
-        // validate the request data
-        $validatedData = $request->validate($productionRules, [
-            'warehouse_id.required' => 'Warehouse is required',
-        ]);
+        $this->validateAdjustment($request);
+        WarehouseAccess::authorize($request->user('api'), $request->warehouse_id);
 
         \DB::transaction(function () use ($request) {
             $order = new Adjustment;
@@ -185,138 +139,21 @@ class AdjustmentController extends BaseController
 
             $data = $request['details'];
             $persistedDetails = [];
-            $i = 0;
             foreach ($data as $key => $value) {
                 $persistedDetails[$key] = AdjustmentDetail::create([
                     'adjustment_id' => $order->id,
                     'quantity' => $value['quantity'],
                     'product_id' => $value['product_id'],
-                    'product_variant_id' => $value['product_variant_id'],
+                    'product_variant_id' => $value['product_variant_id'] ?? null,
                     'type' => $value['type'],
                 ]);
-
-                if ($value['type'] == 'add') {
-                    if ($value['product_variant_id'] !== null) {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $order->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($product_warehouse) {
-                            $product_warehouse->qte += $value['quantity'];
-                            $product_warehouse->save();
-                        }
-
-                    } else {
-                        $product_detail = Product::where('id', $value['product_id'])->first();
-
-                        if ($product_detail && $product_detail->type == 'is_single') {
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $order->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte += $value['quantity'];
-                                $product_warehouse->save();
-                            }
-                        } elseif ($product_detail && $product_detail->type == 'is_combo') {
-
-                            $combined_products = CombinedProduct::where('product_id', $value['product_id'])->with('product')->get();
-
-                            foreach ($combined_products as $combined_product) {
-
-                                $qty_combined = $combined_product->quantity * $value['quantity'];
-
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $order->warehouse_id)
-                                    ->where('product_id', $combined_product->combined_product_id)
-                                    ->first();
-
-                                if ($product_warehouse) {
-                                    $product_warehouse->qte -= $qty_combined;
-                                    $product_warehouse->save();
-                                }
-
-                            }
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $order->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte += $value['quantity'];
-                                $product_warehouse->save();
-                            }
-
-                        }
-                    }
-                } else {
-
-                    if ($value['product_variant_id'] !== null) {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $order->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($product_warehouse) {
-                            $product_warehouse->qte -= $value['quantity'];
-                            $product_warehouse->save();
-                        }
-
-                    } else {
-
-                        $product_detail = Product::where('id', $value['product_id'])->first();
-
-                        if ($product_detail && $product_detail->type == 'is_single') {
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $order->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte -= $value['quantity'];
-                                $product_warehouse->save();
-                            }
-                        } elseif ($product_detail && $product_detail->type == 'is_combo') {
-
-                            $combined_products = CombinedProduct::where('product_id', $value['product_id'])->with('product')->get();
-
-                            foreach ($combined_products as $combined_product) {
-
-                                $qty_combined = $combined_product->quantity * $value['quantity'];
-
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $order->warehouse_id)
-                                    ->where('product_id', $combined_product->combined_product_id)
-                                    ->first();
-
-                                if ($product_warehouse) {
-                                    $product_warehouse->qte += $qty_combined;
-                                    $product_warehouse->save();
-                                }
-
-                            }
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $order->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte -= $value['quantity'];
-                                $product_warehouse->save();
-                            }
-
-                        }
-                    }
-                }
             }
+
+            // Stock through StockService (locked, ledger); a "sub" line that
+            // would leave the branch below zero is refused.
+            $stock = new StockBatch('adjustment', $order->id);
+            $this->addAdjustmentStock($stock, (int) $order->warehouse_id, $persistedDetails, +1);
+            $stock->apply(['reason' => 'create']);
 
             // Pharmacy: apply per-batch movements alongside the warehouse-stock changes
             // we just made above so the per-batch ledger stays in sync.
@@ -333,6 +170,60 @@ class AdjustmentController extends BaseController
         return response()->json(['success' => true]);
     }
 
+    /**
+     * Lines: a product (a colour/size product needs its variant), a quantity
+     * above zero and a type "add" or "sub".
+     */
+    private function validateAdjustment(Request $request): void
+    {
+        $request->validate([
+            'warehouse_id' => ['required', 'integer'],
+            'details' => ['required', 'array', 'min:1'],
+            'details.*.product_id' => ['required', 'integer'],
+            'details.*.quantity' => ['required', 'numeric', 'gt:0'],
+            'details.*.type' => ['required', 'in:add,sub'],
+            'details.*.product_variant_id' => [function ($attribute, $value, $fail) use ($request) {
+                $index = (int) explode('.', $attribute)[1];
+                $productId = $request->input("details.{$index}.product_id");
+                if (! $value && Product::whereKey($productId)->value('type') === 'is_variant') {
+                    $fail('Choose the colour/size of the product.');
+                }
+            }],
+        ], [
+            'warehouse_id.required' => 'Warehouse is required',
+        ]);
+    }
+
+    /**
+     * Queue the stock effect of adjustment lines ($sign -1 undoes them).
+     * "add" raises the item, "sub" lowers it. For a combo, "add" means
+     * assembling it: its components go down by their recipe quantity and the
+     * combo itself goes up ("sub" the other way round).
+     */
+    private function addAdjustmentStock(StockBatch $stock, int $warehouseId, iterable $lines, int $sign): void
+    {
+        foreach ($lines as $line) {
+            $qty = (float) $line['quantity'] * ($line['type'] == 'add' ? 1 : -1) * $sign;
+            $productId = (int) $line['product_id'];
+            $variantId = $line['product_variant_id'] ?? null;
+            if (! $variantId && Product::whereKey($productId)->value('type') === 'is_combo') {
+                foreach (CombinedProduct::where('product_id', $productId)->get() as $component) {
+                    $stock->add($warehouseId, (int) $component->combined_product_id, null, -$qty * (float) $component->quantity);
+                }
+            }
+            $stock->add($warehouseId, $productId, $variantId, $qty);
+        }
+    }
+
+    /** Warehouse + own-record checks before a stored adjustment is changed. */
+    private function authorizeAdjustmentChange(Request $request, Adjustment $adjustment): void
+    {
+        WarehouseAccess::authorize($request->user('api'), $adjustment->warehouse_id);
+        if (! $request->user('api')->hasRecordView()) {
+            $this->authorizeForUser($request->user('api'), 'check_record', $adjustment);
+        }
+    }
+
     // ------------ function show -----------\\
 
     public function show($id)
@@ -347,44 +238,14 @@ class AdjustmentController extends BaseController
     {
 
         $this->authorizeForUser($request->user('api'), 'update', Adjustment::class);
-        $user = Auth::user();
-        // New way: Check user's record_view field (user-level boolean)
-        // Backward compatibility: If record_view is null, fall back to role permission check
-        $view_records = $user->hasRecordView();
-        $current_adjustment = Adjustment::findOrFail($id);
 
-         /**
-         * Warehouses restriction
-         * Allow if:
-         * - user has access to all warehouses (is_all_warehouses = 1)
-         * - OR sale warehouse_id is in user's assigned warehouses
-        */
-        $user_auth = auth()->user();
+        $this->validateAdjustment($request);
+        $this->authorizeAdjustmentChange($request, Adjustment::whereNull('deleted_at')->findOrFail($id));
+        WarehouseAccess::authorize($request->user('api'), $request->warehouse_id);
 
-        if (! $user_auth->is_all_warehouses) {
-            $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)
-                ->pluck('warehouse_id')
-                ->toArray();
-
-            if (empty($current_adjustment->warehouse_id) || ! in_array($current_adjustment->warehouse_id, $warehouses_id)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                ], 403);
-            }
-        }
-
-        // Check If User Has Permission view All Records
-        if (! $view_records) {
-            // Check If User->id === Adjustment->id
-            $this->authorizeForUser($request->user('api'), 'check_record', $current_adjustment);
-        }
-
-        request()->validate([
-            'warehouse_id' => 'required',
-        ]);
-
-        \DB::transaction(function () use ($request, $id, $current_adjustment) {
+        \DB::transaction(function () use ($request, $id) {
+            $current_adjustment = Adjustment::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
+            $oldWarehouseId = (int) $current_adjustment->warehouse_id;
 
             $old_adjustment_details = AdjustmentDetail::where('adjustment_id', $id)->get();
             $new_adjustment_details = $request['details'];
@@ -393,7 +254,7 @@ class AdjustmentController extends BaseController
             // Get Ids for new Details
             $new_products_id = [];
             foreach ($new_adjustment_details as $new_detail) {
-                $new_products_id[] = $new_detail['id'];
+                $new_products_id[] = $new_detail['id'] ?? 0;
             }
 
             // Pharmacy: reverse old batch movements before re-touching warehouse stock
@@ -403,287 +264,37 @@ class AdjustmentController extends BaseController
                 $batchService->reverseForAdjustmentDetails($old_adjustment_details);
             }
 
-            $old_products_id = [];
-            // Init Data with old Parametre
-            foreach ($old_adjustment_details as $key => $value) {
-                $old_products_id[] = $value->id;
-                if ($value['type'] == 'add') {
-
-                    if ($value['product_variant_id'] !== null) {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $current_adjustment->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($product_warehouse) {
-                            $product_warehouse->qte -= $value['quantity'];
-                            $product_warehouse->save();
-                        }
-
-                    } else {
-
-                        $product_detail = Product::where('id', $value['product_id'])->first();
-
-                        if ($product_detail && $product_detail->type == 'is_single') {
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_adjustment->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte -= $value['quantity'];
-                                $product_warehouse->save();
-                            }
-                        } elseif ($product_detail && $product_detail->type == 'is_combo') {
-
-                            $combined_products = CombinedProduct::where('product_id', $value['product_id'])->with('product')->get();
-
-                            foreach ($combined_products as $combined_product) {
-
-                                $qty_combined = $combined_product->quantity * $value['quantity'];
-
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $current_adjustment->warehouse_id)
-                                    ->where('product_id', $combined_product->combined_product_id)
-                                    ->first();
-
-                                if ($product_warehouse) {
-                                    $product_warehouse->qte += $qty_combined;
-                                    $product_warehouse->save();
-                                }
-
-                            }
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_adjustment->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte -= $value['quantity'];
-                                $product_warehouse->save();
-                            }
-
-                        }
-
-                    }
-                } else {
-                    if ($value['product_variant_id'] !== null) {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $current_adjustment->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($product_warehouse) {
-                            $product_warehouse->qte += $value['quantity'];
-                            $product_warehouse->save();
-                        }
-
-                    } else {
-
-                        $product_detail = Product::where('id', $value['product_id'])->first();
-
-                        if ($product_detail && $product_detail->type == 'is_single') {
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_adjustment->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte += $value['quantity'];
-                                $product_warehouse->save();
-                            }
-                        } elseif ($product_detail && $product_detail->type == 'is_combo') {
-
-                            $combined_products = CombinedProduct::where('product_id', $value['product_id'])->with('product')->get();
-
-                            foreach ($combined_products as $combined_product) {
-
-                                $qty_combined = $combined_product->quantity * $value['quantity'];
-
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $current_adjustment->warehouse_id)
-                                    ->where('product_id', $combined_product->combined_product_id)
-                                    ->first();
-
-                                if ($product_warehouse) {
-                                    $product_warehouse->qte -= $qty_combined;
-                                    $product_warehouse->save();
-                                }
-
-                            }
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_adjustment->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte += $value['quantity'];
-                                $product_warehouse->save();
-                            }
-
-                        }
-                    }
+            $old_products_id = $old_adjustment_details->pluck('id')->all();
+            foreach ($old_adjustment_details as $old_detail) {
+                if (! in_array($old_detail->id, $new_products_id)) {
+                    $old_detail->delete();
                 }
-
-                // Delete Detail
-                if (! in_array($old_products_id[$key], $new_products_id)) {
-                    $AdjustmentDetail = AdjustmentDetail::findOrFail($value->id);
-                    $AdjustmentDetail->delete();
-                }
-
             }
 
             // Update Data with New request
             $newPersistedDetails = [];
             foreach ($new_adjustment_details as $key => $product_detail) {
-                if ($product_detail['type'] == 'add') {
-
-                    if ($product_detail['product_variant_id'] !== null) {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $request->warehouse_id)
-                            ->where('product_id', $product_detail['product_id'])
-                            ->where('product_variant_id', $product_detail['product_variant_id'])
-                            ->first();
-
-                        if ($product_warehouse) {
-                            $product_warehouse->qte += $product_detail['quantity'];
-                            $product_warehouse->save();
-                        }
-
-                    } else {
-
-                        $product_detail_type = Product::where('deleted_at', '=', null)
-                            ->where('id', $product_detail['product_id'])
-                            ->first();
-
-                        if ($product_detail_type->type == 'is_single') {
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $request->warehouse_id)
-                                ->where('product_id', $product_detail['product_id'])
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte += $product_detail['quantity'];
-                                $product_warehouse->save();
-                            }
-                        } elseif ($product_detail_type->type == 'is_combo') {
-
-                            $combined_products = CombinedProduct::where('product_id', $product_detail['product_id'])->with('product')->get();
-
-                            foreach ($combined_products as $combined_product) {
-
-                                $qty_combined = $combined_product->quantity * $product_detail['quantity'];
-
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $request->warehouse_id)
-                                    ->where('product_id', $combined_product->combined_product_id)
-                                    ->first();
-
-                                if ($product_warehouse) {
-                                    $product_warehouse->qte -= $qty_combined;
-                                    $product_warehouse->save();
-                                }
-
-                            }
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $request->warehouse_id)
-                                ->where('product_id', $product_detail['product_id'])
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte += $product_detail['quantity'];
-                                $product_warehouse->save();
-                            }
-
-                        }
-                    }
-                } else {
-                    if ($value['product_variant_id'] !== null) {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $request->warehouse_id)
-                            ->where('product_id', $product_detail['product_id'])
-                            ->where('product_variant_id', $product_detail['product_variant_id'])
-                            ->first();
-
-                        if ($product_warehouse) {
-                            $product_warehouse->qte -= $product_detail['quantity'];
-                            $product_warehouse->save();
-                        }
-
-                    } else {
-
-                        $product_detail_type = Product::where('deleted_at', '=', null)
-                            ->where('id', $product_detail['product_id'])
-                            ->first();
-
-                        if ($product_detail_type->type == 'is_single') {
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $request->warehouse_id)
-                                ->where('product_id', $product_detail['product_id'])
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte -= $product_detail['quantity'];
-                                $product_warehouse->save();
-                            }
-                        } elseif ($product_detail_type->type == 'is_combo') {
-
-                            $combined_products = CombinedProduct::where('product_id', $product_detail['product_id'])->with('product')->get();
-
-                            foreach ($combined_products as $combined_product) {
-
-                                $qty_combined = $combined_product->quantity * $product_detail['quantity'];
-
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $request->warehouse_id)
-                                    ->where('product_id', $combined_product->combined_product_id)
-                                    ->first();
-
-                                if ($product_warehouse) {
-                                    $product_warehouse->qte += $qty_combined;
-                                    $product_warehouse->save();
-                                }
-
-                            }
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $request->warehouse_id)
-                                ->where('product_id', $product_detail['product_id'])
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte -= $product_detail['quantity'];
-                                $product_warehouse->save();
-                            }
-
-                        }
-                    }
-                }
-
                 $orderDetails['adjustment_id'] = $id;
                 $orderDetails['quantity'] = $product_detail['quantity'];
                 $orderDetails['product_id'] = $product_detail['product_id'];
-                $orderDetails['product_variant_id'] = $product_detail['product_variant_id'];
+                $orderDetails['product_variant_id'] = $product_detail['product_variant_id'] ?? null;
                 $orderDetails['type'] = $product_detail['type'];
 
-                if (! in_array($product_detail['id'], $old_products_id)) {
+                if (! in_array($product_detail['id'] ?? 0, $old_products_id)) {
                     $persistedDetail = AdjustmentDetail::Create($orderDetails);
                 } else {
                     AdjustmentDetail::where('id', $product_detail['id'])->update($orderDetails);
                     $persistedDetail = AdjustmentDetail::find($product_detail['id']);
                 }
                 $newPersistedDetails[$key] = $persistedDetail;
-
             }
+
+            // Stock: undo the stored lines (old warehouse), apply the new ones
+            // (new warehouse); netted per item and refused below zero.
+            $stock = new StockBatch('adjustment', (int) $id);
+            $this->addAdjustmentStock($stock, $oldWarehouseId, $old_adjustment_details, -1);
+            $this->addAdjustmentStock($stock, (int) $request['warehouse_id'], $newPersistedDetails, +1);
+            $stock->apply(['reason' => 'edit']);
 
             // Pharmacy: re-apply per-batch movements now that AdjustmentDetail rows exist.
             if ($batchService->isSupported()) {
@@ -721,41 +332,13 @@ class AdjustmentController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'delete', Adjustment::class);
 
-        \DB::transaction(function () use ($id, $request) {
-            $user = Auth::user();
-            // New way: Check user's record_view field (user-level boolean)
-            // Backward compatibility: If record_view is null, fall back to role permission check
-            $view_records = $user->hasRecordView();
-            $current_adjustment = Adjustment::findOrFail($id);
+        // The warehouse check used to `return response()->json(.., 403)` from
+        // inside the transaction closure, which was ignored.
+        $this->authorizeAdjustmentChange($request, Adjustment::whereNull('deleted_at')->findOrFail($id));
 
-            /**
-             * Warehouses restriction
-             * Allow if:
-             * - user has access to all warehouses (is_all_warehouses = 1)
-             * - OR sale warehouse_id is in user's assigned warehouses
-            */
-            $user_auth = auth()->user();
-
-            if (! $user_auth->is_all_warehouses) {
-                $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)
-                    ->pluck('warehouse_id')
-                    ->toArray();
-
-                if (empty($current_adjustment->warehouse_id) || ! in_array($current_adjustment->warehouse_id, $warehouses_id)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                    ], 403);
-                }
-            }
-
+        \DB::transaction(function () use ($id) {
+            $current_adjustment = Adjustment::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
             $old_adjustment_details = AdjustmentDetail::where('adjustment_id', $id)->get();
-
-            // Check If User Has Permission view All Records
-            if (! $view_records) {
-                // Check If User->id === current_adjustment->id
-                $this->authorizeForUser($request->user('api'), 'check_record', $current_adjustment);
-            }
 
             // Pharmacy: reverse batch movements before warehouse-stock reversal so the
             // per-batch ledger mirrors the warehouse change.
@@ -764,132 +347,12 @@ class AdjustmentController extends BaseController
                 $batchService->reverseForAdjustmentDetails($old_adjustment_details);
             }
 
-            // Init Data with old Parametre
-            foreach ($old_adjustment_details as $key => $value) {
-                if ($value['type'] == 'add') {
+            // Undo the lines; removing an "add" whose goods were sold since is
+            // refused rather than leaving the branch below zero.
+            $stock = new StockBatch('adjustment', (int) $id);
+            $this->addAdjustmentStock($stock, (int) $current_adjustment->warehouse_id, $old_adjustment_details, -1);
+            $stock->apply(['reason' => 'delete']);
 
-                    if ($value['product_variant_id'] !== null) {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $current_adjustment->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($product_warehouse) {
-                            $product_warehouse->qte -= $value['quantity'];
-                            $product_warehouse->save();
-                        }
-
-                    } else {
-
-                        $product_detail = Product::where('id', $value['product_id'])->first();
-
-                        if ($product_detail && $product_detail->type == 'is_single') {
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_adjustment->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte -= $value['quantity'];
-                                $product_warehouse->save();
-                            }
-                        } elseif ($product_detail && $product_detail->type == 'is_combo') {
-
-                            $combined_products = CombinedProduct::where('product_id', $value['product_id'])->with('product')->get();
-
-                            foreach ($combined_products as $combined_product) {
-
-                                $qty_combined = $combined_product->quantity * $value['quantity'];
-
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $current_adjustment->warehouse_id)
-                                    ->where('product_id', $combined_product->combined_product_id)
-                                    ->first();
-
-                                if ($product_warehouse) {
-                                    $product_warehouse->qte += $qty_combined;
-                                    $product_warehouse->save();
-                                }
-
-                            }
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_adjustment->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte -= $value['quantity'];
-                                $product_warehouse->save();
-                            }
-
-                        }
-                    }
-                } else {
-                    if ($value['product_variant_id'] !== null) {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $current_adjustment->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($product_warehouse) {
-                            $product_warehouse->qte += $value['quantity'];
-                            $product_warehouse->save();
-                        }
-
-                    } else {
-
-                        $product_detail = Product::where('id', $value['product_id'])->first();
-
-                        if ($product_detail && $product_detail->type == 'is_single') {
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_adjustment->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte += $value['quantity'];
-                                $product_warehouse->save();
-                            }
-                        } elseif ($product_detail && $product_detail->type == 'is_combo') {
-
-                            $combined_products = CombinedProduct::where('product_id', $value['product_id'])->with('product')->get();
-
-                            foreach ($combined_products as $combined_product) {
-
-                                $qty_combined = $combined_product->quantity * $value['quantity'];
-
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $current_adjustment->warehouse_id)
-                                    ->where('product_id', $combined_product->combined_product_id)
-                                    ->first();
-
-                                if ($product_warehouse) {
-                                    $product_warehouse->qte -= $qty_combined;
-                                    $product_warehouse->save();
-                                }
-
-                            }
-
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_adjustment->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-
-                            if ($product_warehouse) {
-                                $product_warehouse->qte += $value['quantity'];
-                                $product_warehouse->save();
-                            }
-
-                        }
-                    }
-                }
-
-            }
             $current_adjustment->details()->delete();
 
             $current_adjustment->update([

@@ -16,6 +16,7 @@ use ArPHP\I18N\Arabic;
 use Carbon\Carbon;
 use DB;
 use GuzzleHttp\Client as Client_termi;
+use App\Services\DocumentSequence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
@@ -365,9 +366,8 @@ class PaymentPurchaseReturnsController extends BaseController
                 $payment_statut = 'unpaid';
             }
 
-            PaymentPurchaseReturns::whereId($id)->update([
-                'deleted_at' => Carbon::now(),
-            ]);
+            // Model delete (soft): fires the event that reverses its journal entry.
+            $payment->delete();
 
             $account = Account::where('id', $payment->account_id)->exists();
 
@@ -413,19 +413,9 @@ class PaymentPurchaseReturnsController extends BaseController
 
     public function getNumberOrder()
     {
-        $last = DB::table('payment_purchase_returns')->latest('id')->first();
-
-        if ($last) {
-            $item = $last->Ref;
-            $nwMsg = explode('_', $item);
-            $inMsg = $nwMsg[1] + 1;
-            $code = $nwMsg[0].'_'.$inMsg;
-
-        } else {
-            $code = 'INV/RT_1111';
-        }
-
-        return $code;
+        // Locked counter (document_sequences): concurrent payments never share a
+        // number; the display route (GET) only peeks.
+        return app(DocumentSequence::class)->paymentRef('payment_purchase_return', 'payment_purchase_returns', 'INV/RT');
     }
 
     // ----------- Payment Purchase Return PDF --------------\\

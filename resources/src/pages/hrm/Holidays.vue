@@ -57,6 +57,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Holidays: list GET holiday → {holidays, totalRows}; JSON {company_id, title,
  * start_date, end_date, description}; companies from GET holiday/create (or
@@ -151,7 +152,7 @@ async function submit() {
     modalOpen.value = false;
     crud.fetchRows();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }

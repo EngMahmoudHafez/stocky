@@ -20,11 +20,15 @@ use App\Models\User;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
 use App\Services\BatchService;
+use App\Services\LoyaltyService;
+use App\Services\SaleReturnRules;
+use App\Services\SaleStock;
 use App\Services\SerialNumberService;
 use App\utils\helpers;
 use ArPHP\I18N\Arabic;
 use Carbon\Carbon;
 use DB;
+use App\Services\DocumentSequence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use PDF;
@@ -184,25 +188,44 @@ class SalesReturnController extends BaseController
         $this->authorizeForUser($request->user('api'), 'create', SaleReturn::class);
 
         request()->validate([
-            'client_id' => 'required',
-            'warehouse_id' => 'required',
+            'client_id' => 'required|integer',
+            'warehouse_id' => 'required|integer',
             'statut' => 'required',
+            'sale_id' => 'nullable|integer',
+            'details' => 'required|array|min:1',
+            'details.*.product_id' => 'required|integer',
+            'details.*.quantity' => 'required|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0',
+            'tax_rate' => 'nullable|numeric|min:0',
+            'shipping' => 'nullable|numeric|min:0',
         ]);
+        $lines = array_values(array_filter((array) $request->details, fn ($line) => (float) ($line['quantity'] ?? 0) > 0));
+        if ($lines === []) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['details' => app()->getLocale() === 'en'
+                ? 'Enter a return quantity for at least one item.' : 'أدخل كمية مرتجع لصنف واحد على الأقل.']);
+        }
 
-        \DB::transaction(function () use ($request) {
+        $order = \DB::transaction(function () use ($request, $lines) {
+            // The sale row is locked so two returns of the same sale are checked
+            // one after the other against what is still returnable.
+            $sale = $request->filled('sale_id')
+                ? Sale::whereKey((int) $request->sale_id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail()
+                : null;
+            $calc = app(SaleReturnRules::class)->compute($sale, $lines, $request->only(['discount', 'tax_rate', 'shipping']));
+
             $order = new SaleReturn;
 
             $order->date = $request->date;
             $order->time = now()->toTimeString();
             $order->Ref = $this->getNumberOrder();
-            $order->client_id = $request->client_id;
-            $order->sale_id = $request->sale_id;
-            $order->warehouse_id = $request->warehouse_id;
+            $order->client_id = $sale ? $sale->client_id : $request->client_id;
+            $order->sale_id = $sale?->id;
+            $order->warehouse_id = $sale ? $sale->warehouse_id : $request->warehouse_id;
             $order->tax_rate = $request->tax_rate;
-            $order->TaxNet = $request->TaxNet;
+            $order->TaxNet = $calc['TaxNet'];
             $order->discount = $request->discount;
             $order->shipping = $request->shipping;
-            $order->GrandTotal = $request->GrandTotal;
+            $order->GrandTotal = $calc['GrandTotal'];
             $order->statut = $request->statut;
             $order->payment_statut = 'unpaid';
             $order->notes = $request->notes;
@@ -210,16 +233,13 @@ class SalesReturnController extends BaseController
 
             $order->save();
 
-            $data = $request['details'];
+            $data = $lines;
             $persistedDetails = [];
             foreach ($data as $key => $value) {
-                $unit = Unit::where('id', $value['sale_unit_id'])->first();
-
                 // Multi-Pack Selling: a selected pack multiplies the base-unit
                 // restock. Defaults to 1 so non-pack returns are unchanged.
                 $packMultiplier = isset($value['pack_multiplier']) && (float) $value['pack_multiplier'] > 0
                     ? (float) $value['pack_multiplier'] : 1;
-                $packQty = $value['quantity'] * $packMultiplier;
 
                 $persistedDetails[$key] = SaleReturnDetails::create([
                     'sale_return_id' => $order->id,
@@ -231,51 +251,22 @@ class SalesReturnController extends BaseController
                     'discount' => $value['discount'],
                     'discount_method' => $value['discount_Method'],
                     'product_id' => $value['product_id'],
-                    'product_variant_id' => $value['product_variant_id'],
-                    'total' => $value['subtotal'],
-                    'imei_number' => $value['imei_number'],
+                    'product_variant_id' => SaleStock::variantId($value['product_variant_id'] ?? null),
+                    'total' => $calc['lines'][$key],
+                    'imei_number' => $value['imei_number'] ?? null,
                     'product_pack_id' => isset($value['product_pack_id']) && $value['product_pack_id'] ? (int) $value['product_pack_id'] : null,
                     'pack_multiplier' => $packMultiplier,
                     'pack_name' => $value['pack_name'] ?? null,
                 ]);
 
-                if ($order->statut == 'received') {
-                    if ($value['product_variant_id'] !== null) {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $order->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse->qte += $packQty / $unit->operator_value;
-                            } else {
-                                $product_warehouse->qte += $packQty * $unit->operator_value;
-                            }
-
-                            $product_warehouse->save();
-                        }
-
-                    } else {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $order->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse->qte += $packQty / $unit->operator_value;
-                            } else {
-                                $product_warehouse->qte += $packQty * $unit->operator_value;
-                            }
-
-                            $product_warehouse->save();
-                        }
-                    }
-                }
-
             }
+
+            if ($order->statut == 'received') {
+                app(SaleStock::class)->move((int) $order->warehouse_id, $data, 1, 'sale_return', $order->id);
+            }
+
+            // Loyalty: take back the points earned on the returned pieces (ledgered).
+            app(LoyaltyService::class)->revokeForReturn($order);
 
             // Pharmacy: credit batches when the return is received (mirror sale flow inversely).
             if ($order->statut == 'received') {
@@ -296,9 +287,14 @@ class SalesReturnController extends BaseController
                     $serialService->applyForSaleReturn($order, $data, $persistedDetails);
                 }
             }
+
+            return $order;
         }, 10);
 
-        return response()->json(['success' => true]);
+        $this->recalculateCommission([(int) $order->id]);
+
+        // id + server total: the POS refunds exactly this amount.
+        return response()->json(['success' => true, 'id' => $order->id, 'GrandTotal' => (float) $order->GrandTotal]);
     }
 
     // ------------ Update Return Sale--------------\\
@@ -308,6 +304,15 @@ class SalesReturnController extends BaseController
 
         $this->authorizeForUser($request->user('api'), 'update', SaleReturn::class);
         app(\App\Services\CashRegisterService::class)->assertReturnMutable((int) $id);
+
+        request()->validate([
+            'details' => 'required|array|min:1',
+            'details.*.product_id' => 'required|integer',
+            'details.*.quantity' => 'required|numeric|min:0',
+            'discount' => 'nullable|numeric|min:0',
+            'tax_rate' => 'nullable|numeric|min:0',
+            'shipping' => 'nullable|numeric|min:0',
+        ]);
 
         \DB::transaction(function () use ($request, $id) {
             $user = Auth::user();
@@ -330,10 +335,7 @@ class SalesReturnController extends BaseController
                     ->toArray();
 
                 if (empty($current_SaleReturn->warehouse_id) || ! in_array($current_SaleReturn->warehouse_id, $warehouses_id)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                    ], 403);
+                    abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
                 }
             }
 
@@ -343,7 +345,14 @@ class SalesReturnController extends BaseController
                 $this->authorizeForUser($request->user('api'), 'check_record', $current_SaleReturn);
             }
             $old_return_details = SaleReturnDetails::where('sale_return_id', $id)->get();
-            $new_return_details = $request['details'];
+            $new_return_details = array_values((array) $request['details']);
+
+            // Quantities and amounts against the original sale (locked), not counting this return.
+            $sale = $current_SaleReturn->sale_id
+                ? Sale::whereKey($current_SaleReturn->sale_id)->lockForUpdate()->first()
+                : null;
+            $calc = app(SaleReturnRules::class)->compute($sale, $new_return_details, $request->only(['discount', 'tax_rate', 'shipping']), (int) $id);
+
             $length = count($new_return_details);
 
             // Get Ids details
@@ -359,74 +368,23 @@ class SalesReturnController extends BaseController
                 $batchService->reverseForSaleReturnDetails($old_return_details);
             }
 
-            // Init Data with old Parametre
+            // Take the old (received) quantities back out before restocking the new ones.
+            // The returned pieces may have been sold again since: allow going negative.
+            if ($current_SaleReturn->statut == 'received') {
+                app(SaleStock::class)->move((int) $current_SaleReturn->warehouse_id, $old_return_details, -1, 'sale_return', (int) $id, ['allow_negative' => true]);
+            }
+
             $old_products_id = [];
-            foreach ($old_return_details as $key => $value) {
+            foreach ($old_return_details as $value) {
                 $old_products_id[] = $value->id;
-
-                // check if detail has sale_unit_id Or Null
-                if ($value['sale_unit_id'] !== null) {
-                    $unit = Unit::where('id', $value['sale_unit_id'])->first();
-                } else {
-                    $product_unit_sale_id = Product::with('unitSale')
-                        ->where('id', $value['product_id'])
-                        ->first();
-
-                    if ($product_unit_sale_id['unitSale']) {
-                        $unit = Unit::where('id', $product_unit_sale_id['unitSale']->id)->first();
-                    }
-                    $unit = null;
-
+                if (! in_array($value->id, $new_products_id)) {
+                    $value->delete();
                 }
-
-                // Multi-Pack Selling: reverse using the pack multiplier snapshot
-                // stored on the original return line (defaults to 1 for legacy rows).
-                $oldPackMultiplier = (float) ($value['pack_multiplier'] ?? 0) > 0 ? (float) $value['pack_multiplier'] : 1;
-                $oldPackQty = $value['quantity'] * $oldPackMultiplier;
-
-                if ($value['sale_unit_id'] !== null) {
-                    if ($current_SaleReturn->statut == 'received') {
-                        if ($value['product_variant_id'] !== null) {
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)->where('warehouse_id', $current_SaleReturn->warehouse_id)
-                                ->where('product_id', $value['product_id'])->where('product_variant_id', $value['product_variant_id'])
-                                ->first();
-
-                            if ($unit && $product_warehouse) {
-                                if ($unit->operator == '/') {
-                                    $product_warehouse->qte -= $oldPackQty / $unit->operator_value;
-                                } else {
-                                    $product_warehouse->qte -= $oldPackQty * $unit->operator_value;
-                                }
-                                $product_warehouse->save();
-                            }
-
-                        } else {
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)->where('warehouse_id', $current_SaleReturn->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-
-                            if ($unit && $product_warehouse) {
-                                if ($unit->operator == '/') {
-                                    $product_warehouse->qte -= $oldPackQty / $unit->operator_value;
-                                } else {
-                                    $product_warehouse->qte -= $oldPackQty * $unit->operator_value;
-                                }
-                                $product_warehouse->save();
-                            }
-                        }
-                    }
-
-                    // Delete Detail
-                    if (! in_array($old_products_id[$key], $new_products_id)) {
-                        $SaleReturnDetails = SaleReturnDetails::findOrFail($value->id);
-                        $SaleReturnDetails->delete();
-                    }
-                }
-
             }
 
             // Update Data with New request
             $newPersistedDetails = [];
+            $stockLines = [];
             foreach ($new_return_details as $key => $product_detail) {
 
                 $get_type_product = Product::where('id', $product_detail['product_id'])->first()->type;
@@ -438,42 +396,8 @@ class SalesReturnController extends BaseController
                     // Multi-Pack Selling: apply the pack multiplier to the restock
                     $newPackMultiplier = isset($product_detail['pack_multiplier']) && (float) $product_detail['pack_multiplier'] > 0
                         ? (float) $product_detail['pack_multiplier'] : 1;
-                    $newPackQty = $product_detail['quantity'] * $newPackMultiplier;
 
-                    if ($request['statut'] == 'received') {
-
-                        if ($product_detail['product_variant_id'] !== null) {
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $request->warehouse_id)
-                                ->where('product_id', $product_detail['product_id'])
-                                ->where('product_variant_id', $product_detail['product_variant_id'])
-                                ->first();
-
-                            if ($unit_prod && $product_warehouse) {
-                                if ($unit_prod->operator == '/') {
-                                    $product_warehouse->qte += $newPackQty / $unit_prod->operator_value;
-                                } else {
-                                    $product_warehouse->qte += $newPackQty * $unit_prod->operator_value;
-                                }
-                                $product_warehouse->save();
-                            }
-
-                        } else {
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $request->warehouse_id)
-                                ->where('product_id', $product_detail['product_id'])
-                                ->first();
-
-                            if ($unit_prod && $product_warehouse) {
-                                if ($unit_prod->operator == '/') {
-                                    $product_warehouse->qte += $newPackQty / $unit_prod->operator_value;
-                                } else {
-                                    $product_warehouse->qte += $newPackQty * $unit_prod->operator_value;
-                                }
-                                $product_warehouse->save();
-                            }
-                        }
-                    }
+                    $stockLines[] = $product_detail;
 
                     $orderDetails['sale_return_id'] = $id;
                     $orderDetails['sale_unit_id'] = $product_detail['sale_unit_id'];
@@ -484,9 +408,9 @@ class SalesReturnController extends BaseController
                     $orderDetails['discount'] = $product_detail['discount'];
                     $orderDetails['discount_method'] = $product_detail['discount_Method'];
                     $orderDetails['product_id'] = $product_detail['product_id'];
-                    $orderDetails['product_variant_id'] = $product_detail['product_variant_id'];
-                    $orderDetails['total'] = $product_detail['subtotal'];
-                    $orderDetails['imei_number'] = $product_detail['imei_number'];
+                    $orderDetails['product_variant_id'] = SaleStock::variantId($product_detail['product_variant_id'] ?? null);
+                    $orderDetails['total'] = $calc['lines'][$key];
+                    $orderDetails['imei_number'] = $product_detail['imei_number'] ?? null;
                     $orderDetails['product_pack_id'] = isset($product_detail['product_pack_id']) && $product_detail['product_pack_id'] ? (int) $product_detail['product_pack_id'] : null;
                     $orderDetails['pack_multiplier'] = $newPackMultiplier;
                     $orderDetails['pack_name'] = $product_detail['pack_name'] ?? null;
@@ -500,6 +424,10 @@ class SalesReturnController extends BaseController
                     $newPersistedDetails[$key] = $persistedDetail;
                 }
 
+            }
+
+            if ($request['statut'] == 'received') {
+                app(SaleStock::class)->move((int) $request->warehouse_id, $stockLines, 1, 'sale_return', (int) $id);
             }
 
             // Pharmacy: re-apply batch credits now that SaleReturnDetails rows exist.
@@ -523,12 +451,12 @@ class SalesReturnController extends BaseController
                 );
             }
 
-            $due = $request['GrandTotal'] - $current_SaleReturn->paid_amount;
-            if ($due === 0.0 || $due < 0.0) {
+            $due = $calc['GrandTotal'] - (float) $current_SaleReturn->paid_amount;
+            if ($due <= 0.0) {
                 $payment_statut = 'paid';
-            } elseif ($due != $request['GrandTotal']) {
+            } elseif ((float) $current_SaleReturn->paid_amount > 0) {
                 $payment_statut = 'partial';
-            } elseif ($due == $request['GrandTotal']) {
+            } else {
                 $payment_statut = 'unpaid';
             }
 
@@ -537,14 +465,19 @@ class SalesReturnController extends BaseController
                 'notes' => $request['notes'],
                 'statut' => $request['statut'],
                 'tax_rate' => $request['tax_rate'],
-                'TaxNet' => $request['TaxNet'],
+                'TaxNet' => $calc['TaxNet'],
                 'discount' => $request['discount'],
                 'shipping' => $request['shipping'],
-                'GrandTotal' => $request['GrandTotal'],
+                'GrandTotal' => $calc['GrandTotal'],
                 'payment_statut' => $payment_statut,
             ]);
 
+            // Loyalty: re-computed for the edited quantities / status (ledgered).
+            app(LoyaltyService::class)->revokeForReturn($current_SaleReturn);
+
         }, 10);
+
+        $this->recalculateCommission([(int) $id]);
 
         return response()->json(['success' => true]);
     }
@@ -577,10 +510,7 @@ class SalesReturnController extends BaseController
                     ->toArray();
 
                 if (empty($current_SaleReturn->warehouse_id) || ! in_array($current_SaleReturn->warehouse_id, $warehouses_id)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                    ], 403);
+                    abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
                 }
             }
 
@@ -607,59 +537,10 @@ class SalesReturnController extends BaseController
                 }
             }
 
-            foreach ($old_return_details as $key => $value) {
-
-                // check if detail has sale_unit_id Or Null
-                if ($value['sale_unit_id'] !== null) {
-                    $unit = Unit::where('id', $value['sale_unit_id'])->first();
-                } else {
-                    $product_unit_sale_id = Product::with('unitSale')
-                        ->where('id', $value['product_id'])
-                        ->first();
-
-                    if ($product_unit_sale_id['unitSale']) {
-                        $unit = Unit::where('id', $product_unit_sale_id['unitSale']->id)->first();
-                    }
-                    $unit = null;
-
-                }
-
-                // Multi-Pack Selling: reverse using the pack multiplier snapshot.
-                $packMul = (float) ($value['pack_multiplier'] ?? 0) > 0 ? (float) $value['pack_multiplier'] : 1;
-                $packQty = $value['quantity'] * $packMul;
-
-                if ($current_SaleReturn->statut == 'received') {
-                    if ($value['product_variant_id'] !== null) {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)->where('warehouse_id', $current_SaleReturn->warehouse_id)
-                            ->where('product_id', $value['product_id'])->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse->qte -= $packQty / $unit->operator_value;
-                            } else {
-                                $product_warehouse->qte -= $packQty * $unit->operator_value;
-                            }
-                            $product_warehouse->save();
-                        }
-
-                    } else {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)->where('warehouse_id', $current_SaleReturn->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse->qte -= $packQty / $unit->operator_value;
-                            } else {
-                                $product_warehouse->qte -= $packQty * $unit->operator_value;
-                            }
-                            $product_warehouse->save();
-                        }
-                    }
-                }
-
+            if ($current_SaleReturn->statut == 'received') {
+                app(SaleStock::class)->move((int) $current_SaleReturn->warehouse_id, $old_return_details, -1, 'sale_return', (int) $id, ['allow_negative' => true]);
             }
+            app(LoyaltyService::class)->restoreForReturn($current_SaleReturn);
 
             $current_SaleReturn->details()->delete();
             $current_SaleReturn->update([
@@ -681,11 +562,12 @@ class SalesReturnController extends BaseController
 
             }
 
-            PaymentSaleReturns::where('sale_return_id', $id)->update([
-                'deleted_at' => Carbon::now(),
-            ]);
+            // One model delete per refund (soft): each reverses its journal entry.
+            $payments->each->delete();
 
         }, 10);
+
+        $this->recalculateCommission([(int) $id]);
 
         return response()->json(['success' => true]);
     }
@@ -722,10 +604,7 @@ class SalesReturnController extends BaseController
                         ->toArray();
 
                     if (empty($current_SaleReturn->warehouse_id) || ! in_array($current_SaleReturn->warehouse_id, $warehouses_id)) {
-                        return response()->json([
-                            'success' => false,
-                            'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                        ], 403);
+                        abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
                     }
                 }
 
@@ -743,59 +622,10 @@ class SalesReturnController extends BaseController
                     $batchService->reverseForSaleReturnDetails($old_return_details);
                 }
 
-                foreach ($old_return_details as $key => $value) {
-
-                    // check if detail has sale_unit_id Or Null
-                    if ($value['sale_unit_id'] !== null) {
-                        $unit = Unit::where('id', $value['sale_unit_id'])->first();
-                    } else {
-                        $product_unit_sale_id = Product::with('unitSale')
-                            ->where('id', $value['product_id'])
-                            ->first();
-
-                        if ($product_unit_sale_id['unitSale']) {
-                            $unit = Unit::where('id', $product_unit_sale_id['unitSale']->id)->first();
-                        }
-                        $unit = null;
-
-                    }
-
-                    // Multi-Pack Selling: reverse using the pack multiplier snapshot.
-                    $selPackMul = (float) ($value['pack_multiplier'] ?? 0) > 0 ? (float) $value['pack_multiplier'] : 1;
-                    $selPackQty = $value['quantity'] * $selPackMul;
-
-                    if ($current_SaleReturn->statut == 'received') {
-                        if ($value['product_variant_id'] !== null) {
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)->where('warehouse_id', $current_SaleReturn->warehouse_id)
-                                ->where('product_id', $value['product_id'])->where('product_variant_id', $value['product_variant_id'])
-                                ->first();
-
-                            if ($unit && $product_warehouse) {
-                                if ($unit->operator == '/') {
-                                    $product_warehouse->qte -= $selPackQty / $unit->operator_value;
-                                } else {
-                                    $product_warehouse->qte -= $selPackQty * $unit->operator_value;
-                                }
-                                $product_warehouse->save();
-                            }
-
-                        } else {
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)->where('warehouse_id', $current_SaleReturn->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-
-                            if ($unit && $product_warehouse) {
-                                if ($unit->operator == '/') {
-                                    $product_warehouse->qte -= $selPackQty / $unit->operator_value;
-                                } else {
-                                    $product_warehouse->qte -= $selPackQty * $unit->operator_value;
-                                }
-                                $product_warehouse->save();
-                            }
-                        }
-                    }
-
+                if ($current_SaleReturn->statut == 'received') {
+                    app(SaleStock::class)->move((int) $current_SaleReturn->warehouse_id, $old_return_details, -1, 'sale_return', (int) $SaleReturn_id, ['allow_negative' => true]);
                 }
+                app(LoyaltyService::class)->restoreForReturn($current_SaleReturn);
 
                 $current_SaleReturn->details()->delete();
                 $current_SaleReturn->update([
@@ -816,14 +646,22 @@ class SalesReturnController extends BaseController
                     }
 
                 }
-                PaymentSaleReturns::where('sale_return_id', $SaleReturn_id)->update([
-                    'deleted_at' => Carbon::now(),
-                ]);
+                // One model delete per refund (soft): each reverses its journal entry.
+                $payments->each->delete();
             }
 
         }, 10);
 
+        $this->recalculateCommission(array_map('intval', (array) $request->selectedIds));
+
         return response()->json(['success' => true]);
+    }
+
+    /** After commit: the returns' sales re-base their commission (net of received returns). */
+    private function recalculateCommission(array $returnIds): void
+    {
+        $saleIds = SaleReturn::whereIn('id', $returnIds)->whereNotNull('sale_id')->pluck('sale_id')->map(fn ($id) => (int) $id)->all();
+        app(\App\Services\CommissionService::class)->recalculateQuietly(...$saleIds);
     }
 
     // ------------- GET Payments Sale Return-----------\\
@@ -862,32 +700,12 @@ class SalesReturnController extends BaseController
 
     public function getNumberOrder()
     {
-        // Get prefix from settings, fallback to 'RT' if not set
+        // Prefix from settings (fallback 'RT'); locked counter so two users
+        // never get the same number (document_sequences).
         $setting = \App\Models\Setting::where('deleted_at', '=', null)->first();
-        $prefix = !empty($setting->sale_return_prefix) ? $setting->sale_return_prefix : 'RT';
-        
-        // Get the last sale return with a reference that starts with the prefix
-        $last = DB::table('sale_returns')
-            ->where('Ref', 'like', $prefix.'_%')
-            ->latest('id')
-            ->first();
+        $prefix = ! empty($setting->sale_return_prefix) ? $setting->sale_return_prefix : 'RT';
 
-        if ($last) {
-            $item = $last->Ref;
-            $nwMsg = explode('_', $item);
-            
-            // Ensure valid structure before processing
-            if (isset($nwMsg[1]) && is_numeric($nwMsg[1])) {
-                $inMsg = $nwMsg[1] + 1;
-                $code = $nwMsg[0].'_'.str_pad($inMsg, 4, '0', STR_PAD_LEFT);
-            } else {
-                $code = $prefix.'_0001'; // Fallback if reference is corrupted
-            }
-        } else {
-            $code = $prefix.'_0001';
-        }
-
-        return $code;
+        return app(DocumentSequence::class)->prefixedRef('sale_return:'.$prefix, 'sale_returns', $prefix);
     }
 
     // ---------------- Get Details Sale Return  -----------------\\
@@ -1128,6 +946,9 @@ class SalesReturnController extends BaseController
         $Return_detail['statut'] = 'received';
         $Return_detail['notes'] = '';
 
+        // Offer only what is still returnable (sold − other returns).
+        $remaining = app(SaleReturnRules::class)->remainingByDetail($SaleReturn);
+
         $detail_id = 0;
         foreach ($SaleReturn['details'] as $detail) {
 
@@ -1140,12 +961,11 @@ class SalesReturnController extends BaseController
                     ->where('id', $detail->product_id)
                     ->first();
 
-                if ($product_unit_sale_id['unitSale']) {
-                    $unit = Unit::where('id', $product_unit_sale_id['unitSale']->id)->first();
-                }
-                $unit = null;
+                $unit = $product_unit_sale_id && $product_unit_sale_id['unitSale']
+                    ? Unit::where('id', $product_unit_sale_id['unitSale']->id)->first()
+                    : null;
 
-                $data['no_unit'] = 0;
+                $data['no_unit'] = $unit ? 1 : 0;
             }
 
             if ($detail->product_variant_id) {
@@ -1180,7 +1000,7 @@ class SalesReturnController extends BaseController
             $data['detail_id'] = $detail_id += 1;
             $data['product_type'] = $detail['product']['type'];
             $data['quantity'] = 0;
-            $data['sale_quantity'] = $detail->quantity;
+            $data['sale_quantity'] = $remaining[$detail->id] ?? $detail->quantity;
             $data['product_id'] = $detail->product_id;
             $data['unitSale'] = $unit ? $unit->ShortName : '';
             $data['sale_unit_id'] = $unit ? $unit->id : '';
@@ -1368,10 +1188,7 @@ class SalesReturnController extends BaseController
                 ->toArray();
 
             if (empty($SaleReturn->warehouse_id) || ! in_array($SaleReturn->warehouse_id, $warehouses_id)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                ], 403);
+                abort(403, app()->getLocale() === 'en' ? 'You are not allowed to access this sale (warehouse restriction).' : 'غير مسموح لك بالوصول إلى مستندات هذا الفرع/المخزن.');
             }
         }
 
@@ -1395,6 +1212,8 @@ class SalesReturnController extends BaseController
         $Return_detail['notes'] = $SaleReturn->notes;
         $Return_detail['statut'] = $SaleReturn->statut;
 
+        $remaining = $SaleReturn['sale'] ? app(SaleReturnRules::class)->remainingByDetail($SaleReturn['sale'], (int) $SaleReturn->id) : [];
+
         $detail_id = 0;
         foreach ($SaleReturn['details'] as $detail) {
 
@@ -1407,12 +1226,11 @@ class SalesReturnController extends BaseController
                     ->where('id', $detail->product_id)
                     ->first();
 
-                if ($product_unit_sale_id['unitSale']) {
-                    $unit = Unit::where('id', $product_unit_sale_id['unitSale']->id)->first();
-                }
-                $unit = null;
+                $unit = $product_unit_sale_id && $product_unit_sale_id['unitSale']
+                    ? Unit::where('id', $product_unit_sale_id['unitSale']->id)->first()
+                    : null;
 
-                $data['no_unit'] = 0;
+                $data['no_unit'] = $unit ? 1 : 0;
             }
 
             if ($detail->product_variant_id) {
@@ -1452,7 +1270,7 @@ class SalesReturnController extends BaseController
                 ->where('product_variant_id', $detail->product_variant_id)
                 ->first();
 
-            $data['sale_quantity'] = $sell_detail->quantity;
+            $data['sale_quantity'] = $sell_detail ? ($remaining[$sell_detail->id] ?? $sell_detail->quantity) : $detail->quantity;
             $data['product_type'] = $detail['product']['type'];
             $data['quantity'] = $detail->quantity;
             $data['product_id'] = $detail->product_id;

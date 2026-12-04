@@ -24,24 +24,45 @@ trait CalculatesCogsAndAverageCost
      * Fast COGS using:
      *  - FIFO: purchases grouped once + pointer burn-up to start date
      *  - AVG: set-based average cost per product/variant at end date
+     *
+     * Legacy entry point: applies the signed-in user's record_view rule.
+     * Profit reports call cogsForPeriod() directly so revenue and COGS share
+     * one explicit scope.
      */
     protected function calcCogsAndAvgCostFast(string $start, string $end, ?int $warehouseId, array $warehouseIds): array
     {
-        // Respect per-user record_view permissions (same pattern as DashboardController 504–506)
         $user = Auth::user();
-        $view_records = $user ? $user->hasRecordView() : false;
+        $userId = ($user && ! $user->hasRecordView()) ? (int) $user->id : null;
+
+        return $this->cogsForPeriod($start, $end, $warehouseId, $warehouseIds, $userId);
+    }
+
+    /**
+     * Completed, non-deleted sales in scope: the one sale scope shared by
+     * revenue and COGS.
+     */
+    protected function completedSalesScope($query, string $alias, ?int $warehouseId, array $warehouseIds, ?int $userId)
+    {
+        return $query->where("$alias.statut", 'completed')
+            ->whereNull("$alias.deleted_at")
+            ->when($warehouseId, fn ($q) => $q->where("$alias.warehouse_id", $warehouseId),
+                fn ($q) => $q->whereIn("$alias.warehouse_id", $warehouseIds))
+            ->when($userId, fn ($q) => $q->where("$alias.user_id", $userId));
+    }
+
+    /**
+     * COGS of quantities sold in [start, end] by sale date: ['fifo' => float, 'avg' => float].
+     * $userId limits to one seller's sales (null = everyone in scope).
+     */
+    protected function cogsForPeriod(string $start, string $end, ?int $warehouseId, array $warehouseIds, ?int $userId = null): array
+    {
+        $scoped = fn () => $this->completedSalesScope(
+            SaleDetail::join('sales as s', 's.id', '=', 'sale_details.sale_id'), 's', $warehouseId, $warehouseIds, $userId
+        );
 
         // Keys (products actually sold in period)
-        $soldKeys = SaleDetail::join('sales as s', 's.id', '=', 'sale_details.sale_id')
-            ->where('s.statut', 'completed')
-            ->when($warehouseId, fn ($q) => $q->where('s.warehouse_id', $warehouseId),
-                fn ($q) => $q->whereIn('s.warehouse_id', $warehouseIds))
-            ->where(function ($query) use ($view_records) {
-                if (! $view_records) {
-                    return $query->where('s.user_id', '=', Auth::user()->id);
-                }
-            })
-            ->whereBetween('sale_details.date', [$start, $end])
+        $soldKeys = $scoped()
+            ->whereBetween('s.date', [$start, $end])
             ->select('sale_details.product_id', 'sale_details.product_variant_id')
             ->distinct()->get();
 
@@ -64,32 +85,16 @@ trait CalculatesCogsAndAverageCost
             : ProductVariant::whereIn('id', $variantIds)->pluck('cost', 'id');
 
         // Sales qty in period per key
-        $salesQty = SaleDetail::join('sales as s', 's.id', '=', 'sale_details.sale_id')
-            ->where('s.statut', 'completed')
-            ->when($warehouseId, fn ($q) => $q->where('s.warehouse_id', $warehouseId),
-                fn ($q) => $q->whereIn('s.warehouse_id', $warehouseIds))
-            ->where(function ($query) use ($view_records) {
-                if (! $view_records) {
-                    return $query->where('s.user_id', '=', Auth::user()->id);
-                }
-            })
-            ->whereBetween('sale_details.date', [$start, $end])
+        $salesQty = $scoped()
+            ->whereBetween('s.date', [$start, $end])
             ->select('sale_details.product_id', 'sale_details.product_variant_id', DB::raw('SUM(sale_details.quantity) as qty'))
             ->groupBy('sale_details.product_id', 'sale_details.product_variant_id')
             ->get()
             ->keyBy(fn ($r) => $key($r->product_id, $r->product_variant_id));
 
         // Sales qty before start (to burn FIFO layers)
-        $salesBefore = SaleDetail::join('sales as s', 's.id', '=', 'sale_details.sale_id')
-            ->where('s.statut', 'completed')
-            ->when($warehouseId, fn ($q) => $q->where('s.warehouse_id', $warehouseId),
-                fn ($q) => $q->whereIn('s.warehouse_id', $warehouseIds))
-            ->where(function ($query) use ($view_records) {
-                if (! $view_records) {
-                    return $query->where('s.user_id', '=', Auth::user()->id);
-                }
-            })
-            ->where('sale_details.date', '<', $start)
+        $salesBefore = $scoped()
+            ->where('s.date', '<', $start)
             ->select('sale_details.product_id', 'sale_details.product_variant_id', DB::raw('SUM(sale_details.quantity) as qty'))
             ->groupBy('sale_details.product_id', 'sale_details.product_variant_id')
             ->get()
@@ -98,6 +103,7 @@ trait CalculatesCogsAndAverageCost
         // Purchases (all time up to end) grouped and ordered (for FIFO)
         $purchases = PurchaseDetail::join('purchases as p', 'p.id', '=', 'purchase_details.purchase_id')
             ->where('p.statut', 'received')
+            ->whereNull('p.deleted_at')
             ->when($warehouseId, fn ($q) => $q->where('p.warehouse_id', $warehouseId),
                 fn ($q) => $q->whereIn('p.warehouse_id', $warehouseIds))
             ->whereIn('purchase_details.product_id', $productIds)
@@ -204,6 +210,46 @@ trait CalculatesCogsAndAverageCost
     }
 
     /**
+     * Cost of quantities customers returned in [start, end] (received, non-deleted
+     * returns in scope), valued at the average cost at end date with the same
+     * variant/product cost fallback as COGS. Subtracted from COGS so a returned
+     * item stops counting as sold.
+     */
+    protected function returnedCostForPeriod(string $start, string $end, ?int $warehouseId, array $warehouseIds, ?int $userId = null): float
+    {
+        $rows = DB::table('sale_return_details as d')
+            ->join('sale_returns as r', 'r.id', '=', 'd.sale_return_id')
+            ->leftJoin('products as p', 'p.id', '=', 'd.product_id')
+            ->leftJoin('product_variants as v', 'v.id', '=', 'd.product_variant_id')
+            ->where('r.statut', 'received')
+            ->whereNull('r.deleted_at')
+            ->whereBetween('r.date', [$start, $end])
+            ->when($warehouseId, fn ($q) => $q->where('r.warehouse_id', $warehouseId),
+                fn ($q) => $q->whereIn('r.warehouse_id', $warehouseIds))
+            ->when($userId, fn ($q) => $q->where('r.user_id', $userId))
+            ->groupBy('d.product_id', 'd.product_variant_id', 'v.cost', 'p.cost')
+            ->select('d.product_id', 'd.product_variant_id', DB::raw('SUM(d.quantity) as qty'),
+                DB::raw('COALESCE(NULLIF(v.cost, 0), p.cost, 0) as fallback_cost'))
+            ->get();
+        if ($rows->isEmpty()) {
+            return 0.0;
+        }
+
+        $avg = $this->averageCostBulk(
+            $rows->pluck('product_id')->unique()->values()->all(),
+            $rows->pluck('product_variant_id')->filter()->unique()->values()->all(),
+            $end, $warehouseId, $warehouseIds
+        );
+        $total = 0.0;
+        foreach ($rows as $r) {
+            $cost = (float) ($avg[$r->product_id.':'.($r->product_variant_id ?? 'null')] ?? 0);
+            $total += (float) $r->qty * ($cost > 0 ? $cost : (float) $r->fallback_cost);
+        }
+
+        return $total;
+    }
+
+    /**
      * Revenue and parts cost from service / repair jobs delivered in the period.
      *
      * Delivery is the point of realisation for a repair job: it is where the parts
@@ -264,6 +310,7 @@ trait CalculatesCogsAndAverageCost
         // Purchases up to end
         $pIn = PurchaseDetail::join('purchases as p', 'p.id', '=', 'purchase_details.purchase_id')
             ->where('p.statut', 'received')
+            ->whereNull('p.deleted_at')
             ->when($warehouseId, fn ($q) => $q->where('p.warehouse_id', $warehouseId),
                 fn ($q) => $q->whereIn('p.warehouse_id', $warehouseIds))
             ->whereIn('purchase_details.product_id', $productIds)
@@ -280,6 +327,7 @@ trait CalculatesCogsAndAverageCost
 
         // Adjustments up to end (valued at product.cost)
         $adj = AdjustmentDetail::join('adjustments as a', 'a.id', '=', 'adjustment_details.adjustment_id')
+            ->whereNull('a.deleted_at')
             ->when($warehouseId, fn ($q) => $q->where('a.warehouse_id', $warehouseId),
                 fn ($q) => $q->whereIn('a.warehouse_id', $warehouseIds))
             ->whereIn('adjustment_details.product_id', $productIds)

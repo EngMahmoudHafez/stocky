@@ -234,6 +234,7 @@ import { UploadOutlined } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
 import { uploadForm } from '../../lib/upload';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -322,7 +323,7 @@ async function submit() {
       saving.value = false;
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     saving.value = false;
   }
 }
@@ -356,7 +357,7 @@ onMounted(async () => {
       if (p.featured_image) featuredPreview.value = `/${p.featured_image}`;
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
   isLoading.value = false;
 });

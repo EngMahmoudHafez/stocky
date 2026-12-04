@@ -68,6 +68,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Shipping methods — GET store/shipping-methods?search → {methods}; save
  * POST/PUT store/shipping-methods[/{id}] {name, price, countries[],
@@ -136,7 +137,7 @@ async function submit() {
     modalOpen.value = false;
     fetch();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     saving.value = false;
   }

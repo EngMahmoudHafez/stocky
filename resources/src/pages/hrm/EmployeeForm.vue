@@ -115,6 +115,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Create: GET employees/create → {companies}; POST employees (JSON).
  * Edit: GET employees/{id}/edit → {employee, companies, departments,
@@ -257,7 +258,7 @@ async function bootstrap() {
     }
   } catch (e) {
     if (isEdit.value) {
-      message.error(t('InvalidData'));
+      message.error(apiError(e));
       router.push('/hrm/employees');
     } else {
       message.warning(t('InvalidData'));

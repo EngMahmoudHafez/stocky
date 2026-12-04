@@ -721,8 +721,11 @@ class SyncService
 
         $row = $query->first();
         if ($row) {
-            $row->qte = max(0, $qty);
-            $row->save();
+            // Shopify's quantity becomes the balance: the difference is moved
+            // through StockService (locked + logged in stock_movements).
+            DB::transaction(fn () => app(\App\Services\StockService::class)->setBalance($warehouseId, (int) $row->product_id,
+                $row->product_variant_id ? (int) $row->product_variant_id : null, max(0, $qty), 'shopify_sync', (int) $row->product_id,
+                ['reason' => 'Shopify stock pull']), 3);
         }
     }
 
@@ -1081,7 +1084,7 @@ class SyncService
             // orders that actually completed. Deducting on a pending order would
             // double-count when it later completes.
             if ($status['sale'] === 'completed') {
-                $this->applyStock($lines['stock'], (int) $warehouseId);
+                $this->applyStock($lines['stock'], (int) $warehouseId, (int) $sale->id);
             }
         }, 3);
 
@@ -1221,8 +1224,9 @@ class SyncService
     }
 
     /** Apply the unit operator the same way the rest of the ERP does. */
-    private function applyStock(array $adjustments, int $warehouseId): void
+    private function applyStock(array $adjustments, int $warehouseId, ?int $saleId = null): void
     {
+        $stock = app(\App\Services\StockService::class);
         foreach ($adjustments as $adj) {
             $query = product_warehouse::whereNull('deleted_at')
                 ->where('warehouse_id', $warehouseId)
@@ -1248,8 +1252,9 @@ class SyncService
                     : $qty * (float) $unit->operator_value;
             }
 
-            $row->qte = (float) $row->qte - $qty;
-            $row->save();
+            // Locked + logged; an order already taken on Shopify is never refused here.
+            $stock->move($warehouseId, (int) $adj['product_id'], ! empty($adj['product_variant_id']) ? (int) $adj['product_variant_id'] : null,
+                -$qty, 'shopify_sale', $saleId, ['allow_negative' => true, 'reason' => 'Shopify order import']);
         }
     }
 

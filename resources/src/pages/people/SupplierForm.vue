@@ -80,6 +80,7 @@ import { message } from 'ant-design-vue';
 import { useI18n } from 'vue-i18n';
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -148,7 +149,7 @@ async function submit() {
     }
     router.push('/suppliers');
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }
@@ -162,7 +163,7 @@ async function loadRecord() {
     form.value = Object.fromEntries(Object.keys(emptyForm()).map(k => [k, p[k] ?? emptyForm()[k]]));
     loadedOpeningBalance.value = parseFloat(p.opening_balance) || 0;
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/suppliers');
   } finally {
     loadingRecord.value = false;

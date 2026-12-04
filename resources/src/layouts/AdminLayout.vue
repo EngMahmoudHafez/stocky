@@ -330,7 +330,9 @@ async function logout() {
 .footer {
   position: relative;
   text-align: center;
-  color: #999;
+  /* Ant's footer text color (light and dark) at reduced emphasis — the old
+     fixed #999 failed WCAG contrast (~2.6:1 on the light layout). */
+  opacity: 0.78;
   background: transparent;
   /* Override Ant's default 24px 50px — one line needs far less height. */
   padding: 10px 50px;
@@ -342,7 +344,6 @@ async function logout() {
   top: 10px;
   inset-inline-end: 16px;
   font-size: 11px;
-  opacity: 0.75;
 }
 
 /* ============================ Responsive ============================ */

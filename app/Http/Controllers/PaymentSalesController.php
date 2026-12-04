@@ -13,6 +13,7 @@ use App\Models\Sale;
 use App\Models\Setting;
 use App\Models\sms_gateway;
 use App\Models\SMSMessage;
+use App\Services\DocumentSequence;
 use App\utils\helpers;
 use ArPHP\I18N\Arabic;
 use Carbon\Carbon;
@@ -202,100 +203,115 @@ class PaymentSalesController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'create', PaymentSale::class);
 
-        \DB::transaction(function () use ($request) {
-            $helpers = new helpers;
+        request()->validate([
+            'sale_id' => 'required|integer',
+            'request_uuid' => 'nullable|string|max:64',
+            'payments' => 'nullable|array',
+            'payments.*.montant' => 'nullable|numeric|min:0',
+            'payments.*.payment_method_id' => 'nullable|integer|exists:payment_methods,id',
+            'montant' => 'nullable|numeric|min:0',
+        ]);
+
+        // Idempotency: the same request sent twice (double click, retry)
+        // records the payment once.
+        $requestUuid = $request->filled('request_uuid') ? (string) $request->request_uuid : null;
+        if ($requestUuid && PaymentSale::where('request_uuid', $requestUuid)->exists()) {
+            return response()->json(['success' => true, 'duplicate' => true], 200);
+        }
+
+        \DB::transaction(function () use ($request, $requestUuid) {
             $user = Auth::user();
             // New way: Check user's record_view field (user-level boolean)
             // Backward compatibility: If record_view is null, fall back to role permission check
             $view_records = $user->hasRecordView();
-            $sale = Sale::findOrFail($request['sale_id']);
+            // Locked: concurrent payments on the same sale are applied one after the other.
+            $sale = Sale::whereNull('deleted_at')->lockForUpdate()->findOrFail($request['sale_id']);
 
             // Check If User Has Permission view All Records
             if (! $view_records) {
                 // Check If User->id === sale->id
                 $this->authorizeForUser($request->user('api'), 'check_record', $sale);
             }
-
-            try {
-
-                // Support multiple payment lines. When a `payments` array is
-                // provided, create one PaymentSale per line; otherwise fall back
-                // to the legacy single-payment fields for backward compatibility.
-                $paymentLines = [];
-                if (is_array($request->payments) && count($request->payments) > 0) {
-                    $paymentLines = $request->payments;
-                } elseif ($request['montant'] > 0) {
-                    $paymentLines = [[
-                        'montant' => $request['montant'],
-                        'payment_method_id' => $request['payment_method_id'],
-                        'account_id' => $request['account_id'] ?? null,
-                        'change' => $request['change'] ?? 0,
-                    ]];
-                }
-
-                $amount_paid_now = 0;
-                foreach ($paymentLines as $line) {
-                    $line_amount = isset($line['montant']) ? (float) $line['montant'] : 0;
-                    if ($line_amount <= 0) {
-                        continue;
-                    }
-                    $amount_paid_now += $line_amount;
-                    $line_account_id = isset($line['account_id']) && $line['account_id'] ? $line['account_id'] : null;
-
-                    $paymentContext = app(\App\Services\CashRegisterService::class)->paymentContext(Auth::user(), (int) $sale->warehouse_id,
-                        \App\Models\PaymentMethod::findOrFail($line['payment_method_id'] ?? $request['payment_method_id']), $line_account_id ? (int) $line_account_id : null);
-                    app(\App\Services\CashRegisterService::class)->postSalePayment([
-                        'sale_id' => $sale->id,
-                        'Ref' => app('App\Http\Controllers\PaymentSalesController')->getNumberOrder(),
-                        'date' => $request['date'],
-                        'account_id' => $line_account_id,
-                        'payment_method_id' => isset($line['payment_method_id']) ? $line['payment_method_id'] : $request['payment_method_id'],
-                        'montant' => $line_amount,
-                        'change' => isset($line['change']) ? $line['change'] : 0,
-                        'notes' => $request['notes'],
-                        'user_id' => Auth::user()->id,
-                    ], $paymentContext);
-
-                }
-
-                $total_paid = $sale->paid_amount + $amount_paid_now;
-                $due = $sale->GrandTotal - $total_paid;
-
-                if ($due <= 0.0) {
-                    $payment_statut = 'paid';
-                } elseif ($due != $sale->GrandTotal) {
-                    $payment_statut = 'partial';
-                } else {
-                    $payment_statut = 'unpaid';
-                }
-
-                if ($amount_paid_now > 0) {
-                    $sale->update([
-                        'paid_amount' => $total_paid,
-                        'payment_statut' => $payment_statut,
-                    ]);
-                }
-
-            } catch (Exception $e) {
-                return response()->json(['message' => $e->getMessage()], 500);
+            if ($requestUuid && PaymentSale::where('request_uuid', $requestUuid)->exists()) {
+                return; // the twin request committed while we waited for the lock
             }
 
+            // Support multiple payment lines. When a `payments` array is
+            // provided, create one PaymentSale per line; otherwise fall back
+            // to the legacy single-payment fields for backward compatibility.
+            $paymentLines = [];
+            if (is_array($request->payments) && count($request->payments) > 0) {
+                $paymentLines = $request->payments;
+            } elseif ($request['montant'] > 0) {
+                $paymentLines = [[
+                    'montant' => $request['montant'],
+                    'payment_method_id' => $request['payment_method_id'],
+                    'account_id' => $request['account_id'] ?? null,
+                    'change' => $request['change'] ?? 0,
+                ]];
+            }
+            $paymentLines = array_values(array_filter($paymentLines, fn ($line) => (float) ($line['montant'] ?? 0) > 0));
+
+            // Never record more than the sale still owes: a single larger
+            // payment is cash handed back as change (same rule as POS); a split
+            // that adds up to more than what is due is refused.
+            $due = round((float) $sale->GrandTotal - (float) $sale->paid_amount, 2);
+            $requested = round(array_sum(array_map(fn ($line) => (float) $line['montant'], $paymentLines)), 2);
+            if ($requested > 0 && $due <= 0) {
+                $this->failPayment('هذه الفاتورة مدفوعة بالكامل.', 'This invoice is already fully paid.');
+            }
+            if (count($paymentLines) === 1 && $requested > $due) {
+                $paymentLines[0]['change'] = round($requested - $due, 2);
+                $paymentLines[0]['montant'] = $due;
+            } elseif ($requested > $due + 0.000001) {
+                $this->failPayment(
+                    'إجمالي الدفعات ('.number_format($requested, 2, '.', '').') أكبر من المتبقي على الفاتورة ('.number_format($due, 2, '.', '').').',
+                    'The payments ('.number_format($requested, 2, '.', '').') are more than the invoice still owes ('.number_format($due, 2, '.', '').').');
+            }
+
+            $amount_paid_now = 0;
+            foreach ($paymentLines as $index => $line) {
+                $line_amount = (float) $line['montant'];
+                $amount_paid_now += $line_amount;
+                $line_account_id = isset($line['account_id']) && $line['account_id'] ? $line['account_id'] : null;
+
+                $paymentContext = app(\App\Services\CashRegisterService::class)->paymentContext(Auth::user(), (int) $sale->warehouse_id,
+                    \App\Models\PaymentMethod::findOrFail($line['payment_method_id'] ?? $request['payment_method_id']), $line_account_id ? (int) $line_account_id : null);
+                $payment = app(\App\Services\CashRegisterService::class)->postSalePayment([
+                    'sale_id' => $sale->id,
+                    'Ref' => $this->getNumberOrder(),
+                    'date' => $request['date'] ?? now()->toDateString(),
+                    'account_id' => $line_account_id,
+                    'payment_method_id' => isset($line['payment_method_id']) ? $line['payment_method_id'] : $request['payment_method_id'],
+                    'montant' => $line_amount,
+                    'change' => isset($line['change']) ? $line['change'] : 0,
+                    'notes' => $request['notes'],
+                    'user_id' => Auth::user()->id,
+                ], $paymentContext);
+                if ($requestUuid && $index === 0) {
+                    $payment->forceFill(['request_uuid' => $requestUuid])->save();
+                }
+            }
+
+            if ($amount_paid_now > 0) {
+                $total_paid = (float) $sale->paid_amount + $amount_paid_now;
+                $left = round((float) $sale->GrandTotal - $total_paid, 2);
+                $sale->update([
+                    'paid_amount' => $total_paid,
+                    'payment_statut' => $left <= 0 ? 'paid' : ($total_paid > 0 ? 'partial' : 'unpaid'),
+                ]);
+            }
         }, 10);
 
-        // Recalculate commissions after a payment is recorded. Commission rules with a
-        // "Paid Amount" source depend on paid_amount, which only changes here when payment
-        // is taken separately from sale creation. calculateForSale() is idempotent, so it
-        // will only create rows that do not already exist for this sale/rule/agent.
-        try {
-            $paidSale = Sale::find($request['sale_id']);
-            if ($paidSale && $paidSale->statut === 'completed') {
-                app(\App\Services\CommissionService::class)->calculateForSale($paidSale);
-            }
-        } catch (\Throwable $e) {
-            \Log::warning('Commission calculation failed after payment (non-blocking): '.$e->getMessage(), ['sale_id' => $request['sale_id']]);
-        }
+        // "Paid Amount" commission rules follow paid_amount (after commit, non-blocking).
+        app(\App\Services\CommissionService::class)->recalculateQuietly((int) $request['sale_id']);
 
         return response()->json(['success' => true, 'message' => 'Payment Create successfully'], 200);
+    }
+
+    private function failPayment(string $arabic, string $english): never
+    {
+        throw \Illuminate\Validation\ValidationException::withMessages(['montant' => app()->getLocale() === 'en' ? $english : $arabic]);
     }
 
     // ------------ function show -----------\\
@@ -388,6 +404,8 @@ class PaymentSalesController extends BaseController
 
         }, 10);
 
+        app(\App\Services\CommissionService::class)->recalculateQuietly((int) PaymentSale::withTrashed()->whereKey($id)->value('sale_id'));
+
         return response()->json(['success' => true, 'message' => 'Payment Update successfully'], 200);
     }
 
@@ -424,9 +442,8 @@ class PaymentSalesController extends BaseController
                 $payment_statut = 'unpaid';
             }
 
-            PaymentSale::whereId($id)->update([
-                'deleted_at' => Carbon::now(),
-            ]);
+            // Model delete (soft): fires the event that reverses its journal entry.
+            $payment->delete();
 
             $account = Account::where('id', $payment->account_id)->exists();
 
@@ -445,6 +462,8 @@ class PaymentSalesController extends BaseController
 
         }, 10);
 
+        app(\App\Services\CommissionService::class)->recalculateQuietly((int) PaymentSale::withTrashed()->whereKey($id)->value('sale_id'));
+
         return response()->json(['success' => true, 'message' => 'Payment Delete successfully'], 200);
 
     }
@@ -453,35 +472,31 @@ class PaymentSalesController extends BaseController
 
     public function getNumberOrder()
     {
-        $last = DB::table('payment_sales')->latest('id')->first();
-
-        if ($last) {
-            $item = (string) ($last->Ref ?? '');
-
-            // Accept either '_' or '-' as separator without assuming array index exists
-            if (strpos($item, '_') !== false) {
-                $nwMsg = explode('_', $item);
-                $sep = '_';
-            } elseif (strpos($item, '-') !== false) {
-                $nwMsg = explode('-', $item);
-                $sep = '-';
-            } else {
-                $nwMsg = [];
-                $sep = '_';
+        // Refs look like INV/SL_1112: keep the head and separator of the last one.
+        $last = (string) (DB::table('payment_sales')->latest('id')->value('Ref') ?? '');
+        $head = 'INV/SL';
+        $sep = '_';
+        $lastNumber = 1110;
+        foreach (['_', '-'] as $candidate) {
+            $pos = strrpos($last, $candidate);
+            if ($pos !== false && ctype_digit(substr($last, $pos + 1))) {
+                $head = substr($last, 0, $pos);
+                $sep = $candidate;
+                $lastNumber = (int) substr($last, $pos + 1);
+                break;
             }
+        }
+        $format = fn (int $n) => $head.$sep.$n;
+        $taken = fn (int $n) => DB::table('payment_sales')->where('Ref', $format($n))->exists();
+        $sequence = app(DocumentSequence::class);
 
-            if (isset($nwMsg[0], $nwMsg[1]) && is_numeric($nwMsg[1])) {
-                $inMsg = $nwMsg[1] + 1;
-                $code = $nwMsg[0].$sep.$inMsg;
-            } else {
-                $code = 'INV/SL_1111';
-            }
-
-        } else {
-            $code = 'INV/SL_1111';
+        // GET payment_sale_get_number only displays the next number: don't use it up.
+        if (request()->isMethod('GET') && optional(request()->route())->getActionMethod() === 'getNumberOrder') {
+            return $format($sequence->peek('payment_sale:'.$head.$sep, fn () => $lastNumber, $taken));
         }
 
-        return $code;
+        // Locked counter: concurrent payments never share a number.
+        return $format($sequence->next('payment_sale:'.$head.$sep, fn () => $lastNumber, $taken));
     }
 
     // ----------- Payment Sale PDF --------------\\

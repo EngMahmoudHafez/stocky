@@ -149,6 +149,7 @@ import { PlusOutlined, EditOutlined, DeleteOutlined, ExclamationCircleOutlined }
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
 import { t as tf } from '../../i18n';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -182,7 +183,7 @@ async function fetchCatalog() {
       selectedMakeId.value = makes.value[0].id;
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }
@@ -228,7 +229,7 @@ function removeMake(record) {
         message.success(t('Successfully_Deleted'));
         await fetchCatalog();
       } catch (e) {
-        message.error(t('InvalidData'));
+        message.error(apiError(e));
       }
     },
   });
@@ -278,7 +279,7 @@ function removeModel(record) {
         message.success(t('Successfully_Deleted'));
         await fetchCatalog();
       } catch (e) {
-        message.error(t('InvalidData'));
+        message.error(apiError(e));
       }
     },
   });

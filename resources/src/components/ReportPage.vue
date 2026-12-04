@@ -72,6 +72,7 @@ import DataTable from './DataTable.vue';
 import { exportExcel, exportPdf, printRows, totalsRow, exportPrefs } from '../lib/exporters';
 import { useFormat } from '../composables/useFormat';
 import http from '../lib/http';
+import { apiError } from '../lib/apiError';
 
 const props = defineProps({
   title: { type: String, required: true },
@@ -138,7 +139,7 @@ async function doExport(kind) {
     else await exportPdf(props.title, props.columns, rows, { foot });
   } catch (e) {
     console.error('[report-export]', e);
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     exporting.value = '';
   }
@@ -168,7 +169,7 @@ async function doPrint() {
   } catch (e) {
     console.error('[report-print]', e);
     win.close();
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     exporting.value = '';
   }

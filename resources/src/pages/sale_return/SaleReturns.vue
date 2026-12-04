@@ -142,6 +142,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * GET returns/sale → rows under the odd key `sale_Return` (+customers, sales,
  * warehouses, accounts, payment_methods); filter params Ref/date/sale_id/
@@ -247,7 +248,7 @@ async function exportList(kind) {
     if (kind === 'xlsx') await exportExcel('sale_returns', columns.value, rows);
     else await exportPdf(t('SalesReturn'), columns.value, rows);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     exporting.value = null;
   }
@@ -287,7 +288,7 @@ async function showPayments(record) {
     await loadPayments(record.id);
     paymentsOpen.value = true;
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 

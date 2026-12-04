@@ -10,8 +10,8 @@
     </PageHeader>
 
     <a-card size="small" style="margin-bottom: 16px">
-      <div class="filter-label">{{ $t('Status') }}</div>
-      <a-select v-model:value="statusFilter" style="width: 240px; max-width: 100%" @change="crud.reload()">
+      <label class="filter-label" for="flt-pages-recruit-recruitjobs-1">{{ $t('Status') }}</label>
+      <a-select id="flt-pages-recruit-recruitjobs-1" v-model:value="statusFilter" style="width: 240px; max-width: 100%" @change="crud.reload()">
         <a-select-option value="">{{ $t('All') }}</a-select-option>
         <a-select-option value="draft">{{ $t('Draft') }}</a-select-option>
         <a-select-option value="open">{{ $t('Open') }}</a-select-option>
@@ -162,6 +162,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import DataTable from '../../components/DataTable.vue';
 import { useCrudTable } from '../../composables/useCrudTable';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -237,7 +238,7 @@ async function submit() {
     modalOpen.value = false;
     await crud.fetchRows();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     saving.value = false;
   }

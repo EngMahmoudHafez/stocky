@@ -71,7 +71,7 @@
         </template>
         <template v-else-if="column.key === 'actions'">
           <a-dropdown :trigger="['click']">
-            <a-button type="text" size="small">
+            <a-button type="text" size="small" :aria-label="$t('Actions')" aria-haspopup="menu">
               <template #icon><MoreOutlined style="font-size: 18px" /></template>
             </a-button>
             <template #overlay>
@@ -184,6 +184,7 @@ import { useCrudTable } from '../../composables/useCrudTable';
 import { useFormat } from '../../composables/useFormat';
 import { useAuthStore } from '../../stores/auth';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money, roundMoney } = useFormat();
@@ -312,7 +313,7 @@ async function submitPay() {
     crud.fetchRows();
     loadTotals(); // dues changed but the supplier count didn't — refresh sums
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     paying.value = false;
   }

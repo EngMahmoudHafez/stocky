@@ -21,14 +21,17 @@ import { t } from '../i18n';
  * so the filters, page size and search survive the switch.
  */
 /**
- * "All" page size: a limit far above any real dataset, so one page holds
- * everything. The legacy endpoints plug `limit` straight into the query.
+ * Largest page size offered in the size-changer. It used to be an "All"
+ * option of 100000 rows, which made a branch PC (or phone) render tens of
+ * thousands of rows in one table and froze it; 500 is the cap now.
+ * Exports and print are unaffected: they refetch with limit=-1.
+ * (Name kept for existing imports.)
  */
-export const ALL_PAGE_SIZE = 100000;
-export const PAGE_SIZE_OPTIONS = ['10', '25', '50', '100', String(ALL_PAGE_SIZE)];
-/** Labels the ALL_PAGE_SIZE sentinel "All" in the size-changer select. */
-export const buildPageSizeOptionText = ({ value }) =>
-    (Number(value) >= ALL_PAGE_SIZE ? t('All', 'All') : `${value}`);
+export const ALL_PAGE_SIZE = 500;
+export const MAX_PAGE_SIZE = ALL_PAGE_SIZE;
+export const PAGE_SIZE_OPTIONS = ['10', '25', '50', '100', String(MAX_PAGE_SIZE)];
+/** Plain numbers: the largest option is a real cap, not "All". */
+export const buildPageSizeOptionText = ({ value }) => `${value}`;
 
 /**
  * A 422 is the server deliberately explaining why an action is not allowed

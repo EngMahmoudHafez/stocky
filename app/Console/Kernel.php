@@ -35,6 +35,9 @@ class Kernel extends ConsoleKernel
 
         $schedule->command('assets:check-validation-due')->daily();
 
+        // Online store: release stock held by unpaid gateway orders that expired.
+        $schedule->command('store:release-expired-reservations')->hourly()->withoutOverlapping();
+
         $schedule->command('meetings:send-reminders')->everyMinute()->withoutOverlapping();
 
         $schedule->command('marketing:process-scheduled')->everyMinute()->withoutOverlapping();

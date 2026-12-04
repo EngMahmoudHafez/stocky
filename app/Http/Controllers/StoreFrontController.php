@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Services\CatalogAttributes;
+use App\Services\CheckoutService;
 use App\Models\Collection;
 use App\Models\FlashSale;
 use App\Models\Product;
@@ -11,6 +12,7 @@ use App\Models\StoreBanner;
 use App\Models\StorePage;
 use App\Models\StoreSetting;
 use App\Services\FlashSaleService;
+use App\Services\StockReservationService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use DB;
@@ -71,32 +73,9 @@ class StoreFrontController extends Controller
             }
         }
 
-        // ===== Shared price SQL (mirrors shop()) =====
-        $minVariantSub = DB::table('product_variants')
-            ->select('product_id', DB::raw('MIN(price) AS min_variant_price'))
-            ->groupBy('product_id');
-
-        // Base: if a product has variants, use MIN(variant.price); else use products.price
-        $baseExpr = 'COALESCE(pvmin.min_variant_price, products.price)';
-
-        // discount_method: '1' => percent, '2' => fixed
-        $discValExpr = 'IFNULL(products.discount, 0)';
-        $afterDiscountExpr = "GREATEST(0,
-            CASE
-                WHEN products.discount_method = '1' THEN $baseExpr - ($baseExpr * ($discValExpr/100))
-                WHEN products.discount_method = '2' THEN $baseExpr - LEAST($discValExpr, $baseExpr)
-                ELSE $baseExpr
-            END
-        )";
-
-        // tax_method: '2' => Inclusive (leave as-is), otherwise treat as Exclusive and add tax
-        $taxRateExpr = 'COALESCE(products.TaxNet, 0)';
-        $finalExpr = "ROUND(
-            CASE
-                WHEN products.tax_method = '2' THEN $afterDiscountExpr
-                ELSE $afterDiscountExpr * (1 + ($taxRateExpr/100))
-            END, 2
-        )";
+        // Listing SQL (sort/filter only); displayed prices come from
+        // CheckoutService::unitPrice() via applyDisplayPrices().
+        [$minVariantSub, $baseExpr, $afterDiscountExpr, $finalExpr] = $this->priceExprs();
 
         // 3) Build blocks
         $blocks = [];
@@ -207,35 +186,7 @@ class StoreFrontController extends Controller
                     ->take($limit)
                     ->get();
 
-                // Attach display_price to product (from SQL) AND compute each variant's display price (PHP)
-                foreach ($products as $p) {
-                    // Product display price from SQL
-                    $p->display_price = (float) ($p->final_display_price ?? 0);
-
-                    // Variant display prices computed with same rules as SQL
-                    $taxRate = is_numeric($p->TaxNet) ? (float) $p->TaxNet : $defaultTaxRate;
-                    $discVal = is_numeric($p->discount) ? (float) $p->discount : 0.0;
-                    $isPercent = (string) $p->discount_method === '1';
-                    $isInclusive = (string) $p->tax_method === '2';
-
-                    if ($p->relationLoaded('variants') && $p->variants) {
-                        foreach ($p->variants as $v) {
-                            $price = (float) ($v->price ?? 0);
-                            // discount
-                            if ($discVal > 0) {
-                                $price = $isPercent ? ($price - ($price * $discVal / 100)) : ($price - min($discVal, $price));
-                                if ($price < 0) {
-                                    $price = 0;
-                                }
-                            }
-                            // tax
-                            if (! $isInclusive && $taxRate > 0) {
-                                $price = $price * (1 + $taxRate / 100);
-                            }
-                            $v->display_price = round($price, 2);
-                        }
-                    }
-                }
+                $this->applyDisplayPrices($products);
 
                 $this->attachStockToProducts($products, $s->activeWarehouseIds());
 
@@ -320,32 +271,9 @@ class StoreFrontController extends Controller
         $coll = $request->get('collection');       // id or slug
         $catalogFilters = CatalogAttributes::filters($request);
 
-        // 1) Subquery: MIN(variant.price) per product
-        $minVariantSub = DB::table('product_variants')
-            ->select('product_id', DB::raw('MIN(price) AS min_variant_price'))
-            ->groupBy('product_id');
-
-        // 2) SQL price pipeline (MySQL-compatible)
-        $baseExpr = 'COALESCE(pvmin.min_variant_price, products.price)';
-
-        // discount_method: '1'=percent, '2'=fixed (varchar)
-        $discValExpr = 'IFNULL(products.discount, 0)';
-        $afterDiscountExpr = "GREATEST(0,
-            CASE
-                WHEN products.discount_method = '1' THEN $baseExpr - ($baseExpr * ($discValExpr/100))
-                WHEN products.discount_method = '2' THEN $baseExpr - LEAST($discValExpr, $baseExpr)
-                ELSE $baseExpr
-            END
-        )";
-
-        // tax_method: '1'=Exclusive, '2'=Inclusive (varchar);  TaxNet
-        $taxRateExpr = 'COALESCE(products.TaxNet, 0)';
-        $finalExpr = "ROUND(
-            CASE
-                WHEN products.tax_method = '2' THEN $afterDiscountExpr
-                ELSE $afterDiscountExpr * (1 + ($taxRateExpr/100))
-            END, 2
-        )";
+        // Listing SQL (sort/filter only); displayed prices come from
+        // CheckoutService::unitPrice() via applyDisplayPrices().
+        [$minVariantSub, $baseExpr, $afterDiscountExpr, $finalExpr] = $this->priceExprs();
 
         $productsQuery = Product::query()
             ->where('deleted_at', '=', null)
@@ -452,10 +380,8 @@ class StoreFrontController extends Controller
                 return $c;
             });
 
-        // Attach display_price for the Blade (use SQL-computed final_display_price)
-        foreach ($products as $p) {
-            $p->display_price = (float) ($p->final_display_price ?? 0);
-        }
+        // Display prices: the same unit price checkout charges.
+        $this->applyDisplayPrices($products->items());
         $this->attachStockToProducts($products, $s->activeWarehouseIds());
 
         $seo = [
@@ -572,7 +498,7 @@ class StoreFrontController extends Controller
         $sizeGuide = $product->sizeGuide?->status ? $product->sizeGuide : $product->category?->sizeGuide;
 
         $bundle = collect([$product]);
-        $this->applyDisplayPrices($bundle, $defaultTaxRate);
+        $this->applyDisplayPrices($bundle);
         $this->attachStockToProducts($bundle, $s->activeWarehouseIds());
 
         $related = $this->buildRelatedProducts($s, $product, $baseExpr, $afterDiscountExpr, $finalExpr, $minVariantSub, $defaultTaxRate, 8);
@@ -769,7 +695,7 @@ class StoreFrontController extends Controller
             ->orderByRaw('FIELD(products.id, '.implode(',', $ids).')')
             ->get();
 
-        $this->applyDisplayPrices($products, (float) ($s->default_tax_rate ?? 0));
+        $this->applyDisplayPrices($products);
         $this->attachStockToProducts($products, $s->activeWarehouseIds());
 
         if ($limit) {
@@ -818,7 +744,7 @@ class StoreFrontController extends Controller
             $products = $sameCat;
         }
 
-        $this->applyDisplayPrices($products, $defaultTaxRate);
+        $this->applyDisplayPrices($products);
         $this->attachStockToProducts($products, $s->activeWarehouseIds());
 
         if ($s->hide_out_of_stock ?? false) {
@@ -831,33 +757,12 @@ class StoreFrontController extends Controller
     }
 
     /**
-     * Shared SQL price pipeline (mirrors index()/shop()): returns
+     * Listing SQL for sort/price filter only (CheckoutService::priceSql()):
      * [minVariantSub, baseExpr, afterDiscountExpr, finalExpr].
      */
     private function priceExprs(): array
     {
-        $minVariantSub = DB::table('product_variants')
-            ->select('product_id', DB::raw('MIN(price) AS min_variant_price'))
-            ->groupBy('product_id');
-
-        $baseExpr = 'COALESCE(pvmin.min_variant_price, products.price)';
-        $discValExpr = 'IFNULL(products.discount, 0)';
-        $afterDiscountExpr = "GREATEST(0,
-            CASE
-                WHEN products.discount_method = '1' THEN $baseExpr - ($baseExpr * ($discValExpr/100))
-                WHEN products.discount_method = '2' THEN $baseExpr - LEAST($discValExpr, $baseExpr)
-                ELSE $baseExpr
-            END
-        )";
-        $taxRateExpr = 'COALESCE(products.TaxNet, 0)';
-        $finalExpr = "ROUND(
-            CASE
-                WHEN products.tax_method = '2' THEN $afterDiscountExpr
-                ELSE $afterDiscountExpr * (1 + ($taxRateExpr/100))
-            END, 2
-        )";
-
-        return [$minVariantSub, $baseExpr, $afterDiscountExpr, $finalExpr];
+        return CheckoutService::priceSql();
     }
 
     /**
@@ -867,19 +772,7 @@ class StoreFrontController extends Controller
     {
         $s = StoreSetting::firstOrFail();
 
-        $minVariantSub = DB::table('product_variants')
-            ->select('product_id', DB::raw('MIN(price) AS min_variant_price'))
-            ->groupBy('product_id');
-        $baseExpr = 'COALESCE(pvmin.min_variant_price, products.price)';
-        $discValExpr = 'IFNULL(products.discount, 0)';
-        $afterDiscountExpr = "GREATEST(0, CASE
-                WHEN products.discount_method = '1' THEN $baseExpr - ($baseExpr * ($discValExpr/100))
-                WHEN products.discount_method = '2' THEN $baseExpr - LEAST($discValExpr, $baseExpr)
-                ELSE $baseExpr END)";
-        $taxRateExpr = 'COALESCE(products.TaxNet, 0)';
-        $finalExpr = "ROUND(CASE
-                WHEN products.tax_method = '2' THEN $afterDiscountExpr
-                ELSE $afterDiscountExpr * (1 + ($taxRateExpr/100)) END, 2)";
+        [$minVariantSub, $baseExpr, $afterDiscountExpr, $finalExpr] = $this->priceExprs();
 
         $products = $this->buildFlashProducts($s, $baseExpr, $afterDiscountExpr, $finalExpr, $minVariantSub, (float) ($s->default_tax_rate ?? 0), null);
         $sale = FlashSale::running()->orderBy('sort_order')->orderBy('ends_at')->first();
@@ -931,39 +824,9 @@ class StoreFrontController extends Controller
 
         $products = $query->get();
 
-        foreach ($products as $p) {
-            $rule = $rules[$p->id] ?? null;
-            if (! $rule) {
-                continue;
-            }
-
-            $isInclusive = (string) $p->tax_method === '2';
-            $taxRate = is_numeric($p->TaxNet) ? (float) $p->TaxNet : $defaultTaxRate;
-
-            $withTax = function (float $base) use ($isInclusive, $taxRate) {
-                if (! $isInclusive && $taxRate > 0) {
-                    $base = $base * (1 + $taxRate / 100);
-                }
-
-                return round($base, 2);
-            };
-
-            // Original (pre-flash) final price for the strikethrough.
-            $p->compare_at_price = (float) ($p->final_display_price ?? 0);
-
-            // Flash price replaces the base + any product discount.
-            $rawBase = (float) ($p->base_price ?? $p->price);
-            $flashBase = FlashSale::applyDiscount($rawBase, $rule['type'], $rule['value']);
-            $p->display_price = $withTax($flashBase);
-            $p->flash_discount = ['type' => $rule['type'], 'value' => $rule['value']];
-
-            if ($p->relationLoaded('variants') && $p->variants) {
-                foreach ($p->variants as $v) {
-                    $vBase = FlashSale::applyDiscount((float) ($v->price ?? 0), $rule['type'], $rule['value']);
-                    $v->display_price = $withTax($vBase);
-                }
-            }
-        }
+        // Flash price (replaces the product discount) + compare_at_price for
+        // the strikethrough, from the same unit price checkout charges.
+        $this->applyDisplayPrices($products);
 
         $this->attachStockToProducts($products, $s->activeWarehouseIds());
 
@@ -977,35 +840,12 @@ class StoreFrontController extends Controller
     }
 
     /**
-     * Attach the SQL-computed final price to each product and compute each variant's
-     * display price with the same discount + tax rules (mirrors the collection pipeline).
+     * Display prices (product, variants, flash compare-at) from the ONE
+     * unit price function, CheckoutService::unitPrice().
      */
-    private function applyDisplayPrices($products, float $defaultTaxRate): void
+    private function applyDisplayPrices($products): void
     {
-        foreach ($products as $p) {
-            $p->display_price = (float) ($p->final_display_price ?? 0);
-
-            $taxRate = is_numeric($p->TaxNet) ? (float) $p->TaxNet : $defaultTaxRate;
-            $discVal = is_numeric($p->discount) ? (float) $p->discount : 0.0;
-            $isPercent = (string) $p->discount_method === '1';
-            $isInclusive = (string) $p->tax_method === '2';
-
-            if ($p->relationLoaded('variants') && $p->variants) {
-                foreach ($p->variants as $v) {
-                    $price = (float) ($v->price ?? 0);
-                    if ($discVal > 0) {
-                        $price = $isPercent ? ($price - ($price * $discVal / 100)) : ($price - min($discVal, $price));
-                        if ($price < 0) {
-                            $price = 0;
-                        }
-                    }
-                    if (! $isInclusive && $taxRate > 0) {
-                        $price = $price * (1 + $taxRate / 100);
-                    }
-                    $v->display_price = round($price, 2);
-                }
-            }
-        }
+        app(CheckoutService::class)->applyDisplayPrices($products);
     }
 
     /**
@@ -1054,7 +894,7 @@ class StoreFrontController extends Controller
         }
 
         $products = $query->get();
-        $this->applyDisplayPrices($products, $defaultTaxRate);
+        $this->applyDisplayPrices($products);
         $this->attachStockToProducts($products, $s->activeWarehouseIds());
 
         if ($s->hide_out_of_stock ?? false) {
@@ -1098,7 +938,7 @@ class StoreFrontController extends Controller
             ->orderByRaw('FIELD(products.id, '.implode(',', $ids).')')
             ->get();
 
-        $this->applyDisplayPrices($products, $defaultTaxRate);
+        $this->applyDisplayPrices($products);
         $this->attachStockToProducts($products, $s->activeWarehouseIds());
 
         if ($s->hide_out_of_stock ?? false) {
@@ -1175,6 +1015,9 @@ class StoreFrontController extends Controller
             $stockMap[$key] = ($stockMap[$key] ?? 0.0) + (float) $r->qte;
         }
 
+        // Stock held by pending online orders is not available.
+        $held = app(StockReservationService::class)->reservedMap($warehouseIds, $productIds);
+
         foreach ($items as $p) {
             $pid = (int) $p->id;
             if ($p->relationLoaded('variants') && $p->variants && $p->variants->isNotEmpty()) {
@@ -1192,9 +1035,10 @@ class StoreFrontController extends Controller
                         // Legacy fallback if a `qty` column exists on variants
                         $v->stock = (float) ($v->qty ?? 0);
                     }
+                    $v->stock = max(0.0, $v->stock - ($held[$key] ?? 0.0));
                 }
             } else {
-                $p->stock = $stockMap["{$pid}:p"] ?? 0;
+                $p->stock = max(0.0, (float) ($stockMap["{$pid}:p"] ?? 0) - ($held["{$pid}:p"] ?? 0.0));
             }
         }
     }
@@ -1251,11 +1095,18 @@ class StoreFrontController extends Controller
             $q->whereNull('deleted_at');
         }
 
-        $inStockIds = $q->select('product_id')
+        // On hand minus what pending online orders hold.
+        $onHand = $q->select('product_id', DB::raw('SUM(qte) AS qty'))
             ->groupBy('product_id')
             ->havingRaw('SUM(qte) > 0')
-            ->pluck('product_id')
+            ->pluck('qty', 'product_id')
+            ->map(fn ($v) => (float) $v)
             ->all();
+        foreach (app(StockReservationService::class)->reservedMap($warehouseIds, array_keys($onHand)) as $key => $held) {
+            $pid = (int) explode(':', $key)[0];
+            $onHand[$pid] = ($onHand[$pid] ?? 0.0) - $held;
+        }
+        $inStockIds = array_keys(array_filter($onHand, fn ($v) => $v > 1e-9));
 
         // Include pre-order products even when out of stock
         $preorderIds = DB::table('products')
@@ -1289,12 +1140,16 @@ class StoreFrontController extends Controller
             ->get(['id', 'name', 'code', 'image', 'price', 'tax_method', 'TaxNet', 'discount', 'discount_method']);
 
         $products = $this->filterByVehicle($products);
+        $checkout = app(CheckoutService::class);
+        $minVariant = DB::table('product_variants')->whereNull('deleted_at')
+            ->whereIn('product_id', collect($products)->pluck('id')->all())
+            ->groupBy('product_id')->selectRaw('product_id, MIN(price) AS p')->pluck('p', 'product_id');
 
         foreach ($products as $p) {
             $p->loadMissing(['images' => fn ($q) => $q->orderBy('sort_order')->orderBy('id')]);
             $fn = $p->primaryProductImageFilename();
             $p->image_url = $fn ? asset('images/products/'.$fn) : asset('images/products/no-image.png');
-            $p->display_price = $p->computeFinalPrice()['final'];
+            $p->display_price = $checkout->unitPrice($p, (float) ($minVariant[$p->id] ?? $p->price))['final'];
             $p->url = route('store.product.show', $p->id);
         }
 

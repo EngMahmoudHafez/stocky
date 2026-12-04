@@ -314,6 +314,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * WAVE C REFERENCE LIST — customers core: server table, pay-due / pay-return-
  * due modals, full-page create/edit routes, delete + bulk delete.
@@ -538,7 +539,7 @@ async function openStore(record) {
     const data = await http.get(`get_client_store_data/${record.id}`);
     storeForm.value = { client_id: data.client_id ?? record.id, email: data.email || '', NewPassword: null };
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     storeLoading.value = false;
   }
@@ -607,7 +608,7 @@ async function submitPay() {
     payOpen.value = false;
     onPaid();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     paying.value = false;
   }

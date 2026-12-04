@@ -285,6 +285,7 @@ import BarcodeSvg from '../../components/BarcodeSvg.vue';
 import { useAuthStore } from '../../stores/auth';
 import { useFormat } from '../../composables/useFormat';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money } = useFormat();
@@ -667,7 +668,7 @@ onMounted(async () => {
     product.value = await http.get(`get_product_detail_api/${route.params.id}`);
     if (product.value.is_batch_tracked) loadBatches();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/products');
   } finally {
     loading.value = false;

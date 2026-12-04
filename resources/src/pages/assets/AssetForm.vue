@@ -137,6 +137,7 @@ import { useI18n } from 'vue-i18n';
 import PageHeader from '../../components/PageHeader.vue';
 import { DEPRECIATION_METHODS } from './assetOptions';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -218,7 +219,7 @@ async function submit() {
     }
     router.push('/assets');
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }
@@ -236,7 +237,7 @@ async function bootstrap() {
       }
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/assets');
   } finally {
     loadingRecord.value = false;

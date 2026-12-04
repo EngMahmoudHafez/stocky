@@ -80,6 +80,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Transfer Money — GET transfer_money → {transfers, accounts, totalRows};
  * POST/PUT transfer_money with {from_account_id, to_account_id, amount, date};
@@ -188,7 +189,7 @@ async function submit() {
     modalOpen.value = false;
     crud.fetchRows();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }

@@ -605,7 +605,6 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     Route::get('get_draft_sales', 'PosController@get_draft_sales');
     Route::delete('remove_draft_sale/{id}', 'PosController@remove_draft_sale');
     Route::get('pos/data_draft_convert_sale/{id}', 'PosController@data_draft_convert_sale');
-    Route::post('pos/submit_sale_from_draft', 'PosController@submit_sale_from_draft');
 
     // ---------------------- Cash Registers (optional module) ----------------------\\
     Route::post('cash-registers/open', 'CashRegisterController@openRegister');

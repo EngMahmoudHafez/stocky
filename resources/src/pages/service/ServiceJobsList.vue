@@ -12,20 +12,20 @@
     <a-card size="small" style="margin-bottom: 16px">
       <a-row :gutter="[12, 12]" align="bottom">
         <a-col :xs="24" :md="6">
-          <div class="filter-label">{{ $t('Status') }}</div>
-          <a-select v-model:value="filters.status" :options="statusFilterOptions" style="width: 100%" @change="applyFilters" />
+          <label class="filter-label" for="flt-pages-service-servicejobslist-1">{{ $t('Status') }}</label>
+          <a-select id="flt-pages-service-servicejobslist-1" v-model:value="filters.status" :options="statusFilterOptions" style="width: 100%" @change="applyFilters" />
         </a-col>
         <a-col :xs="24" :md="6">
-          <div class="filter-label">{{ $t('Payment') }}</div>
-          <a-select v-model:value="filters.payment_status" :options="paymentFilterOptions" style="width: 100%" @change="applyFilters" />
+          <label class="filter-label" for="flt-pages-service-servicejobslist-2">{{ $t('Payment') }}</label>
+          <a-select id="flt-pages-service-servicejobslist-2" v-model:value="filters.payment_status" :options="paymentFilterOptions" style="width: 100%" @change="applyFilters" />
         </a-col>
         <a-col :xs="12" :md="5">
-          <div class="filter-label">{{ $t('From') }}</div>
-          <a-input v-model:value="filters.from" type="date" @change="applyFilters" />
+          <label class="filter-label" for="flt-pages-service-servicejobslist-3">{{ $t('From') }}</label>
+          <a-input id="flt-pages-service-servicejobslist-3" v-model:value="filters.from" type="date" @change="applyFilters" />
         </a-col>
         <a-col :xs="12" :md="5">
-          <div class="filter-label">{{ $t('To') }}</div>
-          <a-input v-model:value="filters.to" type="date" @change="applyFilters" />
+          <label class="filter-label" for="flt-pages-service-servicejobslist-4">{{ $t('To') }}</label>
+          <a-input id="flt-pages-service-servicejobslist-4" v-model:value="filters.to" type="date" @change="applyFilters" />
         </a-col>
         <a-col :xs="24" :md="2">
           <a-button v-if="hasActiveFilters" @click="clearFilters">

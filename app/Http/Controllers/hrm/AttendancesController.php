@@ -12,6 +12,7 @@ use DateTime;
 use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 class AttendancesController extends Controller
 {
@@ -103,101 +104,120 @@ class AttendancesController extends Controller
     {
         $this->authorizeForUser($request->user('api'), 'create', Attendance::class);
 
-        $this->validate($request, [
-            'company_id' => 'required',
-            'employee_id' => 'required',
-            'date' => 'required',
-            'clock_in' => 'required',
-            'clock_out' => 'required',
-        ]);
-
-        $user_auth = auth()->user();
-        $data['user_id'] = $user_auth->id;
-
-        $employee_id = $request->employee_id;
-        $date = $request->date;
-        $company_id = $request->company_id;
-        $clock_in = $request->clock_in;
-        $clock_out = $request->clock_out;
-
-        try {
-            $clock_in = new DateTime($clock_in);
-            $clock_out = new DateTime($clock_out);
-        } catch (Exception $e) {
-            return $e;
-        }
-
-        $employee = Employee::with('office_shift')->findOrFail($employee_id);
-
-        $day_now = Carbon::parse($request->date)->format('l');
-        $day_in_now = strtolower($day_now).'_in';
-        $day_out_now = strtolower($day_now).'_out';
-
-        $shift_in = $employee->office_shift->$day_in_now;
-        $shift_out = $employee->office_shift->$day_out_now;
-        if ($shift_in == null) {
-            $data['employee_id'] = $employee_id;
-            $data['company_id'] = $company_id;
-            $data['date'] = $date;
-            $data['clock_in'] = $clock_in->format('H:i');
-            $data['clock_out'] = $clock_out->format('H:i');
-            $data['status'] = 'present';
-
-            $work_duration = $clock_in->diff($clock_out)->format('%H:%I');
-            $data['total_work'] = $work_duration;
-            $data['depart_early'] = '00:00';
-            $data['late_time'] = '00:00';
-            $data['overtime'] = '00:00';
-            $data['clock_in_out'] = 0;
-        }
-
-        try {
-            $shift_in = new DateTime(substr($shift_in, 0, -2));
-            $shift_out = new DateTime(substr($shift_out, 0, -2));
-        } catch (Exception $e) {
-            return $e;
-        }
-
-        $data['employee_id'] = $employee_id;
-        $data['date'] = $date;
-
-        if ($clock_in > $shift_in) {
-            $time_diff = $shift_in->diff($clock_in)->format('%H:%I');
-            $data['clock_in'] = $clock_in->format('H:i');
-            $data['late_time'] = $time_diff;
-        } else {
-            $data['clock_in'] = $shift_in->format('H:i');
-            $data['late_time'] = '00:00';
-        }
-
-        if ($clock_out < $shift_out) {
-            $time_diff = $shift_out->diff($clock_out)->format('%H:%I');
-            $data['clock_out'] = $clock_out->format('H:i');
-            $data['depart_early'] = $time_diff;
-
-        } elseif ($clock_out > $shift_out) {
-            $time_diff = $shift_out->diff($clock_out)->format('%H:%I');
-            $data['clock_out'] = $clock_out->format('H:i');
-            $data['overtime'] = $time_diff;
-            $data['depart_early'] = '00:00';
-        } else {
-            $data['clock_out'] = $shift_out->format('H:i');
-            $data['overtime'] = '00:00';
-            $data['depart_early'] = '00:00';
-        }
-
-        $data['status'] = 'present';
-        $work_duration = $clock_in->diff($clock_out)->format('%H:%I');
-        $data['total_work'] = $work_duration;
-        $data['clock_in_out'] = 0;
-        $data['company_id'] = $company_id;
-
-        $data['clock_in_ip'] = '';
-        $data['clock_out_ip'] = '';
+        $data = $this->attendanceData($request);
+        $data['user_id'] = auth()->user()->id;
+        $data['clock_in_ip'] = (string) $request->ip();
+        $data['clock_out_ip'] = (string) $request->ip();
 
         Attendance::create($data);
 
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * Validate a manual attendance entry and compute late / early / overtime
+     * against the employee's shift for that weekday.
+     *
+     * - Shift times may be stored as "11:00" or "11:00AM"/"17:00PM" (both exist).
+     * - An early clock-in is kept as entered (it is not replaced by the shift start).
+     * - A shift or a clock-out past midnight is counted on the next day.
+     * - A day without a shift (day off) is saved with the hours worked only.
+     * - One record per employee and day.
+     */
+    private function attendanceData(Request $request, ?int $ignoreId = null): array
+    {
+        $this->validate($request, [
+            'company_id' => 'required|integer|exists:companies,id',
+            'employee_id' => 'required|integer|exists:employees,id',
+            'date' => 'required|date',
+            'clock_in' => 'required|string',
+            'clock_out' => 'required|string',
+        ]);
+
+        $date = Carbon::parse($request->date)->toDateString();
+        $clockIn = $this->timeOn($date, $request->clock_in);
+        $clockOut = $this->timeOn($date, $request->clock_out);
+        if (! $clockIn || ! $clockOut) {
+            throw ValidationException::withMessages([
+                ($clockIn ? 'clock_out' : 'clock_in') => __('Enter the time as HH:MM.'),
+            ]);
+        }
+        if ($clockOut->lte($clockIn)) {
+            $clockOut->addDay(); // worked past midnight
+        }
+
+        $duplicate = Attendance::whereNull('deleted_at')
+            ->where('employee_id', $request->employee_id)
+            ->whereDate('date', $date)
+            ->when($ignoreId, fn ($q) => $q->where('id', '!=', $ignoreId))
+            ->exists();
+        if ($duplicate) {
+            throw ValidationException::withMessages(['date' => __('This employee already has attendance on this day.')]);
+        }
+
+        $employee = Employee::with('office_shift')->findOrFail($request->employee_id);
+        $day = strtolower(Carbon::parse($date)->format('l'));
+        $shiftIn = $this->timeOn($date, $employee->office_shift->{$day.'_in'} ?? null);
+        $shiftOut = $this->timeOn($date, $employee->office_shift->{$day.'_out'} ?? null);
+
+        $data = [
+            'employee_id' => (int) $request->employee_id,
+            'company_id' => (int) $request->company_id,
+            'date' => $date,
+            'clock_in' => $clockIn->format('H:i'),
+            'clock_out' => $clockOut->format('H:i'),
+            'total_work' => $this->hhmm($clockIn->diffInMinutes($clockOut)),
+            'late_time' => '00:00',
+            'depart_early' => '00:00',
+            'overtime' => '00:00',
+            'status' => 'present',
+            'clock_in_out' => 0,
+        ];
+
+        if (! $shiftIn || ! $shiftOut) {
+            return $data; // day off: hours worked only
+        }
+        if ($shiftOut->lte($shiftIn)) {
+            $shiftOut->addDay(); // overnight shift
+        }
+
+        if ($clockIn->gt($shiftIn)) {
+            $data['late_time'] = $this->hhmm($shiftIn->diffInMinutes($clockIn));
+        }
+        if ($clockOut->lt($shiftOut)) {
+            $data['depart_early'] = $this->hhmm($clockOut->diffInMinutes($shiftOut));
+        } elseif ($clockOut->gt($shiftOut)) {
+            $data['overtime'] = $this->hhmm($shiftOut->diffInMinutes($clockOut));
+        }
+
+        return $data;
+    }
+
+    /** "11:00", "11:00:00", "05:00 PM", "17:00PM" on the given date; null when empty or unreadable. */
+    private function timeOn(string $date, $value): ?Carbon
+    {
+        $value = strtoupper(trim((string) $value));
+        if (! preg_match('/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/', $value, $m)) {
+            return null;
+        }
+        [$hour, $minute, $suffix] = [(int) $m[1], (int) $m[2], $m[3] ?? ''];
+        if ($suffix === 'PM' && $hour < 12) {
+            $hour += 12; // "05:00PM" (12-hour); "17:00PM" (24-hour + suffix) is already right
+        } elseif ($suffix === 'AM' && $hour === 12) {
+            $hour = 0;
+        }
+        if ($hour > 23 || $minute > 59) {
+            return null;
+        }
+
+        return Carbon::parse($date)->setTime($hour, $minute);
+    }
+
+    private function hhmm(float $minutes): string
+    {
+        $minutes = (int) round(abs($minutes));
+
+        return sprintf('%02d:%02d', intdiv($minutes, 60), $minutes % 60);
     }
 
     // ------------ function show -----------\\
@@ -228,95 +248,8 @@ class AttendancesController extends Controller
     {
         $this->authorizeForUser($request->user('api'), 'update', Attendance::class);
 
-        $this->validate($request, [
-            'company_id' => 'required',
-            'employee_id' => 'required',
-            'date' => 'required',
-            'clock_in' => 'required',
-            'clock_out' => 'required',
-        ]);
-
-        $employee_id = $request->employee_id;
-        $date = $request->date;
-        $clock_in = $request->clock_in;
-        $clock_out = $request->clock_out;
-
-        try {
-            $clock_in = new DateTime($clock_in);
-            $clock_out = new DateTime($clock_out);
-        } catch (Exception $e) {
-            return $e;
-        }
-
-        $day_now = Carbon::parse($request->date)->format('l');
-
-        $employee = Employee::with('office_shift')->findOrFail($employee_id);
-
-        $day_in_now = strtolower($day_now).'_in';
-        $day_out_now = strtolower($day_now).'_out';
-
-        $shift_in = $employee->office_shift->$day_in_now;
-        $shift_out = $employee->office_shift->$day_out_now;
-
-        if ($shift_in == null) {
-            $data['employee_id'] = $employee_id;
-            $data['date'] = $date;
-            $data['clock_in'] = $clock_in->format('H:i');
-            $data['clock_out'] = $clock_out->format('H:i');
-            $data['status'] = 'present';
-
-            $work_duration = $clock_in->diff($clock_out)->format('%H:%I');
-            $data['total_work'] = $work_duration;
-            $data['depart_early'] = '00:00';
-            $data['late_time'] = '00:00';
-            $data['overtime'] = '00:00';
-            $data['clock_in_out'] = 0;
-
-            return $data;
-
-        }
-
-        try {
-            $shift_in = new DateTime(substr($shift_in, 0, -2));
-            $shift_out = new DateTime(substr($shift_out, 0, -2));
-        } catch (Exception $e) {
-            return $e;
-        }
-
-        $data['employee_id'] = $employee_id;
-        $data['date'] = $date;
-
-        if ($clock_in > $shift_in) {
-            $time_diff = $shift_in->diff($clock_in)->format('%H:%I');
-            $data['clock_in'] = $clock_in->format('H:i');
-            $data['late_time'] = $time_diff;
-        } else {
-            $data['clock_in'] = $shift_in->format('H:i');
-            $data['late_time'] = '00:00';
-        }
-
-        if ($clock_out < $shift_out) {
-            $time_diff = $shift_out->diff($clock_out)->format('%H:%I');
-            $data['clock_out'] = $clock_out->format('H:i');
-            $data['depart_early'] = $time_diff;
-
-        } elseif ($clock_out > $shift_out) {
-            $time_diff = $shift_out->diff($clock_out)->format('%H:%I');
-            $data['clock_out'] = $clock_out->format('H:i');
-            $data['overtime'] = $time_diff;
-            $data['depart_early'] = '00:00';
-        } else {
-            $data['clock_out'] = $shift_out->format('H:i');
-            $data['overtime'] = '00:00';
-            $data['depart_early'] = '00:00';
-        }
-
-        $data['status'] = 'present';
-        $work_duration = $clock_in->diff($clock_out)->format('%H:%I');
-        $data['total_work'] = $work_duration;
-        $data['clock_in_out'] = 0;
-
-        Attendance::find($id)->update($data);
+        $attendance = Attendance::whereNull('deleted_at')->findOrFail($id);
+        $attendance->update($this->attendanceData($request, (int) $attendance->id));
 
         return response()->json(['success' => true]);
     }

@@ -22,7 +22,7 @@ use Illuminate\Support\Collection;
  */
 class CheckoutService
 {
-    public function __construct(private FlashSaleService $flashSales)
+    public function __construct(private FlashSaleService $flashSales, private StockReservationService $reservations)
     {
     }
 
@@ -30,6 +30,123 @@ class CheckoutService
     public function fail(string $message, int $status = 422, array $extra = []): CheckoutException
     {
         return new CheckoutException($message, $status, $extra);
+    }
+
+    /**
+     * THE storefront unit price — used for display (cards, product page,
+     * variants, JSON-LD, search), checkout and the Sale written at confirm.
+     *
+     *   list   = variant price (or product price)
+     *   net    = flash-sale price when the product is in a running flash
+     *            sale (it REPLACES the product discount), else list minus
+     *            the product discount ('1' = percent, '2' = fixed)
+     *   final  = net + product TaxNet % when tax_method is exclusive
+     *            ('1'); unchanged when inclusive ('2')
+     *
+     * Location tax rates (TaxRate) are NOT part of the unit price: they are
+     * an order-level line added on top at checkout.
+     *
+     * @param  object  $product  needs id, discount, discount_method, TaxNet, tax_method
+     * @return array{list: float, discount: float, net: float, tax_rate: float, tax_method: string, final: float, flash: ?array}
+     */
+    public function unitPrice(object $product, float $listPrice): array
+    {
+        $list = round(max(0, $listPrice), 2);
+        $flash = $this->flashSales->ruleFor($product->id);
+        $net = $flash
+            ? \App\Models\FlashSale::applyDiscount($list, $flash['type'], $flash['value'])
+            : $this->afterProductDiscount($product, $list);
+
+        return [
+            'list' => $list,
+            'discount' => round($list - $net, 2),
+            'net' => $net,
+            'tax_rate' => $this->productTaxRate($product),
+            'tax_method' => $this->productTaxMethod($product),
+            'final' => $this->withProductTax($product, $net),
+            'flash' => $flash ? ['type' => $flash['type'], 'value' => $flash['value']] : null,
+        ];
+    }
+
+    private function afterProductDiscount(object $product, float $list): float
+    {
+        $value = is_numeric($product->discount ?? null) ? (float) $product->discount : 0.0;
+        $off = match ((string) ($product->discount_method ?? '')) {
+            '1' => round($list * $value / 100, 2),
+            '2' => round(min($value, $list), 2),
+            default => 0.0,
+        };
+
+        return round(max(0, $list - $off), 2);
+    }
+
+    private function productTaxRate(object $product): float
+    {
+        return is_numeric($product->TaxNet ?? null) ? max(0, (float) $product->TaxNet) : 0.0;
+    }
+
+    private function productTaxMethod(object $product): string
+    {
+        return (string) ($product->tax_method ?? '1') === '2' ? '2' : '1';
+    }
+
+    private function withProductTax(object $product, float $net): float
+    {
+        return $this->productTaxMethod($product) === '2' ? $net : round($net * (1 + $this->productTaxRate($product) / 100), 2);
+    }
+
+    /**
+     * Set display prices on storefront products with unitPrice(): each
+     * product's display_price (from its cheapest variant, or its own price),
+     * each loaded variant's display_price, and — during a flash sale —
+     * compare_at_price (the price without the flash sale) + flash_discount.
+     */
+    public function applyDisplayPrices(iterable $products): void
+    {
+        foreach ($products as $p) {
+            $variants = $p->relationLoaded('variants') ? $p->variants : collect();
+            $list = $p->base_price ?? ($variants->isNotEmpty() ? $variants->min('price') : $p->price);
+
+            $price = $this->unitPrice($p, (float) $list);
+            $p->display_price = $price['final'];
+            $p->list_display_price = $this->withProductTax($p, $price['list']); // before any discount
+            if ($price['flash']) {
+                // Strikethrough: what it costs outside the flash sale.
+                $p->compare_at_price = $this->withProductTax($p, $this->afterProductDiscount($p, $price['list']));
+                $p->flash_discount = $price['flash'];
+            }
+
+            foreach ($variants as $v) {
+                $v->display_price = $this->unitPrice($p, (float) ($v->price ?? 0))['final'];
+            }
+        }
+    }
+
+    /**
+     * SQL form of unitPrice() WITHOUT the flash sale, for ORDER BY / WHERE
+     * on product listings only (displayed numbers always come from
+     * unitPrice()). Join the first element as `pvmin` on products.id.
+     *
+     * @return array{0: \Illuminate\Database\Query\Builder, 1: string, 2: string, 3: string} [minVariantSub, baseExpr, afterDiscountExpr, finalExpr]
+     */
+    public static function priceSql(): array
+    {
+        $minVariantSub = \Illuminate\Support\Facades\DB::table('product_variants')
+            ->whereNull('deleted_at')
+            ->select('product_id', \Illuminate\Support\Facades\DB::raw('MIN(price) AS min_variant_price'))
+            ->groupBy('product_id');
+
+        $baseExpr = 'COALESCE(pvmin.min_variant_price, products.price)';
+        $discValExpr = 'IFNULL(products.discount, 0)';
+        $afterDiscountExpr = "GREATEST(0, CASE
+                WHEN products.discount_method = '1' THEN $baseExpr - ($baseExpr * ($discValExpr/100))
+                WHEN products.discount_method = '2' THEN $baseExpr - LEAST($discValExpr, $baseExpr)
+                ELSE $baseExpr END)";
+        $finalExpr = "ROUND(CASE
+                WHEN products.tax_method = '2' THEN $afterDiscountExpr
+                ELSE $afterDiscountExpr * (1 + (COALESCE(products.TaxNet, 0)/100)) END, 2)";
+
+        return [$minVariantSub, $baseExpr, $afterDiscountExpr, $finalExpr];
     }
 
     /**
@@ -66,13 +183,20 @@ class CheckoutService
 
         $productIds = collect($items)->pluck('product_id')->map(fn ($v) => (int) $v)->unique()->values();
 
-        $best = product_warehouse::whereIn('warehouse_id', $warehouseIds)
+        // Free stock per warehouse = on hand − held by pending orders.
+        $free = product_warehouse::whereIn('warehouse_id', $warehouseIds)
             ->whereIn('product_id', $productIds)
             ->whereNull('deleted_at')
             ->selectRaw('warehouse_id, SUM(qte) as total_qty')
             ->groupBy('warehouse_id')
-            ->orderByDesc('total_qty')
-            ->value('warehouse_id');
+            ->pluck('total_qty', 'warehouse_id')
+            ->map(fn ($q) => (float) $q)
+            ->all();
+        foreach (array_keys($free) as $wid) {
+            $free[$wid] -= array_sum($this->reservations->reservedMap([(int) $wid], $productIds->all()));
+        }
+        arsort($free);
+        $best = array_key_first($free);
 
         return (int) ($best ?: $warehouseIds[0]);
     }
@@ -119,6 +243,10 @@ class CheckoutService
                 $key = $r->product_id.':'.($r->product_variant_id ?? 'p');
                 $stockByKey[$key] = ($stockByKey[$key] ?? 0.0) + (float) $r->qte;
             });
+        // Stock held by pending online orders is not available.
+        foreach ($this->reservations->reservedMap($warehouseIds, $ids->all()) as $key => $held) {
+            $stockByKey[$key] = ($stockByKey[$key] ?? 0.0) - $held;
+        }
 
         $preorderQtyAccumulator = [];
         $normalized = [];
@@ -135,11 +263,11 @@ class CheckoutService
             if (($pvid !== null && $variant?->product_id !== $pid) || ($product->is_variant && ! $variant)) {
                 throw $this->fail(__('messages.SomeProductsNotFound'), 422, ['product_ids' => [$pid]]);
             }
-            $price = round(max(0, (float) ($variant?->price ?? $product->price)), 2);
-
-            // Apply the running flash-sale price server-side so the customer is
-            // charged the discounted price and can never tamper with it.
-            $price = $this->flashSales->discountedBase($pid, $price);
+            // The same unit price the storefront displays (flash sale or
+            // product discount, plus product tax), computed server-side so
+            // the customer can never tamper with it.
+            $unit = $this->unitPrice($product, (float) ($variant?->price ?? $product->price));
+            $price = $unit['final'];
 
             $line = round($qty * $price, 2);
 
@@ -168,12 +296,13 @@ class CheckoutService
                 'product_variant_id' => $pvid,
                 'product_name' => $product->name,
                 'qty' => $qty,
-                'price' => $price,
+                'price' => $price,             // unit price charged (tax included)
+                'list_price' => $unit['list'], // before product/flash discount
                 'line_total' => $line,
-                'TaxNet' => (float) ($product->TaxNet ?? 0),
-                'discount' => (float) ($product->discount ?? 0),
-                'discount_method' => (string) ($product->discount_method ?? '1'),
-                'tax_method' => (string) ($product->tax_method ?? '1'),
+                'TaxNet' => $unit['tax_rate'],
+                'discount' => $unit['discount'], // per unit, fixed amount
+                'discount_method' => '2',
+                'tax_method' => $unit['tax_method'],
                 'is_preorder' => $isPreorder,
                 'current_stock' => $currentStock,
             ];

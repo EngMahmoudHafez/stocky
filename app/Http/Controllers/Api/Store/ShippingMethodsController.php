@@ -36,7 +36,7 @@ class ShippingMethodsController extends Controller
 
     public function store(Request $request)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageSettings', StoreSetting::class);
 
         $data = $this->validateData($request);
 
@@ -57,7 +57,7 @@ class ShippingMethodsController extends Controller
 
     public function update(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageSettings', StoreSetting::class);
 
         $method = ShippingMethod::findOrFail($id);
         $data = $this->validateData($request);
@@ -77,7 +77,7 @@ class ShippingMethodsController extends Controller
 
     public function destroy(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageSettings', StoreSetting::class);
 
         ShippingMethod::findOrFail($id)->delete();
 

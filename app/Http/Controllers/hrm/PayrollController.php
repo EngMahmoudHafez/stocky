@@ -7,6 +7,7 @@ use App\Models\Account;
 use App\Models\Employee;
 use App\Models\PaymentMethod;
 use App\Models\Payroll;
+use App\Services\PayoutExpenseService;
 use Carbon\Carbon;
 use DB;
 use Illuminate\Http\Request;
@@ -96,16 +97,10 @@ class PayrollController extends Controller
     {
         $this->authorizeForUser($request->user('api'), 'create', Payroll::class);
 
-        request()->validate([
-            'date' => 'required',
-            'employee_id' => 'required',
-            'amount' => 'required',
-            'payment_method_id' => 'required',
-        ]);
+        $this->validatePayroll($request);
 
         \DB::transaction(function () use ($request) {
-
-            Payroll::create([
+            $payroll = Payroll::create([
                 'user_id' => Auth::user()->id,
                 'Ref' => $this->getNumberOrder(),
                 'date' => $request['date'],
@@ -116,16 +111,12 @@ class PayrollController extends Controller
                 'payment_status' => 'paid',
             ]);
 
-            $account = Account::where('id', $request['account_id'])->exists();
-
-            if ($account) {
-                // Account exists, perform the update
-                $account = Account::find($request['account_id']);
-                $account->update([
-                    'balance' => $account->balance - $request['amount'],
-                ]);
+            // Atomic: no read-modify-write on the balance.
+            if ($payroll->account_id) {
+                Account::whereKey($payroll->account_id)->decrement('balance', $payroll->amount);
             }
 
+            $this->syncExpense($payroll, $request);
         }, 10);
 
         return response()->json(['success' => true]);
@@ -151,29 +142,17 @@ class PayrollController extends Controller
     {
         $this->authorizeForUser($request->user('api'), 'update', Payroll::class);
 
-        request()->validate([
-            'date' => 'required',
-            'employee_id' => 'required',
-            'amount' => 'required',
-            'payment_method_id' => 'required',
-        ]);
+        $this->validatePayroll($request);
 
         \DB::transaction(function () use ($id, $request) {
+            $payroll = Payroll::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
 
-            $payroll = Payroll::findOrFail($id);
-
-            // delete old balance
-            $account = Account::where('id', $payroll->account_id)->exists();
-
-            if ($account) {
-                // Account exists, perform the update
-                $account = Account::find($payroll->account_id);
-                $account->update([
-                    'balance' => $account->balance + $payroll->amount,
-                ]);
+            // Give the old amount back to the old account, take the new one from the new account.
+            if ($payroll->account_id) {
+                Account::whereKey($payroll->account_id)->increment('balance', $payroll->amount);
             }
 
-            Payroll::whereId($id)->update([
+            $payroll->update([
                 'date' => $request['date'],
                 'employee_id' => $request['employee_id'],
                 'account_id' => $request['account_id'] ? $request['account_id'] : null,
@@ -181,17 +160,11 @@ class PayrollController extends Controller
                 'payment_method_id' => $request['payment_method_id'],
             ]);
 
-            // update new account
-            $new_account = Account::where('id', $request['account_id'])->exists();
-
-            if ($new_account) {
-                // Account exists, perform the update
-                $new_account = Account::find($request['account_id']);
-                $new_account->update([
-                    'balance' => $new_account->balance - $request['amount'],
-                ]);
+            if ($payroll->account_id) {
+                Account::whereKey($payroll->account_id)->decrement('balance', $payroll->amount);
             }
 
+            $this->syncExpense($payroll, $request);
         }, 10);
 
         return response()->json(['success' => true]);
@@ -203,25 +176,44 @@ class PayrollController extends Controller
     {
         $this->authorizeForUser($request->user('api'), 'delete', Payroll::class);
         \DB::transaction(function () use ($id) {
-            $payroll = Payroll::findOrFail($id);
+            $payroll = Payroll::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
 
-            Payroll::whereId($id)->update([
-                'deleted_at' => Carbon::now(),
-            ]);
+            $payroll->update(['deleted_at' => Carbon::now()]);
 
-            $account = Account::where('id', $payroll->account_id)->exists();
-
-            if ($account) {
-                // Account exists, perform the update
-                $account = Account::find($payroll->account_id);
-                $account->update([
-                    'balance' => $account->balance + $payroll->amount,
-                ]);
+            if ($payroll->account_id) {
+                Account::whereKey($payroll->account_id)->increment('balance', $payroll->amount);
             }
 
+            app(PayoutExpenseService::class)->remove('payroll', (int) $payroll->id);
         }, 10);
 
         return response()->json(['success' => true]);
+    }
+
+    private function validatePayroll(Request $request): void
+    {
+        $request->validate([
+            'date' => 'required|date',
+            'employee_id' => 'required|integer|exists:employees,id',
+            'amount' => 'required|numeric|gt:0',
+            'payment_method_id' => 'required|integer|exists:payment_methods,id',
+            'account_id' => 'nullable|integer|exists:accounts,id',
+            'warehouse_id' => 'nullable|integer|exists:warehouses,id',
+        ]);
+    }
+
+    /** Salaries are a cost: mirror the payment as a "رواتب" expense so it reaches the P&L. */
+    private function syncExpense(Payroll $payroll, Request $request): void
+    {
+        $employee = Employee::find($payroll->employee_id);
+        app(PayoutExpenseService::class)->sync('payroll', (int) $payroll->id, PayoutExpenseService::SALARIES, [
+            'date' => $payroll->date,
+            'amount' => $payroll->amount,
+            'account_id' => $payroll->account_id,
+            'payment_method_id' => $payroll->payment_method_id,
+            'warehouse_id' => $request->filled('warehouse_id') ? (int) $request['warehouse_id'] : null,
+            'details' => trim('Payroll '.$payroll->Ref.' — '.($employee->username ?? '')),
+        ]);
     }
 
     // ------------ Reference Number of Adjustement  -----------\\

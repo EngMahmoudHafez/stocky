@@ -14,7 +14,11 @@
       foreach ($list ?? collect() as $b) {
           $src  = $b->image_url ?? ($b->image ? asset($b->image) : asset('images/brands/no-image.png'));
           $href = $b->link ?: route('store.shop');
-          echo '<a href="'.e($href).'" class="'.e($wrapClass).'"><img src="'.e($src).'" class="w-full h-auto object-cover" alt="'.e($b->title ?? __('messages.Banner')).'"></a>';
+          // Intrinsic size reserves the banner's space before it loads (no layout shift).
+          $file = public_path(ltrim((string) ($b->image ?: 'images/brands/no-image.png'), '/'));
+          $size = is_file($file) ? @getimagesize($file) : false;
+          [$w, $h] = $size ? [$size[0], $size[1]] : [1200, 400];
+          echo '<a href="'.e($href).'" class="'.e($wrapClass).'"><img src="'.e($src).'" width="'.(int) $w.'" height="'.(int) $h.'" decoding="async" class="w-full h-auto object-cover" alt="'.e($b->title ?? __('messages.Banner')).'"></a>';
       }
   };
 @endphp

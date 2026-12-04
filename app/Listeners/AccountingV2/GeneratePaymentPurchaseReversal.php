@@ -16,10 +16,7 @@ class GeneratePaymentPurchaseReversal
             return;
         }
 
-        try {
-            AccountingHelper::reversePaymentPurchase($event->payment);
-        } catch (\Throwable $e) {
-            // ignore
-        }
+        // AccountingHelper logs failures at error level; nothing is swallowed here.
+        AccountingHelper::reversePaymentPurchase($event->payment);
     }
 }

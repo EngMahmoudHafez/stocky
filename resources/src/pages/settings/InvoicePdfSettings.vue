@@ -210,6 +210,7 @@ import { useI18n } from 'vue-i18n';
 import { SaveOutlined, EyeOutlined } from '@ant-design/icons-vue';
 import { useAuthStore } from '../../stores/auth';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const auth = useAuthStore();
@@ -278,7 +279,7 @@ async function load() {
     form.value = data.settings;
     defaults.value = data.defaults;
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }

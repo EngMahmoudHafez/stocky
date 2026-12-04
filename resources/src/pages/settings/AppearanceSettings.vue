@@ -102,6 +102,7 @@ import { UploadOutlined } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
 import { useAuthStore } from '../../stores/auth';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const auth = useAuthStore();
@@ -163,7 +164,7 @@ onMounted(async () => {
       hide_site_name: !!Number(s.hide_site_name),
     };
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }

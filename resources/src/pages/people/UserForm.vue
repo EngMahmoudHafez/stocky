@@ -175,6 +175,7 @@ import {
 } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -290,7 +291,7 @@ async function submit() {
     }
     router.push('/users');
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }
@@ -330,7 +331,7 @@ async function bootstrap() {
   } catch (e) {
     if (isEdit.value) {
       // Without the record there is nothing to edit.
-      message.error(t('InvalidData'));
+      message.error(apiError(e));
       router.push('/users');
     } else {
       // Keep the form usable; only the selects are degraded.

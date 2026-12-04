@@ -131,6 +131,7 @@ import { useI18n } from 'vue-i18n';
 import { CloudDownloadOutlined, DeleteOutlined, DownloadOutlined, ExclamationCircleOutlined } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -151,7 +152,7 @@ async function loadBackups() {
     const data = await http.get('get_backup');
     backups.value = data.backups || [];
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }
@@ -192,7 +193,7 @@ async function download(record) {
   try {
     await http.download(`download_backup/${encodeURIComponent(record.date)}`, record.date);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -210,7 +211,7 @@ function remove(record) {
         message.success(t('Deleted_in_successfully'));
         loadBackups();
       } catch (e) {
-        message.error(t('InvalidData'));
+        message.error(apiError(e));
       }
     },
   });

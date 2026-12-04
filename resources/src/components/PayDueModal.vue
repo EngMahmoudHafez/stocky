@@ -31,7 +31,9 @@
           :options="paymentMethods.map(m => ({ value: m.id, label: m.name }))"
         />
       </a-form-item>
-      <a-form-item :label="$t('Account')">
+      <!-- Cash goes to the open shift's drawer automatically; another account
+           is refused by the server, so the picker is only for non-cash. -->
+      <a-form-item v-if="!selectedMethodIsCash" :label="$t('Account')">
         <a-select
           v-model:value="payment.account_id" allow-clear :placeholder="$t('Choose_Account')"
           :options="accounts.map(a => ({ value: a.id, label: a.account_name ?? a.name }))"
@@ -75,7 +77,7 @@
  * clients_pay_due (opening balance is allocated first, hence the info alert),
  * then the receipt. Parents call open() and refresh their data on @paid.
  */
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { useI18n } from 'vue-i18n';
 import { PrinterOutlined } from '@ant-design/icons-vue';
@@ -103,6 +105,11 @@ const payOpen = ref(false);
 const paying = ref(false);
 const payRef = ref();
 const payment = ref({ amount: 0, payment_method_id: undefined, account_id: undefined, notes: '' });
+const selectedMethodIsCash = computed(() => {
+  const m = props.paymentMethods.find(x => Number(x.id) === Number(payment.value.payment_method_id));
+  return !!(m && (m.is_cash === true || m.is_cash === 1 || m.is_cash === '1'));
+});
+watch(selectedMethodIsCash, isCash => { if (isCash) payment.value.account_id = undefined; });
 
 const receiptOpen = ref(false);
 const receiptRef = ref();

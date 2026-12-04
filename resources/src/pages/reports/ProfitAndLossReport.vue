@@ -123,7 +123,7 @@
         <div class="statement">
           <!-- Revenue -->
           <div class="st-section">{{ $t('Revenue') }}</div>
-          <div class="st-row"><span>{{ $t('Gross_Sales') }} <a-tag class="count-tag">{{ num(infos.sales_count) }}</a-tag></span><span>{{ money(stmt.grossSales) }}</span></div>
+          <div class="st-row"><span>{{ $t('Net_Sales') }} <a-tag class="count-tag">{{ num(infos.sales_count) }}</a-tag></span><span>{{ money(stmt.netSales) }}</span></div>
           <div class="st-row"><span>{{ $t('Service_Revenue') }} <a-tag class="count-tag">{{ num(infos.service_jobs_count) }}</a-tag></span><span>{{ money(stmt.serviceRev) }}</span></div>
           <div class="st-row"><span>{{ $t('SalesReturn') }} <a-tag class="count-tag">{{ num(infos.returns_sales_count) }}</a-tag></span><span class="neg">− {{ money(stmt.saleRet) }}</span></div>
           <div class="st-row st-total"><span>{{ $t('Net_Revenue') }}</span><span>{{ money(stmt.netRevenue) }}</span></div>
@@ -241,6 +241,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Not a table — a financial statement + KPI page, so ReportPage doesn't apply. Contract:
  * GET report/profit_and_loss?from&to&warehouse_id →
@@ -301,15 +302,17 @@ async function load() {
     warehouses.value = data?.warehouses || [];
     timeseries.value = data?.timeseries || [];
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }
 }
 
 /* --------------------------- profit customizer ---------------------------- */
-const STORAGE_KEY = 'pl_profit_builder_v1';
-const DEFAULT_ENABLED = ['sales', 'service', 'cogs', 'expenses'];
+// v2: sales are net of VAT/shipping and returns count by default, so a saved v1
+// selection would no longer reproduce ProfitNet — start fresh.
+const STORAGE_KEY = 'pl_profit_builder_v2';
+const DEFAULT_ENABLED = ['sales', 'service', 'cogs', 'expenses', 'sale_returns'];
 
 const enabled = ref([...DEFAULT_ENABLED]);
 const cogsMethod = ref('fifo');
@@ -335,15 +338,16 @@ function resetBuilder() {
   cogsMethod.value = 'fifo';
 }
 
-// Default set (sales + service − COGS FIFO − expenses) reproduces the standard ProfitNet (FIFO).
+// Default set (net sales + service − net COGS − expenses − net returns) reproduces
+// the backend ProfitNet exactly. Sales are already net of VAT and shipping, so
+// there is no separate tax component to subtract.
 const components = computed(() => [
-  { id: 'sales', sign: 1, label: t('Gross_Sales'), value: n(infos.value.sales_sum) },
+  { id: 'sales', sign: 1, label: t('Net_Sales'), value: n(infos.value.sales_net) },
   { id: 'service', sign: 1, label: t('Service_Profit'), value: n(infos.value.service_profit) },
   { id: 'cogs', sign: -1, label: t('COGS'), value: cogsMethod.value === 'fifo' ? n(infos.value.product_cost_fifo) : n(infos.value.averagecost) },
   { id: 'expenses', sign: -1, label: t('Expenses'), value: n(infos.value.expenses_sum) },
-  { id: 'sale_returns', sign: -1, label: t('SalesReturn'), value: n(infos.value.returns_sales_sum) },
+  { id: 'sale_returns', sign: -1, label: t('SalesReturn'), value: n(infos.value.returns_sales_net) },
   { id: 'purchase_returns', sign: 1, label: t('PurchasesReturn'), value: n(infos.value.returns_purchases_sum) },
-  { id: 'sales_tax', sign: -1, label: t('Taxes_Collected'), value: n(infos.value.sales_tax_sum) },
 ]);
 
 const enabledComponents = computed(() => components.value.filter(c => isEnabled(c.id)));
@@ -355,19 +359,22 @@ const formulaText = computed(() =>
 );
 
 /* ---------------------------- income statement ---------------------------- */
+// Every total comes straight from the backend (ProfitService), so the statement,
+// the ProfitNet cards and the exports always show the same numbers.
 const stmt = computed(() => {
   const s = infos.value;
-  const grossSales = n(s.sales_sum);
+  const fifo = cogsMethod.value === 'fifo';
+  const netSales = n(s.sales_net);
   const serviceRev = n(s.service_revenue_sum);
-  const saleRet = n(s.returns_sales_sum);
-  const netRevenue = grossSales + serviceRev - saleRet;
-  const cogs = cogsMethod.value === 'fifo' ? n(s.product_cost_fifo) : n(s.averagecost);
+  const saleRet = n(s.returns_sales_net);
+  const netRevenue = n(s.net_revenue);
+  const cogs = fifo ? n(s.product_cost_fifo) : n(s.averagecost);
   const parts = n(s.service_parts_cost);
-  const grossProfit = netRevenue - cogs - parts;
+  const grossProfit = fifo ? n(s.gross_profit_fifo) : n(s.gross_profit_avg);
   const expenses = n(s.expenses_sum);
-  const netProfit = grossProfit - expenses;
+  const netProfit = fifo ? n(s.profit_fifo) : n(s.profit_average_cost);
   return {
-    grossSales, serviceRev, saleRet, netRevenue, cogs, parts, grossProfit, expenses, netProfit,
+    netSales, serviceRev, saleRet, netRevenue, cogs, parts, grossProfit, expenses, netProfit,
     grossMargin: netRevenue > 0 ? (grossProfit / netRevenue) * 100 : 0,
     netMargin: netRevenue > 0 ? (netProfit / netRevenue) * 100 : 0,
   };
@@ -539,7 +546,7 @@ function buildExportRows() {
   const s = stmt.value;
   return [
     { label: `— ${t('Income_Statement')} —`, value: '' },
-    { label: t('Gross_Sales'), value: money(s.grossSales) },
+    { label: t('Net_Sales'), value: money(s.netSales) },
     { label: t('Service_Revenue'), value: money(s.serviceRev) },
     { label: t('SalesReturn'), value: `- ${money(s.saleRet)}` },
     { label: t('Net_Revenue'), value: money(s.netRevenue) },
@@ -582,7 +589,7 @@ async function doExport() {
   try {
     await exportExcel(t('ProfitandLoss'), exportColumns(), buildExportRows());
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     exporting.value = false;
   }
@@ -594,7 +601,7 @@ async function doExportPdf() {
     const rows = [{ label: t('Period'), value: periodLine() }, ...buildExportRows()];
     await exportPdf(t('ProfitandLoss'), exportColumns(), rows, { landscape: false });
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     exportingPdf.value = false;
   }

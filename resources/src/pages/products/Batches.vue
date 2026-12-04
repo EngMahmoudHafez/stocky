@@ -5,22 +5,22 @@
     <a-card size="small" style="margin-bottom: 16px">
       <a-row :gutter="[16, 8]" align="bottom">
         <a-col :xs="12" :md="7">
-          <div class="filter-label">{{ $t('warehouse') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-products-batches-1">{{ $t('warehouse') }}</label>
+          <a-select id="flt-pages-products-batches-1"
             v-model:value="filters.warehouse_id" style="width: 100%" allow-clear show-search
             option-filter-prop="label" :placeholder="$t('Choose_Warehouse')" :options="warehouseOptions"
             @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="7">
-          <div class="filter-label">{{ $t('Status') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-products-batches-2">{{ $t('Status') }}</label>
+          <a-select id="flt-pages-products-batches-2"
             v-model:value="filters.status" style="width: 100%" :options="statusOptions" @change="crud.reload()"
           />
         </a-col>
         <a-col :xs="12" :md="7">
-          <div class="filter-label">{{ $t('Expiry_Window') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-products-batches-3">{{ $t('Expiry_Window') }}</label>
+          <a-select id="flt-pages-products-batches-3"
             v-model:value="filters.expiry_window" style="width: 100%" :options="expiryOptions" @change="crud.reload()"
           />
         </a-col>

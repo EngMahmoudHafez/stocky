@@ -13,6 +13,32 @@ use Illuminate\Http\Request;
 
 class LeaveController extends Controller
 {
+    /**
+     * Working days in [start, end]: every calendar day (DateInterval->days, not
+     * ->d, which drops whole months) except the employee's weekly days off,
+     * i.e. weekdays without a start time in their office shift. An employee
+     * with no shift times at all has every day counted.
+     */
+    private function leaveDays(int $employeeId, string $start, string $end): int
+    {
+        $shift = Employee::with('office_shift')->find($employeeId)?->office_shift;
+        $workDays = [];
+        foreach (['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as $day) {
+            if ($shift && trim((string) $shift->{$day.'_in'}) !== '') {
+                $workDays[] = $day;
+            }
+        }
+
+        $days = 0;
+        foreach (\Carbon\CarbonPeriod::create(Carbon::parse($start)->startOfDay(), Carbon::parse($end)->startOfDay()) as $date) {
+            if ($workDays === [] || in_array(strtolower($date->format('l')), $workDays, true)) {
+                $days++;
+            }
+        }
+
+        return $days;
+    }
+
     // ----------- GET ALL Leaves --------------\\
 
     public function index(Request $request)
@@ -105,10 +131,7 @@ class LeaveController extends Controller
             $filename = 'no_image.png';
         }
 
-        $start_date = new DateTime($request->start_date);
-        $end_date = new DateTime($request->end_date);
-        $day = $start_date->diff($end_date);
-        $days_diff = $day->d + 1;
+        $days_diff = $this->leaveDays((int) $request->employee_id, $request->start_date, $request->end_date);
         $leave_type = LeaveType::findOrFail($request['leave_type_id']);
 
         $leave_data = [];
@@ -173,7 +196,7 @@ class LeaveController extends Controller
             'employee_id' => 'required',
             'leave_type_id' => 'required',
             'start_date' => 'required',
-            'end_date' => 'required',
+            'end_date' => 'required|after_or_equal:start_date',
             'status' => 'required',
             // Laravel 12: image rule excludes SVG by default; use file + mimes for SVG support
             'attachment' => 'nullable|file|mimes:jpeg,png,jpg,bmp,gif,svg|max:2048',
@@ -201,10 +224,7 @@ class LeaveController extends Controller
             $filename = $CurrentAttachement;
         }
 
-        $start_date = new DateTime($request->start_date);
-        $end_date = new DateTime($request->end_date);
-        $day = $start_date->diff($end_date);
-        $days_diff = $day->d + 1;
+        $days_diff = $this->leaveDays((int) $request->employee_id, $request->start_date, $request->end_date);
         $leave_type = LeaveType::findOrFail($request['leave_type_id']);
 
         $leave_data = [];

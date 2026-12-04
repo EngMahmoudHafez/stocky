@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Api\Store;
 use App\Http\Controllers\Controller;
 use App\Models\OnlineOrder;
 use App\Services\FlutterwaveService;
+use App\Services\OnlineOrderService;
 use App\Services\PayPalService;
 use App\Services\PaystackService;
 use App\Services\RazorpayService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -116,18 +118,47 @@ class WebhookController extends Controller
             return;
         }
 
-        $order->update([
-            'payment_status' => 'paid',
+        // Locked: the browser-return path, the expiry sweep or an admin cancel
+        // may act on the same order at the same moment.
+        $marked = DB::transaction(function () use ($gateway, $result, $order) {
+            $order = OnlineOrder::whereKey($order->id)->lockForUpdate()->first();
+            if (! $order || $order->payment_status === 'paid') {
+                return false;
+            }
+
             // If the order was auto-cancelled (e.g. verify failed transiently)
             // but the money actually moved, reopen it for fulfilment.
-            'status' => $order->status === 'cancelled' ? 'pending' : $order->status,
-        ] + match ($gateway) {
-            'paypal' => ['paypal_capture_id' => $result['transaction_id'] ?: $order->paypal_capture_id],
-            'paystack' => ['paystack_transaction_id' => $result['transaction_id'] ?: $order->paystack_transaction_id],
-            'flutterwave' => ['flutterwave_transaction_id' => $result['transaction_id'] ?: $order->flutterwave_transaction_id],
-            'razorpay' => ['razorpay_payment_id' => $result['transaction_id'] ?: $order->razorpay_payment_id],
-            default => [],
+            $reopened = $order->status === 'cancelled';
+            $order->fill([
+                'payment_status' => 'paid',
+                'status' => $reopened ? 'pending' : $order->status,
+            ] + match ($gateway) {
+                'paypal' => ['paypal_capture_id' => $result['transaction_id'] ?: $order->paypal_capture_id],
+                'paystack' => ['paystack_transaction_id' => $result['transaction_id'] ?: $order->paystack_transaction_id],
+                'flutterwave' => ['flutterwave_transaction_id' => $result['transaction_id'] ?: $order->flutterwave_transaction_id],
+                'razorpay' => ['razorpay_payment_id' => $result['transaction_id'] ?: $order->razorpay_payment_id],
+                default => [],
+            });
+
+            // Paid: the stock hold no longer expires; a reopened order takes its
+            // hold and coupon use back. What cannot be restored flags the order.
+            if ($order->status === 'pending') {
+                $flags = app(OnlineOrderService::class)->holdForPayment($order, $reopened);
+                if ($flags) {
+                    $reasons = array_filter(explode(',', (string) $order->flag_reason));
+                    $order->is_flagged = true;
+                    $order->flag_reason = implode(',', array_unique(array_merge($reasons, $flags)));
+                    Log::warning("Store webhook ({$gateway}): order {$order->id} paid but flagged for review: ".implode(',', $flags));
+                }
+            }
+            $order->save();
+
+            return true;
         });
+        if (! $marked) {
+            return;
+        }
+        $order->refresh();
 
         // Deferred order emails (skipped at creation for redirect gateways).
         $checkout = app(CheckoutController::class);
@@ -183,7 +214,17 @@ class WebhookController extends Controller
         }
 
         if ($order->payment_status !== 'refunded') {
-            $order->update(['payment_status' => 'refunded']);
+            $changes = ['payment_status' => 'refunded'];
+            // Already turned into a Sale (confirmed/shipped/delivered): the
+            // Sale, stock and revenue do not follow a dashboard refund, so
+            // flag the order for an admin to review instead of diverging silently.
+            if (in_array($order->status, ['confirmed', 'shipped', 'delivered'], true)) {
+                $reasons = array_filter(explode(',', (string) $order->flag_reason));
+                $reasons[] = 'gateway_refund_after_confirm';
+                $changes += ['is_flagged' => true, 'flag_reason' => implode(',', array_unique($reasons))];
+                Log::warning("Store webhook ({$gateway}): order {$order->id} refunded on the gateway after it was {$order->status} — flagged for review.");
+            }
+            $order->update($changes);
             Log::info("Store webhook ({$gateway}): order {$order->id} marked refunded.");
         }
     }

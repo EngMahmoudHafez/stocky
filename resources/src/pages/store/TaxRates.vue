@@ -66,6 +66,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Tax rates — GET store/tax-rates?search → {rates}; save POST/PUT
  * store/tax-rates[/{id}] {name, country, state, rate, active 1|0}.
@@ -131,7 +132,7 @@ async function submit() {
     modalOpen.value = false;
     fetch();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     saving.value = false;
   }

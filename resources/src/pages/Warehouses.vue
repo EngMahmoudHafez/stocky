@@ -46,8 +46,8 @@
         <a-card size="small" style="margin-bottom: 16px">
           <a-row :gutter="[16, 8]">
             <a-col :xs="24" :md="10">
-              <div class="filter-label">{{ $t('Warehouse') }}</div>
-              <a-select
+              <label class="filter-label" for="flt-pages-warehouses-1">{{ $t('Warehouse') }}</label>
+              <a-select id="flt-pages-warehouses-1"
                 v-model:value="locFilters.warehouse_id" style="width: 100%" allow-clear show-search
                 option-filter-prop="label" :placeholder="$t('Choose_Warehouse')" :options="warehouseOptions"
                 @change="locCrud.reload()"
@@ -174,6 +174,7 @@ import DataTable from '../components/DataTable.vue';
 import { useCrudTable } from '../composables/useCrudTable';
 import { useAuthStore } from '../stores/auth';
 import http from '../lib/http';
+import { apiError } from '../lib/apiError';
 
 const { t } = useI18n();
 const auth = useAuthStore();
@@ -252,7 +253,7 @@ async function submit() {
     // Warehouse names feed the locations tab too.
     if (locLoaded.value) locCrud.fetchRows();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }

@@ -22,7 +22,7 @@ class StorePopupsController extends Controller
 
     public function store(Request $request)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageCatalog', StoreSetting::class);
 
         $data = $this->validateData($request);
         $data['image'] = $this->handleImage($request, null);
@@ -34,7 +34,7 @@ class StorePopupsController extends Controller
 
     public function update(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageCatalog', StoreSetting::class);
 
         $popup = StorePopup::findOrFail($id);
         $data = $this->validateData($request);
@@ -51,7 +51,7 @@ class StorePopupsController extends Controller
 
     public function destroy(Request $request, $id)
     {
-        $this->authorizeForUser($request->user('api'), 'view', StoreSetting::class);
+        $this->authorizeForUser($request->user('api'), 'manageCatalog', StoreSetting::class);
 
         StorePopup::findOrFail($id)->delete();
 

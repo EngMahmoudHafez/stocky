@@ -154,6 +154,7 @@ import { useI18n } from 'vue-i18n';
 import dayjs from 'dayjs';
 import relativeTime from 'dayjs/plugin/relativeTime';
 import http from '../../../lib/http';
+import { apiError } from '../../../lib/apiError';
 
 dayjs.extend(relativeTime);
 
@@ -207,7 +208,7 @@ async function onSubmit() {
     emit('updated');
     testConnection();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 

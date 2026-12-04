@@ -15,6 +15,7 @@ use App\Models\UserWarehouse;
 use App\Models\Warehouse;
 use App\Policies\TransferPolicy;
 use App\Services\BatchService;
+use App\Services\Inventory\StockBatch;
 use App\Services\TransferReceiving;
 use App\utils\helpers;
 use ArPHP\I18N\Arabic;
@@ -185,118 +186,12 @@ class TransferController extends BaseController
 
             $data = $request['details'];
 
-            // Stock movement is now gated behind approval:
-            // - For new transfers (approval_status = pending), we only create the header & details.
-            // - Actual stock movement happens later, when a manager approves the transfer.
+            // Stock movement is gated behind approval: new transfers only create
+            // the header & details; stock moves when a manager approves.
             $shouldAffectStock = $order->isApproved();
             $persistedDetails = [];
 
             foreach ($data as $key => $value) {
-
-                $unit = Unit::where('id', $value['purchase_unit_id'])->first();
-
-                if ($shouldAffectStock && $request->transfer['statut'] == 'completed') {
-                    if ($value['product_variant_id'] !== null) {
-
-                        // --------- eliminate the quantity ''from_warehouse''--------------\\
-                        $product_warehouse_from = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $request->transfer['from_warehouse'])
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse_from) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse_from->qte -= $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $product_warehouse_from->qte -= $value['quantity'] * $unit->operator_value;
-                            }
-                            $product_warehouse_from->save();
-                        }
-
-                        // --------- ADD the quantity ''TO_warehouse''------------------\\
-                        $product_warehouse_to = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $request->transfer['to_warehouse'])
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse_to) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse_to->qte += $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $product_warehouse_to->qte += $value['quantity'] * $unit->operator_value;
-                            }
-                            $product_warehouse_to->save();
-                        }
-
-                    } else {
-
-                        // --------- eliminate the quantity ''from_warehouse''--------------\\
-                        $product_warehouse_from = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $request->transfer['from_warehouse'])
-                            ->where('product_id', $value['product_id'])->first();
-
-                        if ($unit && $product_warehouse_from) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse_from->qte -= $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $product_warehouse_from->qte -= $value['quantity'] * $unit->operator_value;
-                            }
-                            $product_warehouse_from->save();
-                        }
-
-                        // --------- ADD the quantity ''TO_warehouse''------------------\\
-                        $product_warehouse_to = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $request->transfer['to_warehouse'])
-                            ->where('product_id', $value['product_id'])->first();
-
-                        if ($unit && $product_warehouse_to) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse_to->qte += $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $product_warehouse_to->qte += $value['quantity'] * $unit->operator_value;
-                            }
-                            $product_warehouse_to->save();
-                        }
-                    }
-
-                } elseif ($shouldAffectStock && $request->transfer['statut'] == 'sent') {
-
-                    if ($value['product_variant_id'] !== null) {
-
-                        $product_warehouse_from = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $request->transfer['from_warehouse'])
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse_from) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse_from->qte -= $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $product_warehouse_from->qte -= $value['quantity'] * $unit->operator_value;
-                            }
-                            $product_warehouse_from->save();
-                        }
-
-                    } else {
-
-                        $product_warehouse_from = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $request->transfer['from_warehouse'])
-                            ->where('product_id', $value['product_id'])->first();
-
-                        if ($unit && $product_warehouse_from) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse_from->qte -= $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $product_warehouse_from->qte -= $value['quantity'] * $unit->operator_value;
-                            }
-                            $product_warehouse_from->save();
-                        }
-                    }
-                }
-
                 $persistedDetails[$key] = TransferDetail::create([
                     'transfer_id' => $order->id,
                     'quantity' => $value['quantity'],
@@ -310,6 +205,12 @@ class TransferController extends BaseController
                     'discount_method' => $value['discount_Method'],
                     'total' => $value['subtotal'],
                 ]);
+            }
+
+            if ($shouldAffectStock) {
+                $stock = new StockBatch('transfer', $order->id);
+                $this->addTransferStock($stock, $order->from_warehouse_id, $order->to_warehouse_id, $order->statut, $persistedDetails, +1);
+                $stock->apply(['reason' => 'create']);
             }
 
             // Pharmacy: apply per-batch movement only when warehouse stock is also being
@@ -330,6 +231,26 @@ class TransferController extends BaseController
         }, 10);
 
         return response()->json(['success' => true, 'id' => $id]);
+    }
+
+    /**
+     * Queue the stock effect of legacy transfer lines ($sign -1 undoes them):
+     * "sent" takes the goods out of the source; "completed" also puts them
+     * into the destination; anything else moves nothing. Quantities are
+     * converted from the line's unit to base units.
+     */
+    private function addTransferStock(StockBatch $stock, int $fromId, int $toId, ?string $statut, iterable $lines, int $sign): void
+    {
+        if (! in_array($statut, ['completed', 'sent'], true)) {
+            return;
+        }
+        foreach ($lines as $line) {
+            $base = StockBatch::purchaseBaseQuantity((float) $line['quantity'], $line['purchase_unit_id'] ?? null, (int) $line['product_id']);
+            $stock->add($fromId, (int) $line['product_id'], $line['product_variant_id'] ?? null, -$sign * $base);
+            if ($statut === 'completed') {
+                $stock->add($toId, (int) $line['product_id'], $line['product_variant_id'] ?? null, $sign * $base);
+            }
+        }
     }
 
     // ------------- Update Transfer -----------\\
@@ -358,8 +279,10 @@ class TransferController extends BaseController
             $Old_Details = TransferDetail::where('transfer_id', $id)->get();
             $data = $request['details'];
             $Trans = $request->transfer;
+            // Legacy transfers (no receiving workflow) had no branch check at all.
+            $this->authorizeWarehouse($user, $current_Transfer->from_warehouse_id);
+            $this->authorizeWarehouse($user, (int) $Trans['from_warehouse']);
             if ($current_Transfer->receipt_status !== null) {
-                $this->authorizeWarehouse($user, (int) $Trans['from_warehouse']);
                 abort_if($this->containsBatchTrackedProducts($data), 422, __('transfers.batch_workflow'));
                 $Trans['statut'] = 'pending';
                 $current_Transfer->approval_status = 'pending';
@@ -373,7 +296,7 @@ class TransferController extends BaseController
             // Get Ids details
             $new_products_id = [];
             foreach ($data as $new_detail) {
-                $new_products_id[] = $new_detail['id'];
+                $new_products_id[] = $new_detail['id'] ?? 0;
             }
 
             // Pharmacy: reverse old batch movements before the warehouse-stock reversal
@@ -386,124 +309,11 @@ class TransferController extends BaseController
                 $batchService->reverseForTransferDetails($Old_Details);
             }
 
-            // Init Data with old Parametre
-            $old_products_id = [];
-            foreach ($Old_Details as $key => $value) {
-                // check if detail has purchase_unit_id Or Null
-                if ($value['purchase_unit_id'] !== null) {
-                    $unit = Unit::where('id', $value['purchase_unit_id'])->first();
-                } else {
-                    $product_unit_purchase_id = Product::with('unitPurchase')
-                        ->where('id', $value['product_id'])
-                        ->first();
-                    $unit = Unit::where('id', $product_unit_purchase_id['unitPurchase']->id)->first();
+            $old_products_id = $Old_Details->pluck('id')->all();
+            foreach ($Old_Details as $old_detail) {
+                if (! in_array($old_detail->id, $new_products_id)) {
+                    $old_detail->delete();
                 }
-
-                $old_products_id[] = $value->id;
-
-                if ($value['purchase_unit_id'] !== null) {
-
-                    if ($isApproved && $current_Transfer->statut == 'completed') {
-                        if ($value['product_variant_id'] !== null) {
-
-                            $warehouse_from_variant = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Transfer->from_warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->where('product_variant_id', $value['product_variant_id'])
-                                ->first();
-
-                            if ($unit && $warehouse_from_variant) {
-                                if ($unit->operator == '/') {
-                                    $warehouse_from_variant->qte += $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $warehouse_from_variant->qte += $value['quantity'] * $unit->operator_value;
-                                }
-                                $warehouse_from_variant->save();
-                            }
-
-                            $warehouse_To_variant = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Transfer->to_warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->where('product_variant_id', $value['product_variant_id'])
-                                ->first();
-
-                            if ($unit && $warehouse_To_variant) {
-                                if ($unit->operator == '/') {
-                                    $warehouse_To_variant->qte -= $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $warehouse_To_variant->qte -= $value['quantity'] * $unit->operator_value;
-                                }
-                                $warehouse_To_variant->save();
-                            }
-
-                        } else {
-                            $warehouse_from = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Transfer->from_warehouse_id)
-                                ->where('product_id', $value['product_id'])->first();
-
-                            if ($unit && $warehouse_from) {
-                                if ($unit->operator == '/') {
-                                    $warehouse_from->qte += $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $warehouse_from->qte += $value['quantity'] * $unit->operator_value;
-                                }
-                                $warehouse_from->save();
-                            }
-
-                            $warehouse_To = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Transfer->to_warehouse_id)
-                                ->where('product_id', $value['product_id'])->first();
-
-                            if ($unit && $warehouse_To) {
-                                if ($unit->operator == '/') {
-                                    $warehouse_To->qte -= $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $warehouse_To->qte -= $value['quantity'] * $unit->operator_value;
-                                }
-                                $warehouse_To->save();
-                            }
-                        }
-
-                    } elseif ($isApproved && $current_Transfer->statut == 'sent') {
-                        if ($value['product_variant_id'] !== null) {
-
-                            $Sent_variant_To = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Transfer->from_warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->where('product_variant_id', $value['product_variant_id'])
-                                ->first();
-
-                            if ($unit && $Sent_variant_To) {
-                                if ($unit->operator == '/') {
-                                    $Sent_variant_To->qte += $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $Sent_variant_To->qte += $value['quantity'] * $unit->operator_value;
-                                }
-                                $Sent_variant_To->save();
-                            }
-                        } else {
-                            $Sent_variant_From = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Transfer->from_warehouse_id)
-                                ->where('product_id', $value['product_id'])->first();
-
-                            if ($unit && $Sent_variant_From) {
-                                if ($unit->operator == '/') {
-                                    $Sent_variant_From->qte += $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $Sent_variant_From->qte += $value['quantity'] * $unit->operator_value;
-                                }
-                                $Sent_variant_From->save();
-                            }
-                        }
-                    }
-
-                    // Delete Detail
-                    if (! in_array($old_products_id[$key], $new_products_id)) {
-                        $TransferDetail = TransferDetail::findOrFail($value->id);
-                        $TransferDetail->delete();
-                    }
-                }
-
             }
 
             // Update Data with New request
@@ -513,109 +323,6 @@ class TransferController extends BaseController
                 // Absent on lines added during the edit (only stored details carry
                 // it), so default to 1 = "has a unit, process it".
                 if (($product_detail['no_unit'] ?? 1) !== 0) {
-                    $unit = Unit::where('id', $product_detail['purchase_unit_id'])->first();
-                    if ($isApproved && $Trans['statut'] == 'completed') {
-                        if ($product_detail['product_variant_id'] !== null) {
-
-                            // --------- eliminate the quantity ''from_warehouse''--------------\\
-                            $product_warehouse_from = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $Trans['from_warehouse'])
-                                ->where('product_id', $product_detail['product_id'])
-                                ->where('product_variant_id', $product_detail['product_variant_id'])
-                                ->first();
-
-                            if ($unit && $product_warehouse_from) {
-                                if ($unit->operator == '/') {
-                                    $product_warehouse_from->qte -= $product_detail['quantity'] / $unit->operator_value;
-                                } else {
-                                    $product_warehouse_from->qte -= $product_detail['quantity'] * $unit->operator_value;
-                                }
-                                $product_warehouse_from->save();
-                            }
-
-                            // --------- ADD the quantity ''TO_warehouse''------------------\\
-                            $product_warehouse_to = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $Trans['to_warehouse'])
-                                ->where('product_id', $product_detail['product_id'])
-                                ->where('product_variant_id', $product_detail['product_variant_id'])
-                                ->first();
-
-                            if ($unit && $product_warehouse_to) {
-                                if ($unit->operator == '/') {
-                                    $product_warehouse_to->qte += $product_detail['quantity'] / $unit->operator_value;
-                                } else {
-                                    $product_warehouse_to->qte += $product_detail['quantity'] * $unit->operator_value;
-                                }
-                                $product_warehouse_to->save();
-                            }
-
-                        } else {
-
-                            // --------- eliminate the quantity ''from_warehouse''--------------\\
-                            $product_warehouse_from = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $Trans['from_warehouse'])
-                                ->where('product_id', $product_detail['product_id'])->first();
-
-                            if ($unit && $product_warehouse_from) {
-                                if ($unit->operator == '/') {
-                                    $product_warehouse_from->qte -= $product_detail['quantity'] / $unit->operator_value;
-                                } else {
-                                    $product_warehouse_from->qte -= $product_detail['quantity'] * $unit->operator_value;
-                                }
-                                $product_warehouse_from->save();
-                            }
-
-                            // --------- ADD the quantity ''TO_warehouse''------------------\\
-                            $product_warehouse_to = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $Trans['to_warehouse'])
-                                ->where('product_id', $product_detail['product_id'])->first();
-
-                            if ($unit && $product_warehouse_to) {
-                                if ($unit->operator == '/') {
-                                    $product_warehouse_to->qte += $product_detail['quantity'] / $unit->operator_value;
-                                } else {
-                                    $product_warehouse_to->qte += $product_detail['quantity'] * $unit->operator_value;
-                                }
-                                $product_warehouse_to->save();
-                            }
-                        }
-
-                    } elseif ($isApproved && $Trans['statut'] == 'sent') {
-
-                        if ($product_detail['product_variant_id'] !== null) {
-
-                            $product_warehouse_from = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $Trans['from_warehouse'])
-                                ->where('product_id', $product_detail['product_id'])
-                                ->where('product_variant_id', $product_detail['product_variant_id'])
-                                ->first();
-
-                            if ($unit && $product_warehouse_from) {
-                                if ($unit->operator == '/') {
-                                    $product_warehouse_from->qte -= $product_detail['quantity'] / $unit->operator_value;
-                                } else {
-                                    $product_warehouse_from->qte -= $product_detail['quantity'] * $unit->operator_value;
-                                }
-                                $product_warehouse_from->save();
-                            }
-
-                        } else {
-
-                            $product_warehouse_from = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $Trans['from_warehouse'])
-                                ->where('product_id', $product_detail['product_id'])->first();
-
-                            if ($unit && $product_warehouse_from) {
-                                if ($unit->operator == '/') {
-                                    $product_warehouse_from->qte -= $product_detail['quantity'] / $unit->operator_value;
-                                } else {
-                                    $product_warehouse_from->qte -= $product_detail['quantity'] * $unit->operator_value;
-                                }
-                                $product_warehouse_from->save();
-                            }
-                        }
-                    }
-
                     $TransDetail['transfer_id'] = $id;
                     $TransDetail['quantity'] = $product_detail['quantity'];
                     $TransDetail['purchase_unit_id'] = $product_detail['purchase_unit_id'];
@@ -628,7 +335,7 @@ class TransferController extends BaseController
                     $TransDetail['discount_method'] = $product_detail['discount_Method'];
                     $TransDetail['total'] = $product_detail['subtotal'];
 
-                    if (! in_array($product_detail['id'], $old_products_id)) {
+                    if (! in_array($product_detail['id'] ?? 0, $old_products_id)) {
                         $persistedDetail = TransferDetail::Create($TransDetail);
                     } else {
                         TransferDetail::where('id', $product_detail['id'])->update($TransDetail);
@@ -636,6 +343,17 @@ class TransferController extends BaseController
                     }
                     $newPersistedDetails[$key] = $persistedDetail;
                 }
+            }
+
+            // Stock (approved legacy transfers only): undo the stored lines with
+            // the stored warehouses/status, apply the new ones, netted per item.
+            // Refused if the source lacks the goods or the destination already
+            // sold what would be taken back.
+            if ($isApproved) {
+                $stock = new StockBatch('transfer', (int) $id);
+                $this->addTransferStock($stock, $current_Transfer->from_warehouse_id, $current_Transfer->to_warehouse_id, $current_Transfer->statut, $Old_Details, -1);
+                $this->addTransferStock($stock, (int) $Trans['from_warehouse'], (int) $Trans['to_warehouse'], $Trans['statut'], TransferDetail::where('transfer_id', $id)->get(), +1);
+                $stock->apply(['reason' => 'edit']);
             }
 
             $current_Transfer->update([
@@ -685,145 +403,7 @@ class TransferController extends BaseController
         $this->authorizeForUser($request->user('api'), 'delete', Transfer::class);
 
         \DB::transaction(function () use ($id, $request) {
-            $user = Auth::user();
-            // New way: Check user's record_view field (user-level boolean)
-            // Backward compatibility: If record_view is null, fall back to role permission check
-            $view_records = $user->hasRecordView();
-            $current_Transfer = $this->lockedTransfer($id);
-            $this->authorizeDispatchChange($user, $current_Transfer);
-            $Old_Details = TransferDetail::where('transfer_id', $id)->get();
-
-            // Check If User Has Permission view All Records
-            if (! $view_records) {
-                // Check If User->id === current_Transfer->id
-                $this->authorizeForUser($request->user('api'), 'check_record', $current_Transfer);
-            }
-
-            // Only already-approved transfers affect stock when being deleted.
-            $isApproved = $current_Transfer->isApproved();
-
-            // Pharmacy: reverse batch movements before warehouse-stock reversal so the
-            // per-batch ledger mirrors the warehouse change.
-            $batchService = app(BatchService::class);
-            if ($batchService->isSupported()
-                && $isApproved
-                && in_array($current_Transfer->statut, ['completed', 'sent'], true)) {
-                $batchService->reverseForTransferDetails($Old_Details);
-            }
-
-            // Init Data with old Parametre
-            foreach ($Old_Details as $key => $value) {
-                // check if detail has purchase_unit_id Or Null
-                if ($value['purchase_unit_id'] !== null) {
-                    $unit = Unit::where('id', $value['purchase_unit_id'])->first();
-                } else {
-                    $product_unit_purchase_id = Product::with('unitPurchase')
-                        ->where('id', $value['product_id'])
-                        ->first();
-                    $unit = Unit::where('id', $product_unit_purchase_id['unitPurchase']->id)->first();
-                }
-
-                if ($isApproved && $current_Transfer->statut == 'completed') {
-                    if ($value['product_variant_id'] !== null) {
-
-                        $warehouse_from_variant = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $current_Transfer->from_warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($unit && $warehouse_from_variant) {
-                            if ($unit->operator == '/') {
-                                $warehouse_from_variant->qte += $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $warehouse_from_variant->qte += $value['quantity'] * $unit->operator_value;
-                            }
-                            $warehouse_from_variant->save();
-                        }
-
-                        $warehouse_To_variant = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $current_Transfer->to_warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($unit && $warehouse_To_variant) {
-                            if ($unit->operator == '/') {
-                                $warehouse_To_variant->qte -= $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $warehouse_To_variant->qte -= $value['quantity'] * $unit->operator_value;
-                            }
-                            $warehouse_To_variant->save();
-                        }
-
-                    } else {
-                        $warehouse_from = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $current_Transfer->from_warehouse_id)
-                            ->where('product_id', $value['product_id'])->first();
-
-                        if ($unit && $warehouse_from) {
-                            if ($unit->operator == '/') {
-                                $warehouse_from->qte += $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $warehouse_from->qte += $value['quantity'] * $unit->operator_value;
-                            }
-                            $warehouse_from->save();
-                        }
-
-                        $warehouse_To = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $current_Transfer->to_warehouse_id)
-                            ->where('product_id', $value['product_id'])->first();
-
-                        if ($unit && $warehouse_To) {
-                            if ($unit->operator == '/') {
-                                $warehouse_To->qte -= $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $warehouse_To->qte -= $value['quantity'] * $unit->operator_value;
-                            }
-                            $warehouse_To->save();
-                        }
-                    }
-
-                } elseif ($isApproved && $current_Transfer->statut == 'sent') {
-                    if ($value['product_variant_id'] !== null) {
-
-                        $Sent_variant_To = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $current_Transfer->from_warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($unit && $Sent_variant_To) {
-                            if ($unit->operator == '/') {
-                                $Sent_variant_To->qte += $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $Sent_variant_To->qte += $value['quantity'] * $unit->operator_value;
-                            }
-                            $Sent_variant_To->save();
-                        }
-                    } else {
-                        $Sent_variant_From = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $current_Transfer->from_warehouse_id)
-                            ->where('product_id', $value['product_id'])->first();
-
-                        if ($unit && $Sent_variant_From) {
-                            if ($unit->operator == '/') {
-                                $Sent_variant_From->qte += $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $Sent_variant_From->qte += $value['quantity'] * $unit->operator_value;
-                            }
-                            $Sent_variant_From->save();
-                        }
-                    }
-                }
-
-            }
-
-            $current_Transfer->details()->delete();
-            $current_Transfer->update([
-                'deleted_at' => Carbon::now(),
-            ]);
-
+            $this->deleteTransfer($request, $id);
         }, 10);
 
         return response()->json(['success' => true]);
@@ -836,156 +416,58 @@ class TransferController extends BaseController
 
         $this->authorizeForUser($request->user('api'), 'delete', Transfer::class);
 
+        $request->validate(['selectedIds' => ['required', 'array'], 'selectedIds.*' => ['integer']]);
+
         \DB::transaction(function () use ($request) {
-            $user = Auth::user();
-            // New way: Check user's record_view field (user-level boolean)
-            // Backward compatibility: If record_view is null, fall back to role permission check
-            $view_records = $user->hasRecordView();
-            $selectedIds = $request->selectedIds;
-            foreach ($selectedIds as $Transfer_id) {
-                $current_Transfer = $this->lockedTransfer($Transfer_id);
-                $this->authorizeDispatchChange($user, $current_Transfer);
-                $Old_Details = TransferDetail::where('transfer_id', $Transfer_id)->get();
-
-                // Check If User Has Permission view All Records
-                if (! $view_records) {
-                    // Check If User->id === Transfer->id
-                    $this->authorizeForUser($request->user('api'), 'check_record', $current_Transfer);
-                }
-
-                // Only already-approved transfers affect stock when being deleted.
-                $isApproved = $current_Transfer->isApproved();
-
-                // Pharmacy: reverse batch movements before warehouse-stock reversal so
-                // the per-batch ledger mirrors the warehouse change. Without this the
-                // bulk-delete path would orphan transfer_detail_batches rows and drift
-                // ProductBatch.qty.
-                $batchService = app(BatchService::class);
-                if ($batchService->isSupported()
-                    && $isApproved
-                    && in_array($current_Transfer->statut, ['completed', 'sent'], true)) {
-                    $batchService->reverseForTransferDetails($Old_Details);
-                }
-
-                // Init Data with old Parametre
-                foreach ($Old_Details as $key => $value) {
-                    // check if detail has purchase_unit_id Or Null
-                    if ($value['purchase_unit_id'] !== null) {
-                        $unit = Unit::where('id', $value['purchase_unit_id'])->first();
-                    } else {
-                        $product_unit_purchase_id = Product::with('unitPurchase')
-                            ->where('id', $value['product_id'])
-                            ->first();
-                        $unit = Unit::where('id', $product_unit_purchase_id['unitPurchase']->id)->first();
-                    }
-
-                    if ($isApproved && $current_Transfer->statut == 'completed') {
-                        if ($value['product_variant_id'] !== null) {
-
-                            $warehouse_from_variant = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Transfer->from_warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->where('product_variant_id', $value['product_variant_id'])
-                                ->first();
-
-                            if ($unit && $warehouse_from_variant) {
-                                if ($unit->operator == '/') {
-                                    $warehouse_from_variant->qte += $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $warehouse_from_variant->qte += $value['quantity'] * $unit->operator_value;
-                                }
-                                $warehouse_from_variant->save();
-                            }
-
-                            $warehouse_To_variant = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Transfer->to_warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->where('product_variant_id', $value['product_variant_id'])
-                                ->first();
-
-                            if ($unit && $warehouse_To_variant) {
-                                if ($unit->operator == '/') {
-                                    $warehouse_To_variant->qte -= $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $warehouse_To_variant->qte -= $value['quantity'] * $unit->operator_value;
-                                }
-                                $warehouse_To_variant->save();
-                            }
-
-                        } else {
-                            $warehouse_from = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Transfer->from_warehouse_id)
-                                ->where('product_id', $value['product_id'])->first();
-
-                            if ($unit && $warehouse_from) {
-                                if ($unit->operator == '/') {
-                                    $warehouse_from->qte += $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $warehouse_from->qte += $value['quantity'] * $unit->operator_value;
-                                }
-                                $warehouse_from->save();
-                            }
-
-                            $warehouse_To = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Transfer->to_warehouse_id)
-                                ->where('product_id', $value['product_id'])->first();
-
-                            if ($unit && $warehouse_To) {
-                                if ($unit->operator == '/') {
-                                    $warehouse_To->qte -= $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $warehouse_To->qte -= $value['quantity'] * $unit->operator_value;
-                                }
-                                $warehouse_To->save();
-                            }
-                        }
-
-                    } elseif ($isApproved && $current_Transfer->statut == 'sent') {
-                        if ($value['product_variant_id'] !== null) {
-
-                            $Sent_variant_To = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Transfer->from_warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->where('product_variant_id', $value['product_variant_id'])
-                                ->first();
-
-                            if ($unit && $Sent_variant_To) {
-                                if ($unit->operator == '/') {
-                                    $Sent_variant_To->qte += $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $Sent_variant_To->qte += $value['quantity'] * $unit->operator_value;
-                                }
-                                $Sent_variant_To->save();
-                            }
-                        } else {
-                            $Sent_variant_From = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Transfer->from_warehouse_id)
-                                ->where('product_id', $value['product_id'])->first();
-
-                            if ($unit && $Sent_variant_From) {
-                                if ($unit->operator == '/') {
-                                    $Sent_variant_From->qte += $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $Sent_variant_From->qte += $value['quantity'] * $unit->operator_value;
-                                }
-                                $Sent_variant_From->save();
-                            }
-                        }
-                    }
-
-                }
-
-                $current_Transfer->details()->delete();
-                $current_Transfer->update([
-                    'deleted_at' => Carbon::now(),
-                ]);
+            foreach ($request->selectedIds as $Transfer_id) {
+                $this->deleteTransfer($request, $Transfer_id);
             }
-
         }, 10);
 
         return response()->json(['success' => true]);
     }
 
+    /**
+     * Soft-delete one transfer inside the caller's transaction. An approved
+     * legacy transfer's stock is moved back (refused when the destination
+     * has already sold or moved the goods — correct the count first).
+     */
+    private function deleteTransfer(Request $request, $id): void
+    {
+        $user = Auth::user();
+        $current_Transfer = $this->lockedTransfer($id);
+        $this->authorizeDispatchChange($user, $current_Transfer);
+        $this->authorizeWarehouse($user, $current_Transfer->from_warehouse_id);
+        $Old_Details = TransferDetail::where('transfer_id', $id)->get();
+
+        // Check If User Has Permission view All Records
+        if (! $user->hasRecordView()) {
+            $this->authorizeForUser($request->user('api'), 'check_record', $current_Transfer);
+        }
+
+        // Only already-approved transfers affect stock when being deleted.
+        $isApproved = $current_Transfer->isApproved();
+
+        // Pharmacy: reverse batch movements before warehouse-stock reversal so the
+        // per-batch ledger mirrors the warehouse change.
+        $batchService = app(BatchService::class);
+        if ($batchService->isSupported()
+            && $isApproved
+            && in_array($current_Transfer->statut, ['completed', 'sent'], true)) {
+            $batchService->reverseForTransferDetails($Old_Details);
+        }
+
+        if ($isApproved) {
+            $stock = new StockBatch('transfer', (int) $id);
+            $this->addTransferStock($stock, $current_Transfer->from_warehouse_id, $current_Transfer->to_warehouse_id, $current_Transfer->statut, $Old_Details, -1);
+            $stock->apply(['reason' => 'delete']);
+        }
+
+        $current_Transfer->details()->delete();
+        $current_Transfer->update([
+            'deleted_at' => Carbon::now(),
+        ]);
+    }
     // ------------ Reference Number of transfers  -----------\\
 
     // ------ batches_for_transfer ---------------\\
@@ -1606,131 +1088,16 @@ class TransferController extends BaseController
     }
 
     /**
-     * Apply stock movement for an unapproved transfer using its saved details.
-     * This mirrors the existing logic in store(), but is executed only once,
-     * at approval time, and only for transfers that weren't touching stock yet.
+     * Apply stock movement for an unapproved legacy transfer (no receiving
+     * workflow) from its saved details, once, at approval time. Through
+     * StockService: the source must hold the goods (no more negative stock).
      */
     protected function applyInitialStockMovement(Transfer $transfer)
     {
-        $details = TransferDetail::where('transfer_id', $transfer->id)->get();
-
-        foreach ($details as $detail) {
-            // Resolve unit exactly like other transfer routines do.
-            if ($detail->purchase_unit_id !== null) {
-                $unit = Unit::where('id', $detail->purchase_unit_id)->first();
-            } else {
-                $product_unit_purchase_id = Product::with('unitPurchase')
-                    ->where('id', $detail->product_id)
-                    ->first();
-                $unit = $product_unit_purchase_id
-                    ? Unit::where('id', $product_unit_purchase_id['unitPurchase']->id)->first()
-                    : null;
-            }
-
-            // No movement if unit is missing (keeps behaviour safe).
-            if (! $unit) {
-                continue;
-            }
-
-            // Mirror "completed" behaviour from store(): move stock from -> to.
-            if ($transfer->statut == 'completed') {
-                if ($detail->product_variant_id !== null) {
-                    // FROM warehouse (variant)
-                    $product_warehouse_from = product_warehouse::where('deleted_at', '=', null)
-                        ->where('warehouse_id', $transfer->from_warehouse_id)
-                        ->where('product_id', $detail->product_id)
-                        ->where('product_variant_id', $detail->product_variant_id)
-                        ->first();
-
-                    if ($product_warehouse_from) {
-                        if ($unit->operator == '/') {
-                            $product_warehouse_from->qte -= $detail->quantity / $unit->operator_value;
-                        } else {
-                            $product_warehouse_from->qte -= $detail->quantity * $unit->operator_value;
-                        }
-                        $product_warehouse_from->save();
-                    }
-
-                    // TO warehouse (variant)
-                    $product_warehouse_to = product_warehouse::where('deleted_at', '=', null)
-                        ->where('warehouse_id', $transfer->to_warehouse_id)
-                        ->where('product_id', $detail->product_id)
-                        ->where('product_variant_id', $detail->product_variant_id)
-                        ->first();
-
-                    if ($product_warehouse_to) {
-                        if ($unit->operator == '/') {
-                            $product_warehouse_to->qte += $detail->quantity / $unit->operator_value;
-                        } else {
-                            $product_warehouse_to->qte += $detail->quantity * $unit->operator_value;
-                        }
-                        $product_warehouse_to->save();
-                    }
-                } else {
-                    // FROM warehouse (simple product)
-                    $product_warehouse_from = product_warehouse::where('deleted_at', '=', null)
-                        ->where('warehouse_id', $transfer->from_warehouse_id)
-                        ->where('product_id', $detail->product_id)
-                        ->first();
-
-                    if ($product_warehouse_from) {
-                        if ($unit->operator == '/') {
-                            $product_warehouse_from->qte -= $detail->quantity / $unit->operator_value;
-                        } else {
-                            $product_warehouse_from->qte -= $detail->quantity * $unit->operator_value;
-                        }
-                        $product_warehouse_from->save();
-                    }
-
-                    // TO warehouse (simple product)
-                    $product_warehouse_to = product_warehouse::where('deleted_at', '=', null)
-                        ->where('warehouse_id', $transfer->to_warehouse_id)
-                        ->where('product_id', $detail->product_id)
-                        ->first();
-
-                    if ($product_warehouse_to) {
-                        if ($unit->operator == '/') {
-                            $product_warehouse_to->qte += $detail->quantity / $unit->operator_value;
-                        } else {
-                            $product_warehouse_to->qte += $detail->quantity * $unit->operator_value;
-                        }
-                        $product_warehouse_to->save();
-                    }
-                }
-            } elseif ($transfer->statut == 'sent') {
-                // Mirror "sent" behaviour from store(): move stock out of FROM only.
-                if ($detail->product_variant_id !== null) {
-                    $product_warehouse_from = product_warehouse::where('deleted_at', '=', null)
-                        ->where('warehouse_id', $transfer->from_warehouse_id)
-                        ->where('product_id', $detail->product_id)
-                        ->where('product_variant_id', $detail->product_variant_id)
-                        ->first();
-
-                    if ($product_warehouse_from) {
-                        if ($unit->operator == '/') {
-                            $product_warehouse_from->qte -= $detail->quantity / $unit->operator_value;
-                        } else {
-                            $product_warehouse_from->qte -= $detail->quantity * $unit->operator_value;
-                        }
-                        $product_warehouse_from->save();
-                    }
-                } else {
-                    $product_warehouse_from = product_warehouse::where('deleted_at', '=', null)
-                        ->where('warehouse_id', $transfer->from_warehouse_id)
-                        ->where('product_id', $detail->product_id)
-                        ->first();
-
-                    if ($product_warehouse_from) {
-                        if ($unit->operator == '/') {
-                            $product_warehouse_from->qte -= $detail->quantity / $unit->operator_value;
-                        } else {
-                            $product_warehouse_from->qte -= $detail->quantity * $unit->operator_value;
-                        }
-                        $product_warehouse_from->save();
-                    }
-                }
-            }
-        }
+        $stock = new StockBatch('transfer', $transfer->id);
+        $this->addTransferStock($stock, $transfer->from_warehouse_id, $transfer->to_warehouse_id, $transfer->statut,
+            TransferDetail::where('transfer_id', $transfer->id)->get(), +1);
+        $stock->apply(['reason' => 'approve']);
 
         // Pharmacy: per-batch movements are NOT auto-FEFO'd at approval time. The
         // strict picker is the source of truth — for a pending transfer to update

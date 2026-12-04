@@ -141,7 +141,12 @@
                         </div>
                         <div class="input-field">
                           <label class="field-label">{{$t('Account')}}</label>
-                          <select v-model="p.accountId" class="form-select" :disabled="isCashLine(p) && !!cashAccountId">
+                          <!-- Cash always lands in the open shift's drawer (the server forces
+                               it and refuses any other account), so there is nothing to pick. -->
+                          <div v-if="isCashLine(p)" class="form-select cash-drawer-note" :class="{ 'is-warning': !cashAccountId }">
+                            {{ cashAccountId ? (cashAccountName || $t('POS_cash_goes_to_drawer')) : $t('POS_open_shift_for_cash') }}
+                          </div>
+                          <select v-else v-model="p.accountId" class="form-select">
                             <option value="">{{$t('Select_Account')}}</option>
                             <option v-for="a in resolvedAccounts" :key="a.id" :value="a.id">{{ a.account_name || a.name }}</option>
                           </select>
@@ -319,6 +324,7 @@ import axios from "./axios";
 import { bvToast } from "./bv";
 import { posCompatComponents } from "./components";
 import Util from "./util";
+import { serverMessage } from "./serverError";
 import { getPriceDecimals } from "./priceFormat";
 import { receiptFontHeadTags, whenPrintFontsReady } from "../lib/receiptFont";
 export default {
@@ -337,6 +343,9 @@ export default {
     grandTotal: { type: Number, default: 0 },
     discountFromPoints: { type: Number, default: 0 },
     usedPoints: { type: Number, default: 0 },
+    // Promotion code accepted in the cart (the server re-evaluates every
+    // promotion from the lines; automatic ones need no code).
+    promotionCode: { type: String, default: null },
     // Client credit control
     clientCreditLimit: { type: Number, default: 0 },
     clientNetBalance: { type: Number, default: 0 },
@@ -432,6 +441,11 @@ export default {
     },
     resolvedAccounts() {
       return this.accounts || [];
+    },
+    cashAccountName() {
+      if (!this.cashAccountId) return '';
+      const a = this.resolvedAccounts.find(acc => String(acc.id) === String(this.cashAccountId));
+      return a ? (a.account_name || a.name || '') : '';
     },
     anyCreditCardUsed() {
       return (this.paymentLines || []).some(line => {
@@ -935,7 +949,8 @@ export default {
           payments: (this.paymentLines || []).map((l) => ({
             amount: Number(l.amount) || 0,
             payment_method_id: l.paymentMethodId,
-            account_id: l.accountId || this.paymentForm.accountId || null
+            // Cash: the server books it to the open drawer itself.
+            account_id: this.isCashLine(l) ? null : (l.accountId || this.paymentForm.accountId || null)
           })),
           send_email: this.sendEmail,
           send_sms: this.sendSMS,
@@ -947,7 +962,8 @@ export default {
           discount_from_points: this.discountFromPoints || 0,
           used_points: this.usedPoints || 0,
           draft_sale_id: this.draftSaleId || null,
-          sale_uuid: saleUuid || null
+          sale_uuid: saleUuid || null,
+          promotion_code: this.promotionCode || null
         };
 
         const response = await axios.post(this.createPosUrl, payload);
@@ -970,14 +986,20 @@ export default {
           this.$refs.paymentModal && this.$refs.paymentModal.hide && this.$refs.paymentModal.hide();
         } else {
           if (typeof NProgress !== 'undefined') NProgress.done();
-          this.makeToast('danger', this.$t ? this.$t('InvalidData') : 'Invalid data', this.$t ? this.$t('Failed') : 'Failed');
+          this.makeToast('danger', this.saleError({ response }), this.$t ? this.$t('Failed') : 'Failed');
         }
       } catch (e) {
         this.paymentProcessing = false;
         this.isSubmitting = false;
         if (typeof NProgress !== 'undefined') NProgress.done();
-        this.makeToast('danger', this.$t ? this.$t('InvalidData') : 'Invalid data', this.$t ? this.$t('Failed') : 'Failed');
+        this.makeToast('danger', this.saleError(e), this.$t ? this.$t('Failed') : 'Failed');
       }
+    },
+
+    // The server's reason (no open shift, not enough stock, total changed,
+    // credit limit…) instead of a generic "Invalid data".
+    saleError(error) {
+      return serverMessage(error, this.$t ? this.$t('InvalidData') : 'Invalid data');
     },
 
     //----------------------------------Create POS (mirror old, with offline queue) ------------------------------\\
@@ -1063,7 +1085,8 @@ export default {
           payments: (this.paymentLines || []).map((l) => ({
             amount: Number(l.amount) || 0,
             payment_method_id: l.paymentMethodId,
-            account_id: l.accountId || null
+            // Cash: the server books it to the open drawer itself.
+            account_id: this.isCashLine(l) ? null : (l.accountId || null)
           })),
           send_email: this.sendEmail,
           send_sms: this.sendSMS,
@@ -1073,6 +1096,7 @@ export default {
           used_points: this.usedPoints || 0,
           draft_sale_id: this.draftSaleId || null,
           sale_uuid: saleUuid || null,
+          promotion_code: this.promotionCode || null,
           // Kitchen routing: only 'send' creates a kitchen ticket on the server (and only
           // when the feature is enabled). 'none' / 'later' leave the sales flow untouched.
           kitchen_action: this.kitchenEnabled ? this.kitchenAction : 'none'
@@ -1165,7 +1189,7 @@ export default {
           if (typeof NProgress !== 'undefined') NProgress.done();
           this.paymentProcessing = false;
           this.isSubmitting = false;
-          this.makeToast('danger', this.$t ? this.$t('InvalidData') : 'Invalid data', this.$t ? this.$t('Failed') : 'Failed');
+          this.makeToast('danger', this.saleError({ response }), this.$t ? this.$t('Failed') : 'Failed');
         }
       } catch (error) {
         if (typeof NProgress !== 'undefined') NProgress.done();
@@ -1182,7 +1206,7 @@ export default {
             : 'Network error, please try again.';
           this.makeToast && this.makeToast('danger', msg, this.$t ? this.$t('Failed') : 'Failed');
         } else {
-          this.makeToast('danger', this.$t ? this.$t('InvalidData') : 'Invalid data', this.$t ? this.$t('Failed') : 'Failed');
+          this.makeToast('danger', this.saleError(error), this.$t ? this.$t('Failed') : 'Failed');
         }
       }
     },
@@ -1971,6 +1995,18 @@ export default {
 
   @media (max-width: 1024px) {
     grid-template-columns: 1fr;
+  }
+}
+
+.form-select.cash-drawer-note {
+  cursor: default;
+  background: #f9fafb;
+  color: #374151;
+
+  &.is-warning {
+    border-color: #f59e0b;
+    background: #fffbeb;
+    color: #92400e;
   }
 }
 

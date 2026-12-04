@@ -104,6 +104,7 @@ import {
   campaignEditable, campaignSendable,
 } from './marketingVocab';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -151,7 +152,7 @@ async function load() {
     campaign.value = data.campaign;
     recipients.value = data.recipients || [];
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/marketing/campaigns');
   } finally {
     loading.value = false;

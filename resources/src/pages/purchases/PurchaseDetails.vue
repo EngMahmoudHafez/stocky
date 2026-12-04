@@ -136,15 +136,14 @@
       </a-table>
 
       <div class="inv-summary">
-        <!-- Summary labels hardcoded English in legacy's invoice too. -->
         <table>
-          <tr><td>Subtotal:</td><td>{{ money(subtotal) }}</td></tr>
-          <tr><td>Order Tax:</td><td>{{ money(purchase.TaxNet) }}</td></tr>
+          <tr><td>{{ $t('SubTotal') }}:</td><td>{{ money(subtotal) }}</td></tr>
+          <tr><td>{{ $t('OrderTax') }}:</td><td>{{ money(purchase.TaxNet) }}</td></tr>
           <tr v-if="Number(purchase.discount) > 0">
-            <td>Discount:</td>
+            <td>{{ $t('Discount') }}:</td>
             <td class="neg">- {{ money(purchase.discount) }}</td>
           </tr>
-          <tr><td>Shipping:</td><td>{{ money(purchase.shipping) }}</td></tr>
+          <tr><td>{{ $t('Shipping') }}:</td><td>{{ money(purchase.shipping) }}</td></tr>
           <tr class="grand"><td>{{ $t('Total') }}:</td><td>{{ money(purchase.GrandTotal) }}</td></tr>
           <tr><td>{{ $t('Paid') }}:</td><td style="color: #52c41a">{{ money(purchase.paid_amount) }}</td></tr>
           <tr><td>{{ $t('Due') }}:</td><td style="color: #ff4d4f">{{ money(purchase.due) }}</td></tr>
@@ -180,6 +179,7 @@ import { docStatusColor, payStatusColor } from '../../lib/statusColors';
 import { PAYMENT_STATUSES, statusKey } from '../sales/saleVocab';
 import { PURCHASE_STATUSES } from './purchaseVocab';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money, date, dateTime } = useFormat();
@@ -247,7 +247,7 @@ async function downloadPdf() {
   try {
     await http.download(`purchase_pdf/${purchase.value.id}`, `Purchase_${purchase.value.Ref}.pdf`);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     downloadingPdf.value = false;
   }
@@ -267,7 +267,7 @@ function removePurchase() {
         message.success(t('Deleted_in_successfully'));
         router.push('/purchases');
       } catch (e) {
-        message.error(t('InvalidData'));
+        message.error(apiError(e));
       }
     },
   });
@@ -280,7 +280,7 @@ onMounted(async () => {
     details.value = data.details || [];
     company.value = data.company || {};
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/purchases');
   } finally {
     loading.value = false;

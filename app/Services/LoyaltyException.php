@@ -25,4 +25,10 @@ class LoyaltyException extends RuntimeException
     {
         return response()->json(array_merge(['error' => $this->getMessage()], $this->extra), $this->status);
     }
+
+    /** Uncaught (e.g. thrown by LoyaltyService inside a sale transaction): answer with the message, not a 500. */
+    public function render()
+    {
+        return response()->json(array_merge(['message' => $this->getMessage(), 'error' => $this->getMessage()], $this->extra), $this->status);
+    }
 }

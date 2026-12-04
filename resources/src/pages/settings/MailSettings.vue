@@ -80,6 +80,7 @@ import { useI18n } from 'vue-i18n';
 import { SendOutlined } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -127,7 +128,7 @@ onMounted(async () => {
     const data = await http.get('get_config_mail');
     server.value = data.server || {};
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }

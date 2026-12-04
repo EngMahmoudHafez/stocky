@@ -113,13 +113,9 @@ class TransferMoneyController extends BaseController
             $to_account->refresh();
             abort_if($from_account->balance < $request->amount, 422, __('cashier.insufficient'));
 
-            $from_account->update([
-                'balance' => $from_account->balance - $request->amount,
-            ]);
+            Account::whereKey($from_account->id)->decrement('balance', $request->amount);
 
-            $to_account->update([
-                'balance' => $to_account->balance + $request->amount,
-            ]);
+            Account::whereKey($to_account->id)->increment('balance', $request->amount);
 
             TransferMoney::create([
                 'from_account_id' => $request['from_account_id'],
@@ -147,7 +143,7 @@ class TransferMoneyController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'update', TransferMoney::class);
 
-        $transfer = TransferMoney::findOrFail($id);
+        $transfer = TransferMoney::whereNull('deleted_at')->findOrFail($id);
         abort_if(CashRegisterHandover::where('transfer_money_id', $id)->exists(), 422, __('cashier.immutable'));
         app(CashRegisterService::class)->assertNoOpenDrawerMovement([$transfer->from_account_id, $transfer->to_account_id]);
 
@@ -172,17 +168,14 @@ class TransferMoneyController extends BaseController
 
         \DB::transaction(function () use ($request, $from_account, $to_account, $transfer) {
             app(CashRegisterService::class)->lockGeneralAccounts([$from_account->id, $to_account->id]);
+            $transfer = TransferMoney::whereNull('deleted_at')->lockForUpdate()->findOrFail($transfer->id);
             $from_account->refresh();
             $to_account->refresh();
             abort_if($from_account->balance + $transfer->amount < $request->amount, 422, __('cashier.insufficient'));
 
-            $from_account->update([
-                'balance' => $from_account->balance + $transfer->amount - $request->amount,
-            ]);
+            Account::whereKey($from_account->id)->increment('balance', $transfer->amount - $request->amount);
 
-            $to_account->update([
-                'balance' => $to_account->balance - $transfer->amount + $request->amount,
-            ]);
+            Account::whereKey($to_account->id)->increment('balance', $request->amount - $transfer->amount);
 
             $transfer->update([
                 'amount' => $request['amount'],
@@ -203,7 +196,7 @@ class TransferMoneyController extends BaseController
 
         \DB::transaction(function () use ($id) {
 
-            $transfer = TransferMoney::findOrFail($id);
+            $transfer = TransferMoney::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
             abort_if(CashRegisterHandover::where('transfer_money_id', $id)->exists(), 422, __('cashier.immutable'));
             app(CashRegisterService::class)->assertNoOpenDrawerMovement([$transfer->from_account_id, $transfer->to_account_id]);
 
@@ -212,13 +205,9 @@ class TransferMoneyController extends BaseController
             $from_account = Account::findOrFail($transfer->from_account_id);
             $to_account = Account::findOrFail($transfer->to_account_id);
 
-            $from_account->update([
-                'balance' => $from_account->balance + $transfer->amount,
-            ]);
+            Account::whereKey($from_account->id)->increment('balance', $transfer->amount);
 
-            $to_account->update([
-                'balance' => $to_account->balance - $transfer->amount,
-            ]);
+            Account::whereKey($to_account->id)->decrement('balance', $transfer->amount);
 
             $transfer->update([
                 'deleted_at' => Carbon::now(),

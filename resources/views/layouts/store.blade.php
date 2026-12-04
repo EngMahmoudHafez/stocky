@@ -191,11 +191,11 @@
   <meta name="apple-mobile-web-app-title" content="{{ $s->store_name ?? 'Store' }}">
   <link rel="apple-touch-icon" href="/pwa_images/pwa-icon-192.png?v={{ hash_file('sha256', public_path('pwa_images/pwa-icon-192.png')) }}">
 
-  {{-- Fonts — Inter (body) + JetBrains Mono (specs/prices) --}}
+  {{-- Fonts — Inter (body) + JetBrains Mono (specs/prices); Cairo for Arabic (RTL) --}}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap">
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700{{ $isRtl ? '&family=Cairo:wght@400;500;600;700' : '' }}&display=swap">
 
   {{-- Storefront bundle --}}
   <link rel="stylesheet" href="{{ $cssStore }}">
@@ -210,6 +210,10 @@
     .dark { --color-accent-glow: rgba({{ $accent500Rgb }}, 0.45); }
 
     body { font-family: {{ $s->font_family ?? 'Inter, system-ui, sans-serif' }}; }
+    @if($isRtl)
+    /* Arabic storefront: Cairo first, then the store font. */
+    body { font-family: 'Cairo', {{ $s->font_family ?? 'Inter, system-ui, sans-serif' }}; }
+    @endif
 
     .mega-panel { box-shadow: 0 24px 48px -12px rgba(0,0,0,0.5); }
 

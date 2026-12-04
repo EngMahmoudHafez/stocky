@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Client;
 use App\Models\PaymentMethod;
-use App\Models\product_warehouse;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Quotation;
@@ -831,7 +830,8 @@ class ServiceJobController extends BaseController
                 (int) $row->warehouse_id,
                 (int) $row->product_id,
                 $row->product_variant_id,
-                -(float) $row->quantity
+                -(float) $row->quantity,
+                (int) $row->service_job_id
             );
 
             $unitCost = (float) ($costs[$row->id] ?? 0);
@@ -858,7 +858,8 @@ class ServiceJobController extends BaseController
             (int) $row->warehouse_id,
             (int) $row->product_id,
             $row->product_variant_id,
-            (float) $row->quantity
+            (float) $row->quantity,
+            (int) $row->service_job_id
         );
 
         $row->stock_deducted = false;
@@ -879,39 +880,16 @@ class ServiceJobController extends BaseController
     }
 
     // -------------- Helper: move warehouse stock by a signed delta ---------------\\
-    protected function applyStockDelta(?int $warehouseId, ?int $productId, ?int $variantId, float $delta): void
+    protected function applyStockDelta(?int $warehouseId, ?int $productId, ?int $variantId, float $delta, ?int $jobId = null): void
     {
         if (! $warehouseId || ! $productId || abs($delta) < 0.0001) {
             return;
         }
 
-        $query = product_warehouse::whereNull('deleted_at')
-            ->where('warehouse_id', $warehouseId)
-            ->where('product_id', $productId);
-
-        if ($variantId !== null) {
-            $query->where('product_variant_id', $variantId);
-        } else {
-            $query->whereNull('product_variant_id');
-        }
-
-        $pw = $query->lockForUpdate()->first();
-
-        if (! $pw) {
-            // No stock row for this product/warehouse pair yet. Create one rather than
-            // dropping the movement: the resulting negative qty is visible and fixable,
-            // a swallowed deduction is neither.
-            $pw = product_warehouse::create([
-                'warehouse_id' => $warehouseId,
-                'product_id' => $productId,
-                'product_variant_id' => $variantId,
-                'qte' => 0,
-                'manage_stock' => 1,
-            ]);
-        }
-
-        $pw->qte = (float) $pw->qte + $delta;
-        $pw->save();
+        // Locked + logged (stock_movements). A missing row is created and the
+        // balance may go negative: visible and fixable, never a swallowed move.
+        DB::transaction(fn () => app(\App\Services\StockService::class)->move($warehouseId, $productId, $variantId, $delta,
+            'service_job', $jobId, ['allow_negative' => true]), 3);
     }
 
     // -------------- Helper: unit cost per line at deduction time ---------------\\

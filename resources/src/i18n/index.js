@@ -1,3 +1,4 @@
+import { ref } from 'vue';
 import { createI18n } from 'vue-i18n';
 
 /**
@@ -64,6 +65,11 @@ export const i18n = createI18n({
 
 const loaded = new Set();
 
+// Bumped whenever a locale's messages land. setLocaleMessage() does not reliably
+// trigger watchers that read getLocaleMessage(), so code that must react to
+// late-arriving translations (the browser-tab title) watches this instead.
+export const messagesVersion = ref(0);
+
 /**
  * Fetches a locale's messages once and activates it. Never throws: on failure
  * the app keeps running and $t() falls back to echoing the key, which stays
@@ -85,6 +91,7 @@ export async function loadLocale(locale) {
                 i18n.global.setLocaleMessage(locale, messages || {});
                 indexLocale(locale, messages);
                 loaded.add(locale);
+                messagesVersion.value++;
             }
         } catch (e) {
             console.warn(`[stocky-next] could not load translations for "${locale}"`);
@@ -102,6 +109,21 @@ export function applyDirection(locale) {
     const dir = isRtlLocale(locale) ? 'rtl' : 'ltr';
     document.documentElement.setAttribute('dir', dir);
     document.documentElement.setAttribute('lang', locale);
+}
+
+/**
+ * Translate, falling back to the same key in another casing ('Dashboard' ->
+ * 'dashboard') before echoing the key. For text built outside templates.
+ */
+export function tLoose(key) {
+    const out = i18n.global.t(key);
+    if (out !== key) return out;
+    const lk = String(key).toLowerCase();
+    for (const loc of [i18n.global.locale.value, 'en']) {
+        const idx = lowerIndex.get(loc);
+        if (idx && idx[lk] !== undefined) return idx[lk];
+    }
+    return out;
 }
 
 /** Translate with a human-readable fallback when a key is missing. */

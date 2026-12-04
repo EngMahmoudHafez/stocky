@@ -77,7 +77,7 @@
             <template v-if="column.key === 'product'">
               <div style="font-weight: 500">{{ record.name }}</div>
               <div class="muted">{{ record.code }}</div>
-              <a-tag v-if="record.is_batch_tracked" color="warning" style="margin-top: 2px">Batch</a-tag>
+              <a-tag v-if="record.is_batch_tracked" color="warning" style="margin-top: 2px">{{ $t('Batch_Tracked_Tag') }}</a-tag>
             </template>
             <template v-else-if="column.key === 'net_cost'">
               <a-input-number :value="record.Unit_cost" :min="0" :aria-label="$t('ProductCost')"
@@ -317,6 +317,7 @@ import { useFormat } from '../../composables/useFormat';
 import { recomputeCostLine, computeSimpleTotals } from '../../lib/lineCalc';
 import { hasBatchEntryErrors, batchTotalQty } from '../../lib/batchValidation';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t, locale } = useI18n();
 const labels = computed(() => locale.value === 'ar' ? {
@@ -422,7 +423,7 @@ async function loadProducts() {
     ) || [];
   } catch (e) {
     products.value = [];
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -486,7 +487,7 @@ async function onProductPicked(idx) {
     recomputeCostLine(line);
     lines.value.push(line);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -687,7 +688,7 @@ onMounted(async () => {
       warehouses.value = data.warehouses || [];
     }
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/purchases');
     return;
   } finally {

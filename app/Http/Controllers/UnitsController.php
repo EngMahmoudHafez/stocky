@@ -6,6 +6,9 @@ use App\Models\Product;
 use App\Models\Unit;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 
 class UnitsController extends BaseController
 {
@@ -126,6 +129,17 @@ class UnitsController extends BaseController
             $base_unit = $request['base_unit'];
         }
 
+        // Every stored quantity in this unit (purchase/sale/transfer lines,
+        // product purchase/sale units) was converted with the OLD factor:
+        // changing it would silently re-value history and break reversals.
+        $unit = Unit::whereNull('deleted_at')->findOrFail($id);
+        $conversionChanged = (string) $unit->operator !== (string) $operator
+            || abs((float) $unit->operator_value - (float) $operator_value) > 1e-9
+            || (int) $unit->base_unit !== (int) $base_unit;
+        if ($conversionChanged && $this->unitInUse((int) $id)) {
+            throw ValidationException::withMessages(['operator_value' => __('inventory.unit_in_use', ['item' => $unit->name])]);
+        }
+
         Unit::whereId($id)->update([
             'name' => $request['name'],
             'ShortName' => $request['ShortName'],
@@ -136,6 +150,27 @@ class UnitsController extends BaseController
 
         return response()->json(['success' => true]);
 
+    }
+
+    /** Is the unit referenced by a product or by any document line? */
+    private function unitInUse(int $id): bool
+    {
+        if (DB::table('products')->where(fn ($q) => $q->where('unit_id', $id)->orWhere('unit_sale_id', $id)->orWhere('unit_purchase_id', $id))->exists()) {
+            return true;
+        }
+        $lines = [
+            'purchase_details' => 'purchase_unit_id', 'purchase_return_details' => 'purchase_unit_id',
+            'transfer_details' => 'purchase_unit_id', 'sale_details' => 'sale_unit_id',
+            'sale_return_details' => 'sale_unit_id', 'quotation_details' => 'sale_unit_id',
+            'draft_sale_details' => 'sale_unit_id',
+        ];
+        foreach ($lines as $table => $column) {
+            if (Schema::hasColumn($table, $column) && DB::table($table)->where($column, $id)->exists()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // -------------- REMOVE UNIT -----------\\

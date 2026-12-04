@@ -374,6 +374,7 @@ import { useAuthStore } from '../../stores/auth';
 import { useFormat } from '../../composables/useFormat';
 import { contractTypeLabel, contractStatusLabel, contractStatusColor } from './contractVocab';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money, date, dateTime } = useFormat();
@@ -459,7 +460,7 @@ async function fetchContract() {
     contract.value = data?.contract || null;
   } catch (e) {
     contract.value = null;
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }

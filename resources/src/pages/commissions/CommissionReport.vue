@@ -13,24 +13,24 @@
     <a-card size="small" style="margin-bottom: 16px">
       <a-row :gutter="[12, 12]">
         <a-col :xs="12" :md="6">
-          <div class="filter-label">{{ $t('Date_From') }}</div>
-          <a-input v-model:value="filterDateFrom" type="date" />
+          <label class="filter-label" for="flt-pages-commissions-commissionreport-1">{{ $t('Date_From') }}</label>
+          <a-input id="flt-pages-commissions-commissionreport-1" v-model:value="filterDateFrom" type="date" />
         </a-col>
         <a-col :xs="12" :md="6">
-          <div class="filter-label">{{ $t('Date_To') }}</div>
-          <a-input v-model:value="filterDateTo" type="date" />
+          <label class="filter-label" for="flt-pages-commissions-commissionreport-2">{{ $t('Date_To') }}</label>
+          <a-input id="flt-pages-commissions-commissionreport-2" v-model:value="filterDateTo" type="date" />
         </a-col>
         <a-col :xs="12" :md="6">
-          <div class="filter-label">{{ $t('Sales_Agent') }}</div>
-          <a-select
+          <label class="filter-label" for="flt-pages-commissions-commissionreport-3">{{ $t('Sales_Agent') }}</label>
+          <a-select id="flt-pages-commissions-commissionreport-3"
             v-model:value="filterAgentId" :placeholder="$t('All')"
             :options="agentsList.map(a => ({ label: a.name, value: a.id }))"
             show-search option-filter-prop="label" allow-clear style="width: 100%"
           />
         </a-col>
         <a-col :xs="12" :md="6">
-          <div class="filter-label">{{ $t('Status') }}</div>
-          <a-select v-model:value="filterStatus" style="width: 100%">
+          <label class="filter-label" for="flt-pages-commissions-commissionreport-4">{{ $t('Status') }}</label>
+          <a-select id="flt-pages-commissions-commissionreport-4" v-model:value="filterStatus" style="width: 100%">
             <a-select-option value="">{{ $t('All') }}</a-select-option>
             <a-select-option value="pending">{{ $t('Pending') }}</a-select-option>
             <a-select-option value="approved">{{ $t('Approved') }}</a-select-option>

@@ -132,6 +132,7 @@ import { useI18n } from 'vue-i18n';
 import { QuestionCircleOutlined } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const router = useRouter();
@@ -191,7 +192,7 @@ async function submit() {
     message.success(t('Successfully_Created'));
     router.push('/subscriptions');
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }

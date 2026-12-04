@@ -52,7 +52,9 @@ class TransferReceiving
             $this->invalid('details', 'insufficient_stock');
         }
 
-        $stock->decrement('qte', $stockQuantity);
+        // Through StockService so the dispatch is in the stock ledger.
+        app(StockService::class)->move($transfer->from_warehouse_id, $detail->product_id, $detail->product_variant_id,
+            -$stockQuantity, 'transfer', $transfer->id, ['reason' => 'dispatch']);
         $detail->dispatched_stock_quantity = $stockQuantity;
         $detail->save();
     }
@@ -105,7 +107,7 @@ class TransferReceiving
             $previous = $detail->received_quantity;
             $detail->received_quantity = round($previous + $accepted, 3);
             $stockQuantity = $this->stockAt($detail, $detail->received_quantity) - $this->stockAt($detail, $previous);
-            $this->creditDestination($detail, $transfer->to_warehouse_id, round($stockQuantity, 3));
+            $this->creditDestination($transfer, $detail, round($stockQuantity, 3));
             $detail->save();
         }
 
@@ -132,26 +134,15 @@ class TransferReceiving
         $transfer->save();
     }
 
-    private function creditDestination(TransferDetail $detail, int $warehouseId, float $quantity): void
+    private function creditDestination(Transfer $transfer, TransferDetail $detail, float $quantity): void
     {
         if ($quantity <= 0) {
             return;
         }
 
-        $stock = $this->stockRow($detail, $warehouseId);
-        if ($stock) {
-            $stock->increment('qte', $quantity);
-
-            return;
-        }
-
-        $stock = new product_warehouse;
-        $stock->product_id = $detail->product_id;
-        $stock->product_variant_id = $detail->product_variant_id;
-        $stock->warehouse_id = $warehouseId;
-        $stock->manage_stock = 1;
-        $stock->qte = $quantity;
-        $stock->save();
+        // StockService creates the destination row when it is missing.
+        app(StockService::class)->move($transfer->to_warehouse_id, $detail->product_id, $detail->product_variant_id,
+            $quantity, 'transfer', $transfer->id, ['reason' => 'receive']);
     }
 
     private function stockAt(TransferDetail $detail, float $quantity): float

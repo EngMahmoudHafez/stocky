@@ -42,7 +42,7 @@
             allow-clear style="max-width: 280px"
           />
           <a-space wrap>
-            <a-tag color="blue">{{ permissions.length }} / {{ totalCount }}</a-tag>
+            <a-tag color="blue">{{ checkedCount }} / {{ totalCount }}</a-tag>
             <a-button size="small" @click="selectAll(true)">{{ tf('Select_All', 'Select all') }}</a-button>
             <a-button size="small" @click="selectAll(false)">{{ tf('Deselect_All', 'Deselect all') }}</a-button>
           </a-space>
@@ -103,10 +103,11 @@ import { useRoute, useRouter } from 'vue-router';
 import { message } from 'ant-design-vue';
 import { useI18n } from 'vue-i18n';
 import PageHeader from '../../components/PageHeader.vue';
-import { PERMISSION_GROUPS } from '../../config/permissions';
+import { enabledPermissionGroups } from '../../config/permissions';
 import { useAuthStore } from '../../stores/auth';
 import { t as tf } from '../../i18n';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -127,7 +128,13 @@ const rules = computed(() => ({
   name: [{ required: true, message: t('Field_is_required') }],
 }));
 
-const totalCount = PERMISSION_GROUPS.reduce((s, g) => s + g.items.length, 0);
+// Groups of switched-off modules (Settings → Modules) are hidden. Their
+// permissions are never removed from a role here: the payload always carries
+// every permission the role already had, visible or not.
+const groups = computed(() => enabledPermissionGroups(auth));
+const availableValues = computed(() => new Set(groups.value.flatMap(g => g.items.map(i => i.v))));
+const totalCount = computed(() => availableValues.value.size);
+const checkedCount = computed(() => permissions.value.filter(v => availableValues.value.has(v)).length);
 
 /** Label helpers — `l` is an i18n key, `f` the legacy fallback text. */
 function itemLabel(item) {
@@ -141,8 +148,8 @@ function groupLabel(group) {
 
 const visibleGroups = computed(() => {
   const q = search.value.trim().toLowerCase();
-  if (!q) return PERMISSION_GROUPS;
-  return PERMISSION_GROUPS
+  if (!q) return groups.value;
+  return groups.value
     .map(g => ({
       ...g,
       items: g.items.filter(i =>
@@ -163,11 +170,8 @@ function toggleGroup(group, on) {
   group.items.forEach(i => togglePermission(i.v, on));
 }
 function selectAll(on) {
-  if (!on) {
-    permissions.value = [];
-    return;
-  }
-  permissions.value = PERMISSION_GROUPS.flatMap(g => g.items.map(i => i.v));
+  const hidden = permissions.value.filter(v => !availableValues.value.has(v));
+  permissions.value = on ? [...hidden, ...availableValues.value] : hidden;
 }
 
 async function submit() {
@@ -195,7 +199,7 @@ async function submit() {
     } catch (e) { /* non-fatal */ }
     router.push('/permissions');
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }
@@ -208,7 +212,7 @@ onMounted(async () => {
     role.value = data.role || { name: '', description: '' };
     permissions.value = Array.isArray(data.permissions) ? data.permissions : [];
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     isLoading.value = false;
   }

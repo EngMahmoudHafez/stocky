@@ -73,6 +73,7 @@ import { ref, computed, watch } from 'vue';
 import { message } from 'ant-design-vue';
 import { useI18n } from 'vue-i18n';
 import http from '../lib/http';
+import { apiError } from '../lib/apiError';
 
 const { t } = useI18n();
 
@@ -142,7 +143,7 @@ async function submit() {
     message.success(t('Successfully_Created'));
     close();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }

@@ -23,6 +23,9 @@ use App\Models\User;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
 use App\Services\BatchService;
+use App\Services\Inventory\PurchaseCost;
+use App\Services\Inventory\StockBatch;
+use App\Services\Inventory\WarehouseAccess;
 use App\Services\SerialNumberService;
 use App\utils\helpers;
 use ArPHP\I18N\Arabic;
@@ -30,10 +33,12 @@ use Carbon\Carbon;
 use DB;
 use GuzzleHttp\Client as Client_guzzle;
 use GuzzleHttp\Client as Client_termi;
+use App\Services\DocumentSequence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Infobip\Api\SendSmsApi;
 use Infobip\Configuration;
 use Infobip\Model\SmsAdvancedTextualRequest;
@@ -212,10 +217,8 @@ class PurchasesController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'create', Purchase::class);
 
-        request()->validate([
-            'supplier_id' => 'required',
-            'warehouse_id' => 'required',
-        ]);
+        $this->validatePurchase($request);
+        WarehouseAccess::authorize($request->user('api'), $request->warehouse_id);
 
         \DB::transaction(function () use ($request) {
             $order = new Purchase;
@@ -239,7 +242,6 @@ class PurchasesController extends BaseController
 
             $data = $request['details'];
             foreach ($data as $key => $value) {
-                $unit = Unit::where('id', $value['purchase_unit_id'])->first();
                 $orderDetails[] = [
                     'purchase_id' => $order->id,
                     'quantity' => $value['quantity'],
@@ -254,42 +256,19 @@ class PurchasesController extends BaseController
                     'total' => $value['subtotal'],
                     'imei_number' => $this->resolveImeiString($value),
                 ];
-
-                if ($order->statut == 'received') {
-                    if ($value['product_variant_id'] !== null) {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $order->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->where('product_variant_id', $value['product_variant_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse->qte += $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $product_warehouse->qte += $value['quantity'] * $unit->operator_value;
-                            }
-                            $product_warehouse->save();
-                        }
-
-                    } else {
-                        $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                            ->where('warehouse_id', $order->warehouse_id)
-                            ->where('product_id', $value['product_id'])
-                            ->first();
-
-                        if ($unit && $product_warehouse) {
-                            if ($unit->operator == '/') {
-                                $product_warehouse->qte += $value['quantity'] / $unit->operator_value;
-                            } else {
-                                $product_warehouse->qte += $value['quantity'] * $unit->operator_value;
-                            }
-                            $product_warehouse->save();
-                        }
-                    }
-                }
             }
             PurchaseDetail::insert($orderDetails);
+
+            // Stock: a received purchase adds its lines (in base units) to the
+            // purchase's warehouse, through StockService (locked + ledger).
+            if ($order->statut == 'received') {
+                $lines = PurchaseDetail::where('purchase_id', $order->id)->get();
+                // Moving-average cost first: it needs the stock on hand before the receipt.
+                (new PurchaseCost)->apply((float) $order->discount, (float) $order->shipping, $lines, +1);
+                $stock = new StockBatch('purchase', $order->id);
+                $this->addPurchaseStock($stock, $order->warehouse_id, $lines, +1);
+                $stock->apply(['reason' => 'create']);
+            }
 
             // Pharmacy: link captured batches to the freshly inserted PurchaseDetail rows.
             // Re-fetch in id order so position matches the input array order.
@@ -321,6 +300,52 @@ class PurchasesController extends BaseController
     }
 
     /**
+     * Header + line validation shared by store and update: every line needs a
+     * product, a quantity above zero and a cost that is not negative.
+     */
+    private function validatePurchase(Request $request): void
+    {
+        $request->validate([
+            'supplier_id' => 'required',
+            'warehouse_id' => ['required', 'integer'],
+            'details' => ['required', 'array', 'min:1'],
+            'details.*.product_id' => ['required', 'integer'],
+            'details.*.quantity' => ['required', 'numeric', 'gt:0'],
+            'details.*.Unit_cost' => ['required', 'numeric', 'min:0'],
+        ]);
+    }
+
+    /**
+     * Queue the stock change of purchase lines (arrays or PurchaseDetail rows):
+     * quantity converted from the line's purchase unit to base units.
+     */
+    private function addPurchaseStock(StockBatch $stock, int $warehouseId, iterable $lines, int $sign): void
+    {
+        foreach ($lines as $line) {
+            $base = StockBatch::purchaseBaseQuantity((float) $line['quantity'], $line['purchase_unit_id'] ?? null, (int) $line['product_id']);
+            $stock->add($warehouseId, (int) $line['product_id'], $line['product_variant_id'] ?? null, $sign * $base);
+        }
+    }
+
+    /** Refuse (422) to edit/delete a purchase that already has a live return. */
+    private function ensureNoPurchaseReturn($purchaseId): void
+    {
+        if (PurchaseReturn::where('purchase_id', $purchaseId)->whereNull('deleted_at')->exists()) {
+            throw ValidationException::withMessages(['purchase' => __('inventory.return_exists')]);
+        }
+    }
+
+    /** Warehouse, own-record and return checks before a purchase is changed. */
+    private function authorizePurchaseChange(Request $request, Purchase $purchase): void
+    {
+        WarehouseAccess::authorize($request->user('api'), $purchase->warehouse_id);
+        if (! $request->user('api')->hasRecordView()) {
+            $this->authorizeForUser($request->user('api'), 'check_record', $purchase);
+        }
+        $this->ensureNoPurchaseReturn($purchase->id);
+    }
+
+    /**
      * Back-compat: collapse a detail row's serial_numbers (array or delimited
      * string) into the legacy comma-separated imei_number text column so existing
      * invoice/receipt templates keep working. Falls back to the raw imei_number.
@@ -347,279 +372,168 @@ class PurchasesController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'update', Purchase::class);
 
-        request()->validate([
-            'warehouse_id' => 'required',
-            'supplier_id' => 'required',
-        ]);
+        $this->validatePurchase($request);
+
+        // These checks used to sit inside the transaction closure and
+        // `return response()->json(..., 403)` from it — the closure's return
+        // value was thrown away, so the request still answered "updated" (and
+        // the new warehouse_id was never checked at all).
+        $this->authorizePurchaseChange($request, Purchase::whereNull('deleted_at')->findOrFail($id));
+        WarehouseAccess::authorize($request->user('api'), $request->warehouse_id);
 
         \DB::transaction(function () use ($request, $id) {
-            $user = Auth::user();
-            // New way: Check user's record_view field (user-level boolean)
-            // Backward compatibility: If record_view is null, fall back to role permission check
-            $view_records = $user->hasRecordView();
-            $current_Purchase = Purchase::findOrFail($id);
+            $current_Purchase = Purchase::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
+            $this->ensureNoPurchaseReturn($id);
 
-             /**
-             * Warehouses restriction
-             * Allow if:
-             * - user has access to all warehouses (is_all_warehouses = 1)
-             * - OR sale warehouse_id is in user's assigned warehouses
-            */
-            $user_auth = auth()->user();
+            $old_purchase_details = PurchaseDetail::where('purchase_id', $id)->get();
+            $new_purchase_details = $request['details'];
 
-            if (! $user_auth->is_all_warehouses) {
-                $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)
-                    ->pluck('warehouse_id')
-                    ->toArray();
+            // Pharmacy: reverse all existing batch links for this purchase before
+            // re-applying; the stock itself is re-balanced below from the old and
+            // the new stored lines.
+            $batchService = app(BatchService::class);
+            if ($batchService->isSupported()) {
+                $batchService->reverseForPurchaseDetails($old_purchase_details);
+            }
 
-                if (empty($current_Purchase->warehouse_id) || ! in_array($current_Purchase->warehouse_id, $warehouses_id)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                    ], 403);
+            // Serial / IMEI: only touch the serial ledger when the edit payload
+            // actually carries serials (forms without serial UI must not wipe them).
+            $serialService = app(SerialNumberService::class);
+            $serialPayloadPresent = $serialService->payloadHasSerials($new_purchase_details);
+            if ($serialService->isSupported() && $serialPayloadPresent) {
+                $serialService->reverseForPurchaseDetails($old_purchase_details);
+            }
+
+            // Get Ids for new Details
+            $new_products_id = [];
+            foreach ($new_purchase_details as $new_detail) {
+                $new_products_id[] = $new_detail['id'] ?? 0;
+            }
+
+            $old_products_id = $old_purchase_details->pluck('id')->all();
+            foreach ($old_purchase_details as $old_detail) {
+                if (! in_array($old_detail->id, $new_products_id)) {
+                    $old_detail->delete();
                 }
             }
 
-            if (PurchaseReturn::where('purchase_id', $id)->where('deleted_at', '=', null)->exists()) {
-                return response()->json(['success' => false, 'Return exist for the Transaction' => false], 403);
-            } else {
+            // Update Data with New request
+            foreach ($new_purchase_details as $key => $prod_detail) {
 
-                // Check If User Has Permission view All Records
-                if (! $view_records) {
-                    // Check If User->id === Purchase->id
-                    $this->authorizeForUser($request->user('api'), 'check_record', $current_Purchase);
-                }
+                // Absent on lines added during the edit (only stored details
+                // carry it), so default to 1 = "has a unit, process it" — the
+                // same default the batch/serial alignment below already uses.
+                if (($prod_detail['no_unit'] ?? 1) !== 0) {
+                    $orderDetails['purchase_id'] = $id;
+                    $orderDetails['cost'] = $prod_detail['Unit_cost'];
+                    $orderDetails['purchase_unit_id'] = $prod_detail['purchase_unit_id'];
+                    $orderDetails['TaxNet'] = $prod_detail['tax_percent'];
+                    $orderDetails['tax_method'] = $prod_detail['tax_method'];
+                    $orderDetails['discount'] = $prod_detail['discount'];
+                    $orderDetails['discount_method'] = $prod_detail['discount_Method'];
+                    $orderDetails['quantity'] = $prod_detail['quantity'];
+                    $orderDetails['product_id'] = $prod_detail['product_id'];
+                    $orderDetails['product_variant_id'] = $prod_detail['product_variant_id'];
+                    $orderDetails['total'] = $prod_detail['subtotal'];
+                    $orderDetails['imei_number'] = $this->resolveImeiString($prod_detail);
 
-                $old_purchase_details = PurchaseDetail::where('purchase_id', $id)->get();
-                $new_purchase_details = $request['details'];
-                $length = count($new_purchase_details);
-
-                // Pharmacy: reverse all existing batch links for this purchase before
-                // re-applying. The legacy stock-adjustment block below already reverses
-                // and re-applies product_warehouse qte; we mirror that for batches.
-                $batchService = app(BatchService::class);
-                if ($batchService->isSupported()) {
-                    $batchService->reverseForPurchaseDetails($old_purchase_details);
-                }
-
-                // Serial / IMEI: only touch the serial ledger when the edit payload
-                // actually carries serials (forms without serial UI must not wipe them).
-                $serialService = app(SerialNumberService::class);
-                $serialPayloadPresent = $serialService->payloadHasSerials($new_purchase_details);
-                if ($serialService->isSupported() && $serialPayloadPresent) {
-                    $serialService->reverseForPurchaseDetails($old_purchase_details);
-                }
-
-                // Get Ids for new Details
-                $new_products_id = [];
-                foreach ($new_purchase_details as $new_detail) {
-                    $new_products_id[] = $new_detail['id'];
-                }
-
-                // Init Data with old Parametre
-                $old_products_id = [];
-                foreach ($old_purchase_details as $key => $value) {
-                    $old_products_id[] = $value->id;
-
-                    // check if detail has purchase_unit_id Or Null
-                    if ($value['purchase_unit_id'] !== null) {
-                        $unit = Unit::where('id', $value['purchase_unit_id'])->first();
+                    if (! in_array($prod_detail['id'] ?? 0, $old_products_id)) {
+                        PurchaseDetail::Create($orderDetails);
                     } else {
-                        $product_unit_purchase_id = Product::with('unitPurchase')
-                            ->where('id', $value['product_id'])
-                            ->first();
-                        $unit = Unit::where('id', $product_unit_purchase_id['unitPurchase']->id)->first();
-                    }
-
-                    if ($value['purchase_unit_id'] !== null) {
-                        if ($current_Purchase->statut == 'received') {
-
-                            if ($value['product_variant_id'] !== null) {
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $current_Purchase->warehouse_id)
-                                    ->where('product_id', $value['product_id'])
-                                    ->where('product_variant_id', $value['product_variant_id'])
-                                    ->first();
-
-                                if ($unit && $product_warehouse) {
-                                    if ($unit->operator == '/') {
-                                        $product_warehouse->qte -= $value['quantity'] / $unit->operator_value;
-                                    } else {
-                                        $product_warehouse->qte -= $value['quantity'] * $unit->operator_value;
-                                    }
-
-                                    $product_warehouse->save();
-                                }
-
-                            } else {
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $current_Purchase->warehouse_id)
-                                    ->where('product_id', $value['product_id'])
-                                    ->first();
-
-                                if ($unit && $product_warehouse) {
-                                    if ($unit->operator == '/') {
-                                        $product_warehouse->qte -= $value['quantity'] / $unit->operator_value;
-                                    } else {
-                                        $product_warehouse->qte -= $value['quantity'] * $unit->operator_value;
-                                    }
-
-                                    $product_warehouse->save();
-                                }
-                            }
-                        }
-
-                        // Delete Detail
-                        if (! in_array($old_products_id[$key], $new_products_id)) {
-                            $PurchaseDetail = PurchaseDetail::findOrFail($value->id);
-                            $PurchaseDetail->delete();
-                        }
-                    }
-
-                }
-
-                // Update Data with New request
-                foreach ($new_purchase_details as $key => $prod_detail) {
-
-                    // Absent on lines added during the edit (only stored details
-                    // carry it), so default to 1 = "has a unit, process it" — the
-                    // same default the batch/serial alignment below already uses.
-                    // These three must agree or the aligned arrays desync from
-                    // what actually got persisted.
-                    if (($prod_detail['no_unit'] ?? 1) !== 0) {
-                        $unit_prod = Unit::where('id', $prod_detail['purchase_unit_id'])->first();
-
-                        if ($request['statut'] == 'received') {
-
-                            if ($prod_detail['product_variant_id'] !== null) {
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $request->warehouse_id)
-                                    ->where('product_id', $prod_detail['product_id'])
-                                    ->where('product_variant_id', $prod_detail['product_variant_id'])
-                                    ->first();
-
-                                if ($unit_prod && $product_warehouse) {
-                                    if ($unit_prod->operator == '/') {
-                                        $product_warehouse->qte += $prod_detail['quantity'] / $unit_prod->operator_value;
-                                    } else {
-                                        $product_warehouse->qte += $prod_detail['quantity'] * $unit_prod->operator_value;
-                                    }
-
-                                    $product_warehouse->save();
-                                }
-
-                            } else {
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $request->warehouse_id)
-                                    ->where('product_id', $prod_detail['product_id'])
-                                    ->first();
-
-                                if ($unit_prod && $product_warehouse) {
-                                    if ($unit_prod->operator == '/') {
-                                        $product_warehouse->qte += $prod_detail['quantity'] / $unit_prod->operator_value;
-                                    } else {
-                                        $product_warehouse->qte += $prod_detail['quantity'] * $unit_prod->operator_value;
-                                    }
-
-                                    $product_warehouse->save();
-                                }
-                            }
-
-                        }
-
-                        $orderDetails['purchase_id'] = $id;
-                        $orderDetails['cost'] = $prod_detail['Unit_cost'];
-                        $orderDetails['purchase_unit_id'] = $prod_detail['purchase_unit_id'];
-                        $orderDetails['TaxNet'] = $prod_detail['tax_percent'];
-                        $orderDetails['tax_method'] = $prod_detail['tax_method'];
-                        $orderDetails['discount'] = $prod_detail['discount'];
-                        $orderDetails['discount_method'] = $prod_detail['discount_Method'];
-                        $orderDetails['quantity'] = $prod_detail['quantity'];
-                        $orderDetails['product_id'] = $prod_detail['product_id'];
-                        $orderDetails['product_variant_id'] = $prod_detail['product_variant_id'];
-                        $orderDetails['total'] = $prod_detail['subtotal'];
-                        $orderDetails['imei_number'] = $this->resolveImeiString($prod_detail);
-
-                        if (! in_array($prod_detail['id'], $old_products_id)) {
-                            PurchaseDetail::Create($orderDetails);
-                        } else {
-                            PurchaseDetail::where('id', $prod_detail['id'])->update($orderDetails);
-                        }
+                        PurchaseDetail::where('id', $prod_detail['id'])->update($orderDetails);
                     }
                 }
+            }
 
-                $due = $request['GrandTotal'] - $current_Purchase->paid_amount;
-                if ($due === 0.0 || $due < 0.0) {
-                    $payment_statut = 'paid';
-                } elseif ($due != $request['GrandTotal']) {
-                    $payment_statut = 'partial';
-                } elseif ($due == $request['GrandTotal']) {
-                    $payment_statut = 'unpaid';
+            // Stock: take back what the stored purchase had added (old lines,
+            // old warehouse) and add what it holds now (new lines, new
+            // warehouse). The two are netted per item, so only the real
+            // difference moves and it is refused if it would leave a branch
+            // below zero (e.g. cutting a line below what was already sold).
+            $stock = new StockBatch('purchase', (int) $id);
+            $cost = new PurchaseCost;
+            if ($current_Purchase->statut == 'received') {
+                $cost->apply((float) $current_Purchase->discount, (float) $current_Purchase->shipping, $old_purchase_details, -1);
+                $this->addPurchaseStock($stock, $current_Purchase->warehouse_id, $old_purchase_details, -1);
+            }
+            if ($request['statut'] == 'received') {
+                $newLines = PurchaseDetail::where('purchase_id', $id)->get();
+                $cost->apply((float) $request['discount'], (float) $request['shipping'], $newLines, +1);
+                $this->addPurchaseStock($stock, (int) $request['warehouse_id'], $newLines, +1);
+            }
+            $stock->apply(['reason' => 'edit']);
+
+            $due = $request['GrandTotal'] - $current_Purchase->paid_amount;
+            if ($due === 0.0 || $due < 0.0) {
+                $payment_statut = 'paid';
+            } elseif ($due != $request['GrandTotal']) {
+                $payment_statut = 'partial';
+            } elseif ($due == $request['GrandTotal']) {
+                $payment_statut = 'unpaid';
+            }
+
+            $current_Purchase->update([
+                'date' => $request['date'],
+                'provider_id' => $request['supplier_id'],
+                'warehouse_id' => $request['warehouse_id'],
+                'notes' => $request['notes'],
+                'tax_rate' => $request['tax_rate'],
+                'TaxNet' => $request['TaxNet'],
+                'discount' => $request['discount'],
+                'shipping' => $request['shipping'],
+                'statut' => $request['statut'],
+                'GrandTotal' => $request['GrandTotal'],
+                'payment_statut' => $payment_statut,
+            ]);
+
+            // Pharmacy: re-apply batches to the now-persisted PurchaseDetail rows.
+            if ($batchService->isSupported() && $current_Purchase->statut == 'received') {
+                // Build aligned arrays: skip rows the controller skipped (no_unit === 0).
+                $alignedInput = [];
+                foreach ($new_purchase_details as $row) {
+                    if (($row['no_unit'] ?? 1) !== 0) {
+                        $alignedInput[] = $row;
+                    }
                 }
-
-                $current_Purchase->update([
-                    'date' => $request['date'],
-                    'provider_id' => $request['supplier_id'],
-                    'warehouse_id' => $request['warehouse_id'],
-                    'notes' => $request['notes'],
-                    'tax_rate' => $request['tax_rate'],
-                    'TaxNet' => $request['TaxNet'],
-                    'discount' => $request['discount'],
-                    'shipping' => $request['shipping'],
-                    'statut' => $request['statut'],
-                    'GrandTotal' => $request['GrandTotal'],
-                    'payment_statut' => $payment_statut,
-                ]);
-
-                // Pharmacy: re-apply batches to the now-persisted PurchaseDetail rows.
-                if ($batchService->isSupported() && $current_Purchase->statut == 'received') {
-                    // Build aligned arrays: skip rows the controller skipped (no_unit === 0).
-                    $alignedInput = [];
-                    foreach ($new_purchase_details as $row) {
-                        if (($row['no_unit'] ?? 1) !== 0) {
-                            $alignedInput[] = $row;
-                        }
-                    }
-                    $persisted = PurchaseDetail::where('purchase_id', $id)
-                        ->orderBy('id', 'asc')
-                        ->get();
-                    // Match by (product_id, product_variant_id) preserving input order.
-                    $aligned = [];
-                    $persistedByKey = [];
-                    foreach ($persisted as $d) {
-                        $k = $d->product_id . '|' . ($d->product_variant_id ?? '');
-                        $persistedByKey[$k][] = $d;
-                    }
-                    foreach ($alignedInput as $row) {
-                        $k = ($row['product_id'] ?? '') . '|' . ($row['product_variant_id'] ?? '');
-                        $match = isset($persistedByKey[$k]) ? array_shift($persistedByKey[$k]) : null;
-                        $aligned[] = $match;
-                    }
-                    $batchService->applyForPurchase($current_Purchase, $alignedInput, $aligned);
+                $persisted = PurchaseDetail::where('purchase_id', $id)
+                    ->orderBy('id', 'asc')
+                    ->get();
+                // Match by (product_id, product_variant_id) preserving input order.
+                $aligned = [];
+                $persistedByKey = [];
+                foreach ($persisted as $d) {
+                    $k = $d->product_id . '|' . ($d->product_variant_id ?? '');
+                    $persistedByKey[$k][] = $d;
                 }
-
-                // Serial / IMEI: re-create serials for the now-persisted details.
-                if ($serialService->isSupported() && $serialPayloadPresent && $current_Purchase->statut == 'received') {
-                    $sInput = [];
-                    foreach ($new_purchase_details as $row) {
-                        if (($row['no_unit'] ?? 1) !== 0) {
-                            $sInput[] = $row;
-                        }
-                    }
-                    $sPersisted = PurchaseDetail::where('purchase_id', $id)
-                        ->orderBy('id', 'asc')
-                        ->get();
-                    $sByKey = [];
-                    foreach ($sPersisted as $d) {
-                        $sByKey[$d->product_id . '|' . ($d->product_variant_id ?? '')][] = $d;
-                    }
-                    $sAligned = [];
-                    foreach ($sInput as $row) {
-                        $k = ($row['product_id'] ?? '') . '|' . ($row['product_variant_id'] ?? '');
-                        $sAligned[] = isset($sByKey[$k]) ? array_shift($sByKey[$k]) : null;
-                    }
-                    $serialService->resyncPurchaseSerials($current_Purchase, $sInput, $sAligned);
+                foreach ($alignedInput as $row) {
+                    $k = ($row['product_id'] ?? '') . '|' . ($row['product_variant_id'] ?? '');
+                    $match = isset($persistedByKey[$k]) ? array_shift($persistedByKey[$k]) : null;
+                    $aligned[] = $match;
                 }
+                $batchService->applyForPurchase($current_Purchase, $alignedInput, $aligned);
+            }
+
+            // Serial / IMEI: re-create serials for the now-persisted details.
+            if ($serialService->isSupported() && $serialPayloadPresent && $current_Purchase->statut == 'received') {
+                $sInput = [];
+                foreach ($new_purchase_details as $row) {
+                    if (($row['no_unit'] ?? 1) !== 0) {
+                        $sInput[] = $row;
+                    }
+                }
+                $sPersisted = PurchaseDetail::where('purchase_id', $id)
+                    ->orderBy('id', 'asc')
+                    ->get();
+                $sByKey = [];
+                foreach ($sPersisted as $d) {
+                    $sByKey[$d->product_id . '|' . ($d->product_variant_id ?? '')][] = $d;
+                }
+                $sAligned = [];
+                foreach ($sInput as $row) {
+                    $k = ($row['product_id'] ?? '') . '|' . ($row['product_variant_id'] ?? '');
+                    $sAligned[] = isset($sByKey[$k]) ? array_shift($sByKey[$k]) : null;
+                }
+                $serialService->resyncPurchaseSerials($current_Purchase, $sInput, $sAligned);
             }
 
         }, 10);
@@ -635,127 +549,7 @@ class PurchasesController extends BaseController
         $this->authorizeForUser($request->user('api'), 'delete', Purchase::class);
 
         \DB::transaction(function () use ($id, $request) {
-            $user = Auth::user();
-            // New way: Check user's record_view field (user-level boolean)
-            // Backward compatibility: If record_view is null, fall back to role permission check
-            $view_records = $user->hasRecordView();
-            $current_Purchase = Purchase::findOrFail($id);
-
-             /**
-             * Warehouses restriction
-             * Allow if:
-             * - user has access to all warehouses (is_all_warehouses = 1)
-             * - OR sale warehouse_id is in user's assigned warehouses
-            */
-            $user_auth = auth()->user();
-
-            if (! $user_auth->is_all_warehouses) {
-                $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)
-                    ->pluck('warehouse_id')
-                    ->toArray();
-
-                if (empty($current_Purchase->warehouse_id) || ! in_array($current_Purchase->warehouse_id, $warehouses_id)) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                    ], 403);
-                }
-            }
-
-            $old_purchase_details = PurchaseDetail::where('purchase_id', $id)->get();
-
-            if (PurchaseReturn::where('purchase_id', $id)->where('deleted_at', '=', null)->exists()) {
-                return response()->json(['success' => false, 'Return exist for the Transaction' => false], 403);
-            } else {
-
-                // Check If User Has Permission view All Records
-                if (! $view_records) {
-                    // Check If User->id === current_Purchase->id
-                    $this->authorizeForUser($request->user('api'), 'check_record', $current_Purchase);
-                }
-
-                foreach ($old_purchase_details as $key => $value) {
-
-                    // check if detail has purchase_unit_id Or Null
-                    if ($value['purchase_unit_id'] !== null) {
-                        $unit = Unit::where('id', $value['purchase_unit_id'])->first();
-                    } else {
-                        $product_unit_purchase_id = Product::with('unitPurchase')
-                            ->where('id', $value['product_id'])
-                            ->first();
-                        $unit = Unit::where('id', $product_unit_purchase_id['unitPurchase']->id)->first();
-                    }
-
-                    if ($current_Purchase->statut == 'received') {
-
-                        if ($value['product_variant_id'] !== null) {
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Purchase->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->where('product_variant_id', $value['product_variant_id'])
-                                ->first();
-
-                            if ($unit && $product_warehouse) {
-                                if ($unit->operator == '/') {
-                                    $product_warehouse->qte -= $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $product_warehouse->qte -= $value['quantity'] * $unit->operator_value;
-                                }
-
-                                $product_warehouse->save();
-                            }
-
-                        } else {
-                            $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                ->where('warehouse_id', $current_Purchase->warehouse_id)
-                                ->where('product_id', $value['product_id'])
-                                ->first();
-
-                            if ($unit && $product_warehouse) {
-                                if ($unit->operator == '/') {
-                                    $product_warehouse->qte -= $value['quantity'] / $unit->operator_value;
-                                } else {
-                                    $product_warehouse->qte -= $value['quantity'] * $unit->operator_value;
-                                }
-
-                                $product_warehouse->save();
-                            }
-                        }
-                    }
-                }
-
-                // Pharmacy: reverse batch links before soft-deleting the details.
-                $batchService = app(BatchService::class);
-                if ($batchService->isSupported()) {
-                    $batchService->reverseForPurchaseDetails($old_purchase_details);
-                }
-
-                // Serial / IMEI: release (or block) serials before deleting the details.
-                $serialService = app(SerialNumberService::class);
-                if ($serialService->isSupported()) {
-                    $serialService->reverseForPurchaseDetails($old_purchase_details);
-                }
-
-                $current_Purchase->details()->delete();
-                $current_Purchase->update([
-                    'deleted_at' => Carbon::now(),
-                ]);
-
-                $Payment_purchase_data = PaymentPurchase::where('purchase_id', $id)->get();
-                foreach ($Payment_purchase_data as $Payment_purchase) {
-                    $account = Account::find($Payment_purchase->account_id);
-
-                    if ($account) {
-                        $account->update([
-                            'balance' => $account->balance + $Payment_purchase->montant,
-                        ]);
-                    }
-
-                    $Payment_purchase->delete();
-                }
-
-            }
-
+            $this->deletePurchase($request, $id);
         }, 10);
 
         return response()->json(['success' => true, 'message' => 'Purchase Deleted !!']);
@@ -768,131 +562,68 @@ class PurchasesController extends BaseController
 
         $this->authorizeForUser($request->user('api'), 'delete', Purchase::class);
 
+        $request->validate(['selectedIds' => ['required', 'array'], 'selectedIds.*' => ['integer']]);
+
+        // All or nothing: one refused purchase rolls the whole selection back.
         \DB::transaction(function () use ($request) {
-            $user = Auth::user();
-            // New way: Check user's record_view field (user-level boolean)
-            // Backward compatibility: If record_view is null, fall back to role permission check
-            $view_records = $user->hasRecordView();
-            $selectedIds = $request->selectedIds;
-
-            foreach ($selectedIds as $purchase_id) {
-
-                if (PurchaseReturn::where('purchase_id', $purchase_id)->where('deleted_at', '=', null)->exists()) {
-                    return response()->json(['success' => false, 'Return exist for the Transaction' => false], 403);
-                } else {
-
-                    $current_Purchase = Purchase::findOrFail($purchase_id);
-
-                    /**
-                     * Warehouses restriction
-                     * Allow if:
-                     * - user has access to all warehouses (is_all_warehouses = 1)
-                     * - OR sale warehouse_id is in user's assigned warehouses
-                    */
-                    $user_auth = auth()->user();
-
-                    if (! $user_auth->is_all_warehouses) {
-                        $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)
-                            ->pluck('warehouse_id')
-                            ->toArray();
-
-                        if (empty($current_Purchase->warehouse_id) || ! in_array($current_Purchase->warehouse_id, $warehouses_id)) {
-                            return response()->json([
-                                'success' => false,
-                                'message' => 'You are not allowed to access this sale (warehouse restriction).',
-                            ], 403);
-                        }
-                    }
-
-                    $old_purchase_details = PurchaseDetail::where('purchase_id', $purchase_id)->get();
-                    // Check If User Has Permission view All Records
-                    if (! $view_records) {
-                        // Check If User->id === current_Purchase->id
-                        $this->authorizeForUser($request->user('api'), 'check_record', $current_Purchase);
-                    }
-
-                    // Pharmacy: reverse batch consumption (subtracts qty from product_batches,
-                    // removes pivot rows) before warehouse stock is decremented below.
-                    $batchService = app(BatchService::class);
-                    if ($batchService->isSupported() && $current_Purchase->statut == 'received') {
-                        $batchService->reverseForPurchaseDetails($old_purchase_details);
-                    }
-
-                    foreach ($old_purchase_details as $key => $value) {
-
-                        // check if detail has purchase_unit_id Or Null
-                        if ($value['purchase_unit_id'] !== null) {
-                            $unit = Unit::where('id', $value['purchase_unit_id'])->first();
-                        } else {
-                            $product_unit_purchase_id = Product::with('unitPurchase')
-                                ->where('id', $value['product_id'])
-                                ->first();
-                            $unit = Unit::where('id', $product_unit_purchase_id['unitPurchase']->id)->first();
-                        }
-
-                        if ($current_Purchase->statut == 'received') {
-
-                            if ($value['product_variant_id'] !== null) {
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $current_Purchase->warehouse_id)
-                                    ->where('product_id', $value['product_id'])
-                                    ->where('product_variant_id', $value['product_variant_id'])
-                                    ->first();
-
-                                if ($unit && $product_warehouse) {
-                                    if ($unit->operator == '/') {
-                                        $product_warehouse->qte -= $value['quantity'] / $unit->operator_value;
-                                    } else {
-                                        $product_warehouse->qte -= $value['quantity'] * $unit->operator_value;
-                                    }
-
-                                    $product_warehouse->save();
-                                }
-
-                            } else {
-                                $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                                    ->where('warehouse_id', $current_Purchase->warehouse_id)
-                                    ->where('product_id', $value['product_id'])
-                                    ->first();
-
-                                if ($unit && $product_warehouse) {
-                                    if ($unit->operator == '/') {
-                                        $product_warehouse->qte -= $value['quantity'] / $unit->operator_value;
-                                    } else {
-                                        $product_warehouse->qte -= $value['quantity'] * $unit->operator_value;
-                                    }
-
-                                    $product_warehouse->save();
-                                }
-                            }
-                        }
-                    }
-
-                    $current_Purchase->details()->delete();
-                    $current_Purchase->update([
-                        'deleted_at' => Carbon::now(),
-                    ]);
-
-                    $Payment_purchase_data = PaymentPurchase::where('purchase_id', $purchase_id)->get();
-                    foreach ($Payment_purchase_data as $Payment_purchase) {
-                        $account = Account::find($Payment_purchase->account_id);
-
-                        if ($account) {
-                            $account->update([
-                                'balance' => $account->balance + $Payment_purchase->montant,
-                            ]);
-                        }
-
-                        $Payment_purchase->delete();
-                    }
-
-                }
+            foreach ($request->selectedIds as $purchase_id) {
+                $this->deletePurchase($request, $purchase_id);
             }
-
         }, 10);
 
         return response()->json(['success' => true, 'message' => 'Purchase Deleted !!']);
 
+    }
+
+    /**
+     * Soft-delete one purchase inside the caller's transaction: take its
+     * received stock back out (refused if those goods were already sold or
+     * moved — fix the count with an adjustment first), reverse batches and
+     * serials, and refund its payments to the accounts.
+     */
+    private function deletePurchase(Request $request, $id): void
+    {
+        $current_Purchase = Purchase::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
+        $this->authorizePurchaseChange($request, $current_Purchase);
+
+        $old_purchase_details = PurchaseDetail::where('purchase_id', $id)->get();
+
+        if ($current_Purchase->statut == 'received') {
+            (new PurchaseCost)->apply((float) $current_Purchase->discount, (float) $current_Purchase->shipping, $old_purchase_details, -1);
+            $stock = new StockBatch('purchase', (int) $id);
+            $this->addPurchaseStock($stock, $current_Purchase->warehouse_id, $old_purchase_details, -1);
+            $stock->apply(['reason' => 'delete']);
+        }
+
+        // Pharmacy: reverse batch links before soft-deleting the details.
+        $batchService = app(BatchService::class);
+        if ($batchService->isSupported()) {
+            $batchService->reverseForPurchaseDetails($old_purchase_details);
+        }
+
+        // Serial / IMEI: release (or block) serials before deleting the details.
+        $serialService = app(SerialNumberService::class);
+        if ($serialService->isSupported()) {
+            $serialService->reverseForPurchaseDetails($old_purchase_details);
+        }
+
+        $current_Purchase->details()->delete();
+        $current_Purchase->update([
+            'deleted_at' => Carbon::now(),
+        ]);
+
+        $Payment_purchase_data = PaymentPurchase::where('purchase_id', $id)->get();
+        foreach ($Payment_purchase_data as $Payment_purchase) {
+            $account = Account::find($Payment_purchase->account_id);
+
+            if ($account) {
+                $account->update([
+                    'balance' => $account->balance + $Payment_purchase->montant,
+                ]);
+            }
+
+            $Payment_purchase->delete();
+        }
     }
 
     // ---------------- Get Details Purchase -----------------\\
@@ -1063,33 +794,12 @@ class PurchasesController extends BaseController
 
     public function getNumberOrder()
     {
-        // Get prefix from settings, fallback to 'PR' if not set
+        // Prefix from settings (fallback 'PR'); locked counter so two users
+        // never get the same number (document_sequences).
         $setting = \App\Models\Setting::where('deleted_at', '=', null)->first();
-        $prefix = !empty($setting->purchase_prefix) ? $setting->purchase_prefix : 'PR';
+        $prefix = ! empty($setting->purchase_prefix) ? $setting->purchase_prefix : 'PR';
 
-        // Get the last purchase with a reference that starts with the prefix
-        $last = DB::table('purchases')
-            ->where('Ref', 'like', $prefix.'_%')
-            ->latest('id')
-            ->first();
-
-        if ($last) {
-            $item = $last->Ref;
-            $nwMsg = explode('_', $item);
-            
-            // Ensure valid structure before processing
-            if (isset($nwMsg[1]) && is_numeric($nwMsg[1])) {
-                $inMsg = $nwMsg[1] + 1;
-                $code = $nwMsg[0].'_'.str_pad($inMsg, 4, '0', STR_PAD_LEFT);
-            } else {
-                $code = $prefix.'_0001'; // Fallback if reference is corrupted
-            }
-        } else {
-            $code = $prefix.'_0001';
-        }
-
-        return $code;
-
+        return app(DocumentSequence::class)->prefixedRef('purchase:'.$prefix, 'purchases', $prefix);
     }
 
     // -------------- purchase PDF -----------\\
@@ -2134,8 +1844,21 @@ class PurchasesController extends BaseController
 
         request()->validate([
             'supplier_id' => 'required',
-            'warehouse_id' => 'required',
+            'warehouse_id' => ['required', 'integer'],
         ]);
+        WarehouseAccess::authorize($request->user('api'), $request->warehouse_id);
+
+        // Each row needs a known single product and a quantity above zero. A
+        // colour/size product has no product-level stock row, so its rows must
+        // go through the normal purchase form (one line per variant).
+        foreach (array_values($data) as $i => $value) {
+            $product = Product::whereNull('deleted_at')->where('code', $value['productcode'] ?? null)->first();
+            if (! $product || $product->type === 'is_variant' || ! is_numeric($value['qty'] ?? null) || (float) $value['qty'] <= 0) {
+                throw ValidationException::withMessages(['products' => 'Row '.($i + 2).': '.($product && $product->type === 'is_variant'
+                    ? 'variant products must be bought through the purchase form.'
+                    : 'unknown product code or quantity not above zero.')]);
+            }
+        }
 
         // Pharmacy: decode batches payload (map of productcode → batches[]).
         $batchesByCode = [];
@@ -2172,7 +1895,6 @@ class PurchasesController extends BaseController
             foreach ($data as $key => $value) {
 
                 $product = Product::where('deleted_at', '=', null)->where('code', $value['productcode'])->first();
-                $unit = Unit::where('id', $product->unit_purchase_id)->first();
 
                 $total += $value['qty'] * $product->cost;
 
@@ -2195,25 +1917,16 @@ class PurchasesController extends BaseController
                     'product_id' => $product->id,
                     'batches' => $batchesByCode[$value['productcode']] ?? [],
                 ];
-
-                if ($order->statut == 'received') {
-
-                    $product_warehouse = product_warehouse::where('deleted_at', '=', null)
-                        ->where('warehouse_id', $order->warehouse_id)
-                        ->where('product_id', $product->id)
-                        ->first();
-
-                    if ($unit && $product_warehouse) {
-                        if ($unit->operator == '/') {
-                            $product_warehouse->qte += $value['qty'] / $unit->operator_value;
-                        } else {
-                            $product_warehouse->qte += $value['qty'] * $unit->operator_value;
-                        }
-                        $product_warehouse->save();
-                    }
-                }
             }
             PurchaseDetail::insert($orderDetails);
+
+            if ($order->statut == 'received') {
+                $lines = PurchaseDetail::where('purchase_id', $order->id)->get();
+                (new PurchaseCost)->apply((float) $order->discount, (float) $order->shipping, $lines, +1);
+                $stock = new StockBatch('purchase', $order->id);
+                $this->addPurchaseStock($stock, (int) $order->warehouse_id, $lines, +1);
+                $stock->apply(['reason' => 'import']);
+            }
 
             // Pharmacy: link captured batches to the freshly inserted PurchaseDetail rows.
             $batchService = app(BatchService::class);

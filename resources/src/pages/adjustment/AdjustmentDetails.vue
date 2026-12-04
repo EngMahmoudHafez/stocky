@@ -84,6 +84,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import { useFormat } from '../../composables/useFormat';
 import { useAuthStore } from '../../stores/auth';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { dateTime } = useFormat();
@@ -107,7 +108,7 @@ async function downloadPdf() {
   try {
     await http.download(`adjustment_pdf/${adjustment.value.id || route.params.id}`, `Adjustment_${adjustment.value.Ref || route.params.id}.pdf`);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     downloadingPdf.value = false;
   }
@@ -119,7 +120,7 @@ onMounted(async () => {
     adjustment.value = data.adjustment || {};
     details.value = data.details || [];
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/adjustments');
   } finally {
     loading.value = false;

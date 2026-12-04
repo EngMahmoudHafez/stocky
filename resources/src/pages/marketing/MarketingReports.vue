@@ -18,12 +18,12 @@
     <a-card size="small" style="margin-bottom: 16px">
       <a-space wrap>
         <div>
-          <div class="filter-label">{{ $t('Date_From') }}</div>
-          <a-date-picker v-model:value="dateFrom" value-format="YYYY-MM-DD" />
+          <label class="filter-label" for="flt-pages-marketing-marketingreports-1">{{ $t('Date_From') }}</label>
+          <a-date-picker id="flt-pages-marketing-marketingreports-1" v-model:value="dateFrom" value-format="YYYY-MM-DD" />
         </div>
         <div>
-          <div class="filter-label">{{ $t('Date_To') }}</div>
-          <a-date-picker v-model:value="dateTo" value-format="YYYY-MM-DD" />
+          <label class="filter-label" for="flt-pages-marketing-marketingreports-2">{{ $t('Date_To') }}</label>
+          <a-date-picker id="flt-pages-marketing-marketingreports-2" v-model:value="dateTo" value-format="YYYY-MM-DD" />
         </div>
         <a-button type="primary" style="margin-top: 21px" :loading="loading" @click="load">
           <template #icon><SearchOutlined /></template>
@@ -99,6 +99,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import { channelLabel, plainLabel, campaignStatusColor } from './marketingVocab';
 import { exportExcel, exportPdf } from '../../lib/exporters';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 
@@ -148,7 +149,7 @@ async function load() {
     report.value = data;
     campaigns.value = data.campaigns || [];
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }
@@ -160,7 +161,7 @@ async function doExport(kind) {
     if (kind === 'xlsx') await exportExcel('marketing_report', campaignColumns.value, campaigns.value);
     else await exportPdf(t('Marketing_Reports'), campaignColumns.value, campaigns.value);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     exporting.value = null;
   }

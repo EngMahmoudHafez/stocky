@@ -123,15 +123,14 @@
       </a-table>
 
       <div class="inv-summary">
-        <!-- Summary labels hardcoded English in legacy's invoice too. -->
         <table>
-          <tr><td>Subtotal:</td><td>{{ money(subtotal) }}</td></tr>
-          <tr><td>Order Tax:</td><td>{{ money(quote.TaxNet) }}</td></tr>
+          <tr><td>{{ $t('SubTotal') }}:</td><td>{{ money(subtotal) }}</td></tr>
+          <tr><td>{{ $t('OrderTax') }}:</td><td>{{ money(quote.TaxNet) }}</td></tr>
           <tr v-if="Number(quote.discount) > 0">
-            <td>Discount:</td>
+            <td>{{ $t('Discount') }}:</td>
             <td class="neg">- {{ money(quote.discount) }}</td>
           </tr>
-          <tr><td>Shipping:</td><td>{{ money(quote.shipping) }}</td></tr>
+          <tr><td>{{ $t('Shipping') }}:</td><td>{{ money(quote.shipping) }}</td></tr>
           <tr class="grand"><td>{{ $t('Total') }}:</td><td>{{ money(quote.GrandTotal) }}</td></tr>
         </table>
       </div>
@@ -161,6 +160,7 @@ import PageHeader from '../../components/PageHeader.vue';
 import { useFormat } from '../../composables/useFormat';
 import { useAuthStore } from '../../stores/auth';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money, date, dateTime } = useFormat();
@@ -201,7 +201,7 @@ async function downloadPdf() {
   try {
     await http.download(`quote_pdf/${quote.value.id}`, `Quotation_${quote.value.Ref}.pdf`);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     downloadingPdf.value = false;
   }
@@ -221,7 +221,7 @@ function removeQuote() {
         message.success(t('Deleted_in_successfully'));
         router.push('/quotations');
       } catch (e) {
-        message.error(t('InvalidData'));
+        message.error(apiError(e));
       }
     },
   });
@@ -234,7 +234,7 @@ onMounted(async () => {
     details.value = data.details || [];
     company.value = data.company || {};
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/quotations');
   } finally {
     loading.value = false;
