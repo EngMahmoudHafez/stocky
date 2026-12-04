@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import antdComponents from './resources/build/antdComponents.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -18,7 +19,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
  * the nextSibling crash. Hashed names give cache-busting without a query.
  */
 export default defineConfig({
-    plugins: [vue()],
+    plugins: [vue(), antdComponents({ root: __dirname, srcDir: resolve(__dirname, 'resources/src') })],
     base: '/js/',
     // Root is the project root, whose `public/` is Vite's default publicDir —
     // which Vite would copy wholesale into outDir. We build INTO public/, and
