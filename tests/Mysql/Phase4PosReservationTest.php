@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Mysql;
 
+use App\Services\StockReservationService;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -123,5 +124,44 @@ class Phase4PosReservationTest extends MysqlTestCase
 
         $this->deleteJson("/api/sales/{$saleId}")->assertOk();
         $this->assertSame(5.0, $this->stock());
+    }
+
+    public function test_pos_product_list_and_changes_show_available_quantity(): void
+    {
+        $this->reserve(3);
+
+        $products = $this->getJson("/api/pos/get_products_pos?warehouse_id={$this->b['warehouse']}&stock=1&product_service=0&product_combo=0")
+            ->assertOk()->json('products');
+        $row = collect($products)->firstWhere('product_variant_id', $this->item['variant']);
+        $this->assertEquals(2, $row['qte']);
+        $this->assertEquals(2, $row['qte_sale']);
+
+        $changes = $this->getJson("/api/pos/get_products_pos_changes?warehouse_id={$this->b['warehouse']}")->assertOk()->json('products');
+        $row = collect($changes)->firstWhere('product_variant_id', $this->item['variant']);
+        $this->assertEquals(2, $row['qte']);
+    }
+
+    public function test_changes_endpoint_reports_reserve_and_release(): void
+    {
+        $changes = function () {
+            $since = now()->subMinutes(5)->toIso8601String();
+
+            return collect($this->getJson('/api/pos/get_products_pos_changes?warehouse_id='.$this->b['warehouse'].'&since='.urlencode($since))
+                ->assertOk()->json('products'))->firstWhere('product_variant_id', $this->item['variant']);
+        };
+        $order = $this->pendingOrder($this->b['client'], $this->b['warehouse'], [
+            ['product_id' => $this->item['product'], 'product_variant_id' => $this->item['variant'], 'qty' => 3, 'price' => 349],
+        ]);
+        $service = app(StockReservationService::class);
+        DB::table('product_warehouse')->update(['updated_at' => now()->subHour()]);
+        $this->assertNull($changes());
+
+        DB::transaction(fn () => $service->reserve($order, [['product_id' => $this->item['product'], 'product_variant_id' => $this->item['variant'], 'qty' => 3]],
+            [$this->b['warehouse']], $this->b['warehouse'], null));
+        $this->assertEquals(2, $changes()['qte']);
+
+        DB::table('product_warehouse')->update(['updated_at' => now()->subHour()]);
+        $service->release((int) $order->id);
+        $this->assertEquals(5, $changes()['qte']);
     }
 }

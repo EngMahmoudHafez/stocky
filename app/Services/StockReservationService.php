@@ -22,7 +22,10 @@ use Illuminate\Support\Facades\DB;
  * stock for UNPAID_GATEWAY_HOLD_MINUTES; once paid the hold has no expiry.
  * COD / wallet / card orders hold until confirmed or cancelled.
  *
- * NOTE: the branch POS does not read reservations yet.
+ * Branch sales / POS (StockService 'respect_reservations') may not sell
+ * reserved stock either, and the POS shows qte − reservations. Every change
+ * to the reservations touches the stock rows' updated_at so the POS
+ * incremental refresh (pos/get_products_pos_changes) sees it.
  */
 class StockReservationService
 {
@@ -81,6 +84,7 @@ class StockReservationService
             'updated_at' => $now,
         ], array_values($needs));
         if ($rows) {
+            $this->touchStock($rows);
             DB::table('stock_reservations')->insert($rows);
         }
 
@@ -90,6 +94,9 @@ class StockReservationService
     /** Drop every reservation of an order (cancel / confirm). */
     public function release(int $orderId): int
     {
+        $this->touchStock(DB::table('stock_reservations')->where('online_order_id', $orderId)
+            ->get(['warehouse_id', 'product_id', 'product_variant_id']));
+
         return DB::table('stock_reservations')->where('online_order_id', $orderId)->delete();
     }
 
@@ -116,7 +123,28 @@ class StockReservationService
             DB::table('stock_reservations')->whereIn('online_order_id', $paidOrderIds)->update(['expires_at' => null, 'updated_at' => now()]);
         }
 
+        $this->touchStock((clone $expired)->get(['warehouse_id', 'product_id', 'product_variant_id']));
+
         return (clone $expired)->delete();
+    }
+
+    /**
+     * Bump updated_at of the stock rows behind these reservations (POS
+     * incremental refresh). Rows in a stable order, stock rows before the
+     * reservation write — the same lock order as reserve() and StockService.
+     */
+    private function touchStock(iterable $reservations): void
+    {
+        $keys = [];
+        foreach ($reservations as $r) {
+            $r = (array) $r;
+            $vid = $r['product_variant_id'] ?? null;
+            $keys[sprintf('%010d:%010d:%010d', $r['warehouse_id'], $r['product_id'], $vid ?? 0)] = [(int) $r['warehouse_id'], (int) $r['product_id'], $vid ? (int) $vid : null];
+        }
+        ksort($keys);
+        foreach ($keys as [$warehouseId, $productId, $variantId]) {
+            $this->stockRows([$warehouseId], $productId, $variantId)->update(['updated_at' => now()]);
+        }
     }
 
     /**

@@ -37,6 +37,8 @@ use App\Services\LoyaltyException;
 use App\Services\LoyaltyService;
 use App\Services\SaleGuard;
 use App\Services\SaleStock;
+use App\Services\StockReservationService;
+use App\Services\StockService;
 use App\utils\helpers;
 use Carbon\Carbon;
 use DB;
@@ -1440,6 +1442,8 @@ class PosController extends BaseController
 
         $product_warehouse_data = $product_warehouse_query->get();
 
+        $this->showAvailableStock($product_warehouse_data, (int) $request->warehouse_id);
+
         // Live (not soft-deleted) variants of the listed rows, one query.
         $variantsById = ProductVariant::whereIn('id', $product_warehouse_data->pluck('product_variant_id')->filter()->unique()->values())
             ->where('deleted_at', null)
@@ -1706,13 +1710,19 @@ class PosController extends BaseController
 
         if (!empty($since)) {
             try {
-                $query->where('updated_at', '>', $since);
+                // `since` is our own ISO-8601 server_time ("…T10:09:55+00:00").
+                // Compared raw, MySQL applies the offset in the session time
+                // zone (or compares it as text) and same-day changes were
+                // missed. Compare in the app time zone the rows are written in;
+                // >= so a change in the same second as server_time is not lost.
+                $query->where('updated_at', '>=', Carbon::parse($since)->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s'));
             } catch (\Throwable $e) {
                 // Ignore malformed since; fall through to full warehouse read.
             }
         }
 
         $rows = $query->get();
+        $this->showAvailableStock($rows, (int) $warehouseId);
         $data = [];
         foreach ($rows as $pw) {
             $formatted = $this->formatStockRow($pw);
@@ -1725,6 +1735,31 @@ class PosController extends BaseController
             'products' => $data,
             'server_time' => $serverTime,
         ]);
+    }
+
+    /**
+     * The POS shows what it may sell: qte − stock held by pending online
+     * orders in this warehouse (in memory only, nothing is saved). With
+     * overselling on, sales ignore reservations, so plain qte is shown.
+     * Creating / releasing a reservation touches product_warehouse.updated_at
+     * (StockReservationService), so get_products_pos_changes picks it up.
+     */
+    private function showAvailableStock($rows, int $warehouseId): void
+    {
+        if ($rows->isEmpty() || StockService::oversellingAllowed()) {
+            return;
+        }
+        $reserved = app(StockReservationService::class)
+            ->reservedMap([$warehouseId], $rows->pluck('product_id')->unique()->values()->all());
+        if (! $reserved) {
+            return;
+        }
+        foreach ($rows as $row) {
+            $held = $reserved[$row->product_id.':'.($row->product_variant_id ?? 'p')] ?? 0.0;
+            if ($held > 0) {
+                $row->qte = max(0.0, (float) $row->qte - $held);
+            }
+        }
     }
 
     // Shared helper: format a product_warehouse row for stock-only responses.
