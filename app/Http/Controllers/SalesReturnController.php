@@ -211,6 +211,12 @@ class SalesReturnController extends BaseController
             $sale = $request->filled('sale_id')
                 ? Sale::whereKey((int) $request->sale_id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail()
                 : null;
+            // Phase 4 – W2-A fix: stock comes back into (and a refund leaves)
+            // the sale's branch — only for users who work in that branch.
+            $returnWarehouse = (int) ($sale ? $sale->warehouse_id : $request->warehouse_id);
+            if (! app(\App\Services\CashRegisterAccess::class)->warehouseIds($request->user('api'))->contains($returnWarehouse)) {
+                abort(403, __('sales_features.return_other_branch'));
+            }
             $calc = app(SaleReturnRules::class)->compute($sale, $lines, $request->only(['discount', 'tax_rate', 'shipping']));
 
             $order = new SaleReturn;

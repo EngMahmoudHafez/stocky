@@ -33,4 +33,5 @@ return [
     'discount_pin_password' => 'Wrong password.',
     'tier_forbidden' => 'Editing price tiers needs the system settings permission.',
     'tier_not_found' => 'This price tier does not exist.',
+    'return_other_branch' => 'You are not allowed to make a return for another branch/warehouse.',
 ];
