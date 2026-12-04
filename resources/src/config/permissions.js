@@ -1521,6 +1521,11 @@ export const PERMISSION_GROUPS = [
                 "v": "audit_log_view",
                 "l": "Audit_Log",
                 "f": "Activity log"
+            },
+            {
+                "v": "discount_approve",
+                "l": "discount_approve",
+                "f": "Approve discounts above the role limit (manager PIN)"
             }
         ]
     }

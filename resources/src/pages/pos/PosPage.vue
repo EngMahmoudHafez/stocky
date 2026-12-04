@@ -1157,6 +1157,7 @@
     :create-pos-url="exchange ? 'pos/exchange' : 'pos/create_pos'"
     :extra-payload="exchange ? exchangeRequestFields() : null"
     :online-only="!!exchange"
+    :discount-guard="discountGuard"
     @payment-success="onModernPaymentSuccess"
     @invoice-ready="onModalInvoiceReady"
   />
@@ -3888,6 +3889,8 @@ export default {
       selectedClientId: "",
       // Phase 4 – W2-A: exchange in progress (see PosExchangeModal), null for a normal sale.
       exchange: null,
+      // Phase 4 – W2-A: { limits: { line, invoice }, can_approve } from the server (cached for offline).
+      discountLimits: null,
       productsReady: false,
       uiLoadingProductId: null,
       detailLoading: false,
@@ -4432,6 +4435,7 @@ export default {
   mounted() {
     this.changeSidebarProperties();
     this.paginate_products(this.product_perPage, 0);
+    this.loadDiscountLimits();
     this.loadVehicleLookup();
     // Marker class so the global :fullscreen rules at the bottom of this
     // file only fire while POS is the active page. Without it, clicking
@@ -5418,6 +5422,9 @@ export default {
         this.product.min_price             = data.min_price || 0;
         this.product.retail_unit_price     = data.Unit_price;
         this.product.wholesale_unit_price  = data.Unit_price_wholesale;
+        // Phase 4 – W2-A: the product's own discount is not the cashier's (role limits).
+        this.product.catalogue_discount        = data.discount;
+        this.product.catalogue_discount_method = data.discount_method;
         this.product.price_type            = 'retail';
         this.product.taxe               = data.tax_price;
         this.product.tax_method         = data.tax_method;
@@ -9509,6 +9516,53 @@ export default {
     // Open the POS product-return modal (look up an existing sale, return its lines).
     openReturnModal() {
       this.$refs.posReturnModal.open();
+    },
+    // ===== Phase 4 – W2-A: discount limits per role =====
+    async loadDiscountLimits() {
+      const KEY = 'pos_discount_limits_v1';
+      try {
+        const { data } = await axios.get('discount-approvals/context');
+        this.discountLimits = data || null;
+        try { localStorage.setItem(KEY, JSON.stringify(this.discountLimits)); } catch (e) {}
+      } catch (e) {
+        try { this.discountLimits = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (err) { this.discountLimits = null; }
+      }
+    },
+    /**
+     * The cart's discount against the cashier's role limit (same rule as the
+     * server, which stays the judge): line % = cut below the cheapest
+     * catalogue price + the line discount (minus the product's own); invoice %
+     * = the order discount over the lines total. Points/promotions excluded.
+     */
+    discountGuard() {
+      const info = this.discountLimits;
+      const limits = info && info.limits;
+      if (!limits || info.can_approve || (limits.line == null && limits.invoice == null)) return null;
+      let linePct = 0;
+      let total = 0;
+      for (const d of this.details || []) {
+        total += Number(d.subtotal) || 0;
+        const price = Number(d.Unit_price) || 0;
+        const candidates = [Number(d.retail_unit_price), Number(d.wholesale_unit_price)].filter(v => v > 0);
+        const pack = this.getSelectedPack ? this.getSelectedPack(d) : null;
+        if (pack && !pack.is_default && Number(pack.price) > 0) candidates.push(Number(pack.price));
+        const base = candidates.length ? Math.min(...candidates) : price;
+        if (base <= 0) continue;
+        let discountNet = Number(d.DiscountNet) || 0;
+        const own = Number(d.catalogue_discount) || 0;
+        if (own > 0 && Math.abs((Number(d.discount) || 0) - own) <= 0.001
+          && String(d.discount_Method || '2') === String(d.catalogue_discount_method || '2')) {
+          discountNet = 0;
+        }
+        linePct = Math.max(linePct, (Math.max(0, base - price) + discountNet) / base * 100);
+      }
+      const value = Number(this.sale.discount) || 0;
+      const invoicePct = value <= 0 ? 0
+        : (String(this.sale.discount_Method || '2') === '1' ? value : (total > 0 ? value / total * 100 : 100));
+      const round = n => Math.round(n * 100) / 100;
+      const over = (limits.line != null && linePct > Number(limits.line) + 0.01)
+        || (limits.invoice != null && invoicePct > Number(limits.invoice) + 0.01);
+      return { over, linePct: round(linePct), invoicePct: round(Math.min(invoicePct, 100)) };
     },
     // ===== Phase 4 – W2-A: exchange (استبدال) =====
     openExchangeModal() {

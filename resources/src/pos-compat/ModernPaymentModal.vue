@@ -315,6 +315,8 @@
         </button>
       </div>
     </b-modal>
+    <!-- Phase 4 – W2-A: manager PIN for a discount above the role limit. -->
+    <discount-approval-modal ref="discountApproval" />
   </div>
 </template>
 
@@ -326,9 +328,10 @@ import { posCompatComponents } from "./components";
 import Util from "./util";
 import { serverMessage } from "./serverError";
 import { getPriceDecimals } from "./priceFormat";
+import DiscountApprovalModal from "./DiscountApprovalModal.vue";
 import { receiptFontHeadTags, whenPrintFontsReady } from "../lib/receiptFont";
 export default {
-  components: { ...posCompatComponents },
+  components: { ...posCompatComponents, DiscountApprovalModal },
   name: 'ModernPaymentModal',
   props: {
     paymentMethods: { type: Array, default: () => [] },
@@ -356,6 +359,10 @@ export default {
     extraPayload: { type: Object, default: null },
     // Exchanges need the server (no offline queue).
     onlineOnly: { type: Boolean, default: false },
+    // Phase 4 – W2-A: () => ({ over, linePct, invoicePct }) — the cart's discount
+    // against the cashier's role limit, to ask a manager before submitting
+    // (and to block an over-limit sale while offline).
+    discountGuard: { type: Function, default: null },
     // Optional Stripe publishable key (to mirror old POS behavior)
     stripeKey: { type: String, default: '' },
     // Optional: when paying from a loaded draft sale
@@ -401,7 +408,9 @@ export default {
         notes: ''
       },
       // Selected customer's wallet balance (null until fetched).
-      walletBalance: null
+      walletBalance: null,
+      // Phase 4 – W2-A: single-use manager approval for this checkout.
+      discountApprovalToken: null
     };
   },
   watch: {
@@ -969,6 +978,7 @@ export default {
           draft_sale_id: this.draftSaleId || null,
           sale_uuid: saleUuid || null,
           promotion_code: this.promotionCode || null,
+          ...(this.discountApprovalToken ? { discount_approval_token: this.discountApprovalToken } : {}),
           ...(this.extraPayload || {})
         };
 
@@ -998,8 +1008,34 @@ export default {
         this.paymentProcessing = false;
         this.isSubmitting = false;
         if (typeof NProgress !== 'undefined') NProgress.done();
+        if (await this.retryWithDiscountApproval(e)) return;
         this.makeToast('danger', this.saleError(e), this.$t ? this.$t('Failed') : 'Failed');
       }
+    },
+
+    // Phase 4 – W2-A: manager approval for a discount above the role limit.
+    async askDiscountApproval(need, message = '') {
+      const modal = this.$refs.discountApproval;
+      if (!modal) return null;
+      const token = await modal.request({
+        linePct: need.line_pct || 0,
+        invoicePct: need.invoice_pct || 0,
+        warehouseId: this.warehouseId || null,
+        message,
+      });
+      if (token) this.discountApprovalToken = token;
+      return token;
+    },
+    /** The server refused the discount: ask a manager, then submit again (same sale_uuid). */
+    async retryWithDiscountApproval(error) {
+      const data = error && error.response && error.response.data;
+      const need = data && data.approval_required;
+      if (!need) return false;
+      this.discountApprovalToken = null;
+      const token = await this.askDiscountApproval(need, data.message || '');
+      if (!token) return true;
+      await this.CreatePOS();
+      return true;
     },
 
     // The server's reason (no open shift, not enough stock, total changed,
@@ -1016,6 +1052,24 @@ export default {
       }
 
       const saleUuid = this.ensureSaleUuid();
+
+      // Phase 4 – W2-A: discount above the role limit → manager approval first
+      // (offline: blocked, the server would refuse it at sync).
+      const discountCheck = this.discountGuard ? this.discountGuard() : null;
+      if (discountCheck && discountCheck.over && !this.discountApprovalToken) {
+        const online = this.isOnline !== false
+          ? true
+          : ((typeof window === 'undefined' || !window.navigator) ? true : window.navigator.onLine !== false);
+        if (!online) {
+          if (typeof NProgress !== 'undefined') NProgress.done();
+          this.makeToast('warning', this.$t('Discount_offline_blocked'), this.$t('Warning'));
+          return;
+        }
+        if (typeof NProgress !== 'undefined') NProgress.done();
+        const token = await this.askDiscountApproval({ line_pct: discountCheck.linePct, invoice_pct: discountCheck.invoicePct });
+        if (!token) return;
+        return this.CreatePOS();
+      }
 
       // Basic validations: allow 0 total only if exactly one payment line
       const zeroTotal = this.totalPaid <= 0;
@@ -1106,6 +1160,7 @@ export default {
           // Kitchen routing: only 'send' creates a kitchen ticket on the server (and only
           // when the feature is enabled). 'none' / 'later' leave the sales flow untouched.
           kitchen_action: this.kitchenEnabled ? this.kitchenAction : 'none',
+          ...(this.discountApprovalToken ? { discount_approval_token: this.discountApprovalToken } : {}),
           ...(this.extraPayload || {})
         };
       };
@@ -1208,6 +1263,7 @@ export default {
         if (typeof NProgress !== 'undefined') NProgress.done();
         this.paymentProcessing = false;
         this.isSubmitting = false;
+        if (await this.retryWithDiscountApproval(error)) return;
         const isNetworkError = !error.response || error.message === 'Network Error';
         // In this non-card branch, true offline handling is already covered by the
         // explicit (!isOnline && !usingCard) path above. Here we are effectively
@@ -1271,6 +1327,7 @@ export default {
       this.isCardInputComplete = false;
       this.isSubmitting = false;
       this.currentSaleUuid = null;
+      this.discountApprovalToken = null;
     },
     openModal(data = {}) {
       if (data.id) {

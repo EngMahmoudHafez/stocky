@@ -31,6 +31,19 @@
               </a-form-item>
             </a-col>
           </a-row>
+          <!-- Phase 4 – W2-A: discount limits (empty = no limit; above it a manager approves with a PIN). -->
+          <a-row :gutter="16" style="margin-top: 12px">
+            <a-col :xs="24" :md="12">
+              <a-form-item :label="$t('Role_max_line_discount')" :extra="$t('Role_discount_limit_hint')" style="margin-bottom: 0">
+                <a-input-number v-model:value="role.max_line_discount_pct" :min="0" :max="100" :step="1" addon-after="%" style="width: 100%" :placeholder="$t('No_limit')" />
+              </a-form-item>
+            </a-col>
+            <a-col :xs="24" :md="12">
+              <a-form-item :label="$t('Role_max_invoice_discount')" style="margin-bottom: 0">
+                <a-input-number v-model:value="role.max_invoice_discount_pct" :min="0" :max="100" :step="1" addon-after="%" style="width: 100%" :placeholder="$t('No_limit')" />
+              </a-form-item>
+            </a-col>
+          </a-row>
         </a-form>
       </a-card>
 
@@ -182,7 +195,14 @@ async function submit() {
     return;
   }
   submitting.value = true;
-  const payload = { role: role.value, permissions: permissions.value };
+  const payload = {
+    role: {
+      ...role.value,
+      max_line_discount_pct: role.value.max_line_discount_pct ?? null,
+      max_invoice_discount_pct: role.value.max_invoice_discount_pct ?? null,
+    },
+    permissions: permissions.value,
+  };
   try {
     if (isEdit) {
       await http.put(`roles/${id}`, payload);

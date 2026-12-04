@@ -123,6 +123,7 @@
         </div>
       </div>
     </b-modal>
+    <discount-approval-modal ref="discountApproval" />
   </div>
 </template>
 
@@ -133,10 +134,11 @@ import { bvToast } from "./bv";
 import { posCompatComponents } from "./components";
 import { getPriceDecimals } from "./priceFormat";
 import { serverMessage } from "./serverError";
+import DiscountApprovalModal from "./DiscountApprovalModal.vue";
 
 export default {
   name: "PosExchangeModal",
-  components: { ...posCompatComponents },
+  components: { ...posCompatComponents, DiscountApprovalModal },
   props: {
     warehouseId: { type: [Number, String], default: "" },
     currency: { type: String, default: "" },
@@ -253,9 +255,26 @@ export default {
       }
       this.busy = true;
       try {
-        const r = await axios.post("pos/exchange", body);
-        this.$emit("done", { response: r.data, payload: body });
-        this.hide();
+        // A discount on the new pieces above the role limit: a manager
+        // approves with their PIN, then the same exchange is sent again.
+        for (;;) {
+          try {
+            const r = await axios.post("pos/exchange", body);
+            this.$emit("done", { response: r.data, payload: body });
+            this.hide();
+            return;
+          } catch (e) {
+            const data = e && e.response && e.response.data;
+            const need = data && data.approval_required;
+            if (!need) throw e;
+            const token = await this.$refs.discountApproval.request({
+              linePct: need.line_pct, invoicePct: need.invoice_pct,
+              warehouseId: this.settle.payload && this.settle.payload.warehouse_id, message: data.message,
+            });
+            if (!token) return;
+            body.discount_approval_token = token;
+          }
+        }
       } catch (e) {
         this.toast("danger", serverMessage(e, this.$t("InvalidData")));
       } finally {

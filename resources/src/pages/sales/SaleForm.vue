@@ -407,6 +407,8 @@
     </a-modal>
 
     <QuickAddParty v-model:open="quickAddClientOpen" type="client" @created="onClientCreated" />
+    <!-- Phase 4 – W2-A: manager PIN for a discount above the role limit. -->
+    <DiscountApprovalModal ref="discountApproval" />
   </div>
 </template>
 
@@ -454,6 +456,7 @@ import BatchAllocator from '../../components/BatchAllocator.vue';
 import ProductScanModal from '../../components/ProductScanModal.vue';
 import ProductSearchSelect from '../../components/ProductSearchSelect.vue';
 import ClientSearchSelect from '../../components/ClientSearchSelect.vue';
+import DiscountApprovalModal from '../../pos-compat/DiscountApprovalModal.vue';
 import { useFormat } from '../../composables/useFormat';
 import { useAuthStore } from '../../stores/auth';
 import { recomputeLine, computeTotals } from '../../lib/lineCalc';
@@ -1181,6 +1184,10 @@ function detailsPayload() {
   }));
 }
 
+// Phase 4 – W2-A: single-use manager approval for a discount above the role limit.
+const discountApproval = ref(null);
+const discountApprovalToken = ref(null);
+
 async function submit() {
   if (!validateForm()) return;
   submitting.value = true;
@@ -1201,6 +1208,7 @@ async function submit() {
     details: detailsPayload(),
     discount_from_points: pointsState.value.discount_from_points,
     used_points: pointsState.value.used_points,
+    ...(discountApprovalToken.value ? { discount_approval_token: discountApprovalToken.value } : {}),
   };
 
   try {
@@ -1241,8 +1249,23 @@ async function submit() {
       });
       message.success(t('Successfully_Created'));
     }
+    discountApprovalToken.value = null;
     router.push('/sales');
   } catch (e) {
+    const need = e?.data?.approval_required;
+    if (need && discountApproval.value) {
+      discountApprovalToken.value = null;
+      submitting.value = false;
+      const token = await discountApproval.value.request({
+        linePct: need.line_pct, invoicePct: need.invoice_pct,
+        warehouseId: sale.value.warehouse_id, message: e?.data?.message,
+      });
+      if (token) {
+        discountApprovalToken.value = token;
+        return submit();
+      }
+      return;
+    }
     const errors = e?.data?.errors;
     if (errors) Object.values(errors).flat().forEach(msg => message.error(String(msg)));
     else message.error(e?.data?.message || t('InvalidData'));
