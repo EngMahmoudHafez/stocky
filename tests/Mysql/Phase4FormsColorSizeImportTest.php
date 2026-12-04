@@ -114,6 +114,22 @@ class Phase4FormsColorSizeImportTest extends MysqlTestCase
         $this->assertSame(0, DB::table('products')->whereIn('code', ['T-1', 'J-1', 'J-2', 'J-3'])->count());
     }
 
+    /** The upload XHR sends no X-Locale header, so the form carries the UI language. */
+    public function test_row_errors_follow_the_language_sent_with_the_upload(): void
+    {
+        $this->retailBasics();
+        $this->signIn($this->owner());
+        $rows = [['جاكيت', 'J-1', 'تيشيرتات', 'كرتونة', '', 'أسود', 'M', '', 150, 349, null, null, null]];
+
+        $ar = $this->post('/api/products/import/color-size', ['products' => $this->xlsx($rows), 'locale' => 'ar'], ['Accept' => 'application/json', 'Accept-Language' => 'en-US'])
+            ->assertStatus(422);
+        $this->assertMatchesRegularExpression('/^سطر 2:/u', $ar->json('errors.file.0'));
+
+        $en = $this->post('/api/products/import/color-size', ['products' => $this->xlsx($rows), 'locale' => 'en'], ['Accept' => 'application/json', 'Accept-Language' => 'ar'])
+            ->assertStatus(422);
+        $this->assertMatchesRegularExpression('/^Row 2:/', $en->json('errors.file.0'));
+    }
+
     public function test_variant_code_must_be_unique_in_file_and_database(): void
     {
         $b = $this->retailBasics();

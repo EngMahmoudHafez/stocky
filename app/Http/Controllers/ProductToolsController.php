@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Imports\ProductImport;
+use App\Models\Language;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use Excel;
@@ -127,6 +128,12 @@ class ProductToolsController extends Controller
     public function importColorSize(Request $request)
     {
         $this->authorizeForUser($request->user('api'), 'product_import', Product::class);
+        // The multipart upload carries no X-Locale header, so the form sends
+        // the UI language; the per-row errors must reach the user in it.
+        $locale = strtolower((string) $request->input('locale'));
+        if (in_array($locale, Language::SUPPORTED_LOCALES, true)) {
+            app()->setLocale($locale);
+        }
         $request->validate(['products' => 'required|file|mimes:xls,xlsx|max:20480']);
         @set_time_limit(600);
 

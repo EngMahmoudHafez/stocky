@@ -359,6 +359,8 @@ async function submit() {
     fd.append('products', file.value);
     const typeMap = { single: 'is_single', variant: 'is_variant', service: 'is_service' };
     fd.append('type', typeMap[importType.value] || 'is_single');
+    // uploadForm sends no X-Locale header; the colour/size importer reads this.
+    if (document.documentElement.lang) fd.append('locale', document.documentElement.lang);
 
     let endpoint = singleEndpoint;
     if (importType.value === 'variant') endpoint = variantEndpoint;
