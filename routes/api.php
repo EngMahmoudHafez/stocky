@@ -1620,6 +1620,13 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     // Phase 4 – W1-A
     Route::get('count_stock/{id}/download', 'ProductsController@download_count_stock')->whereNumber('id');
 
+    // Phase 4 – W1-C (invoice forms & product UX)
+    Route::get('search_clients', [\App\Http\Controllers\ClientSearchController::class, 'search']);
+    Route::get('product_tools/limits', [\App\Http\Controllers\ProductToolsController::class, 'limits']);
+    Route::post('product_tools/bulk_prices/preview', [\App\Http\Controllers\ProductToolsController::class, 'bulkPricesPreview']);
+    Route::post('product_tools/bulk_prices/apply', [\App\Http\Controllers\ProductToolsController::class, 'bulkPricesApply']);
+    Route::post('products/import/color-size', [\App\Http\Controllers\ProductToolsController::class, 'importColorSize']);
+
 });
 
 // NEW FEATURE - SAFE ADDITION: Accounting V2 (isolated routes)

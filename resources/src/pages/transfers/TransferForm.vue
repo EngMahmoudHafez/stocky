@@ -44,15 +44,14 @@
 
       <a-card size="small" style="margin-bottom: 16px">
         <div style="display: flex; gap: 8px; margin-bottom: 16px">
-          <a-select
-            v-model:value="searchValue"
-            show-search
-            :filter-option="filterProduct"
+          <ProductSearchSelect
+            :warehouse-id="transfer.from_warehouse"
+            :params="pickerParams"
+            stock-field="qte"
             :placeholder="$t('Scan_Search_Product_by_Code_Name')"
-            style="flex: 1"
-            :options="productOptions"
             :disabled="!transfer.from_warehouse"
-            @select="onProductPicked"
+            @pick="onProductPicked"
+            @scan="onScan"
           />
           <ProductScanModal :disabled="!transfer.from_warehouse" @scan="onScan" />
         </div>
@@ -188,9 +187,10 @@ import { DeleteOutlined } from '@ant-design/icons-vue';
 import dayjs from 'dayjs';
 import PageHeader from '../../components/PageHeader.vue';
 import ProductScanModal from '../../components/ProductScanModal.vue';
+import ProductSearchSelect from '../../components/ProductSearchSelect.vue';
 import { useFormat } from '../../composables/useFormat';
 import { recomputeCostLine, computeSimpleTotals } from '../../lib/lineCalc';
-import { resolveScan } from '../../lib/scanMatch';
+import { lookupScan } from '../../lib/productSearch';
 import http from '../../lib/http';
 import { receiptStatusLabel } from './receiptStatus';
 import { apiError } from '../../lib/apiError';
@@ -208,15 +208,10 @@ const submitting = ref(false);
 
 const warehouses = ref([]);
 const toWarehouses = ref([]);
-const products = ref([]);
 const lines = ref([]);
 const usesReceiving = computed(() => isEdit.value
   ? Boolean(transfer.value.receipt_status)
   : !lines.value.some(line => line.is_batch_tracked));
-// `null`, never `undefined`: antd's Select falls back to its own internal
-// selection whenever the bound value is undefined, so clearing it that way
-// leaves the last picked product on screen instead of the placeholder.
-const searchValue = ref(null);
 let nextDetailId = 1;
 
 const transfer = ref({
@@ -234,25 +229,13 @@ const warehouseOptions = computed(() => warehouses.value.map(w => ({ value: w.id
 const toWarehouseOptions = computed(() =>
   (toWarehouses.value.length ? toWarehouses.value : warehouses.value).map(w => ({ value: w.id, label: w.name }))
 );
+// Same filters the full list used; the picker adds search/limit.
+const productParams = { stock: 1, product_service: 0, product_combo: 1 };
 // Transfers move existing stock, so zero-stock products are hidden — unless
 // the global Allow Overselling switch is on, which lifts stock limits in every
-// transaction. Filtered here (not at fetch time) so it reacts to the async
-// settings load; `value` keeps the ORIGINAL index into `products`.
-const productOptions = computed(() =>
-  products.value
-    .map((p, i) => ({ p, i }))
-    .filter(({ p }) => oversellingAllowed.value || Number(p.qte) > 0)
-    .map(({ p, i }) => ({ value: i, label: `${p.code} — ${p.name} (${p.qte ?? ''})` }))
-);
-
-// A variant's label carries the VARIANT code, so also match the parent
-// product's code — otherwise typing the main code finds none of its variants.
-function filterProduct(input, option) {
-  const p = products.value[option.value];
-  return `${option.label} ${p?.product_code ?? ''}`
-    .toLowerCase()
-    .includes(String(input).toLowerCase());
-}
+// transaction. Asked of the server (only_in_stock) so the search limit is
+// spent on rows that can actually move; reacts to the async settings load.
+const pickerParams = computed(() => ({ ...productParams, only_in_stock: oversellingAllowed.value ? 0 : 1 }));
 
 const totals = computed(() =>
   computeSimpleTotals(lines.value, {
@@ -271,50 +254,40 @@ const lineColumns = computed(() => [
   { title: t('Action'), key: 'actions', width: 70, align: 'center' },
 ]);
 
-async function loadProducts() {
-  if (!transfer.value.from_warehouse) return;
-  try {
-    // Full list kept here; productOptions/onScan hide zero-stock rows unless
-    // overselling is allowed (the endpoint's stock=1 clause passes them through).
-    products.value = await http.get(
-      `get_Products_by_warehouse/${transfer.value.from_warehouse}`,
-      { stock: 1, product_service: 0, product_combo: 1 }
-    ) || [];
-  } catch (e) {
-    products.value = [];
-    message.error(apiError(e));
-  }
-}
-
 function onFromWarehouseChange() {
   lines.value = [];
-  loadProducts();
 }
 
-// Camera / handheld scan: legacy transfer search() shares the sale form's
-// weighing-scale handling, so match the same way and apply any embedded weight.
+// Camera / handheld scan (and Enter on a typed code): legacy transfer search()
+// shares the sale form's weighing-scale handling, so match the same way (on
+// the server) and apply any embedded weight.
 async function onScan(code) {
-  const hit = resolveScan(products.value, code, { weighing: true });
+  let hit = null;
+  try {
+    // Without only_in_stock, so an empty row says "low stock", not "not found".
+    hit = await lookupScan(transfer.value.from_warehouse, productParams, code, { weighing: true });
+  } catch (e) {
+    message.error(apiError(e));
+    return;
+  }
   if (!hit) {
     message.warning(t('Product_Not_Found'));
     return;
   }
-  const p = products.value[hit.idx];
+  const p = hit.product;
   // Same rule as the search dropdown: no zero-stock scans unless overselling is on.
-  if (p && !oversellingAllowed.value && !(Number(p.qte) > 0)) {
+  if (!oversellingAllowed.value && !(Number(p.qte) > 0)) {
     message.warning(t('LowStock'));
     return;
   }
-  await onProductPicked(hit.idx);
-  if (hit.weight != null && p) {
+  await onProductPicked(p);
+  if (hit.weight != null) {
     const line = lines.value.find(l => l.product_id === p.id);
     if (line) setQty(line, hit.weight);
   }
 }
 
-async function onProductPicked(idx) {
-  searchValue.value = null;
-  const p = products.value[idx];
+async function onProductPicked(p) {
   if (!p) return;
   const variantId = p.product_variant_id ?? 0;
 
@@ -497,7 +470,6 @@ onMounted(async () => {
         recomputeCostLine(line);
         return line;
       });
-      await loadProducts();
     } else {
       const data = await http.get('transfers/create');
       warehouses.value = data.warehouses || [];

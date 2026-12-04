@@ -34,15 +34,13 @@
 
       <a-card size="small" style="margin-bottom: 16px">
         <div style="display: flex; gap: 8px; margin-bottom: 16px">
-          <a-select
-            v-model:value="searchValue"
-            show-search
-            :filter-option="filterProduct"
+          <ProductSearchSelect
+            :warehouse-id="adjustment.warehouse_id"
+            :params="productParams"
             :placeholder="$t('Scan_Search_Product_by_Code_Name')"
-            style="flex: 1"
-            :options="productOptions"
             :disabled="!adjustment.warehouse_id"
-            @select="onProductPicked"
+            @pick="onProductPicked"
+            @scan="onScan"
           />
           <ProductScanModal :disabled="!adjustment.warehouse_id" @scan="onScan" />
         </div>
@@ -130,7 +128,8 @@ import { DeleteOutlined } from '@ant-design/icons-vue';
 import dayjs from 'dayjs';
 import PageHeader from '../../components/PageHeader.vue';
 import ProductScanModal from '../../components/ProductScanModal.vue';
-import { resolveScan } from '../../lib/scanMatch';
+import ProductSearchSelect from '../../components/ProductSearchSelect.vue';
+import { lookupScan } from '../../lib/productSearch';
 import http from '../../lib/http';
 import { apiError } from '../../lib/apiError';
 
@@ -145,12 +144,7 @@ const loadingRecord = ref(true);
 const submitting = ref(false);
 
 const warehouses = ref([]);
-const products = ref([]);
 const lines = ref([]);
-// `null`, never `undefined`: antd's Select falls back to its own internal
-// selection whenever the bound value is undefined, so clearing it that way
-// leaves the last picked product on screen instead of the placeholder.
-const searchValue = ref(null);
 let nextDetailId = 1;
 
 const adjustment = ref({
@@ -160,18 +154,7 @@ const adjustment = ref({
 });
 
 const warehouseOptions = computed(() => warehouses.value.map(w => ({ value: w.id, label: w.name })));
-const productOptions = computed(() =>
-  products.value.map((p, i) => ({ value: i, label: `${p.code} — ${p.name}` }))
-);
 
-// A variant's label carries the VARIANT code, so also match the parent
-// product's code — otherwise typing the main code finds none of its variants.
-function filterProduct(input, option) {
-  const p = products.value[option.value];
-  return `${option.label} ${p?.product_code ?? ''}`
-    .toLowerCase()
-    .includes(String(input).toLowerCase());
-}
 
 const lineColumns = computed(() => [
   { title: t('ProductName'), key: 'product' },
@@ -181,38 +164,31 @@ const lineColumns = computed(() => [
   { title: t('Action'), key: 'actions', width: 70, align: 'center' },
 ]);
 
-async function loadProducts() {
-  if (!adjustment.value.warehouse_id) return;
-  try {
-    products.value = await http.get(
-      `get_Products_by_warehouse/${adjustment.value.warehouse_id}`,
-      { stock: 0, product_service: 0, product_combo: 1 }
-    ) || [];
-  } catch (e) {
-    products.value = [];
-    message.error(apiError(e));
-  }
-}
+// Same filters the full list used; the picker adds search/limit.
+const productParams = computed(() => ({ stock: 0, product_service: 0, product_combo: 1 }));
 
 function onWarehouseChange() {
   lines.value = [];
-  loadProducts();
 }
 
 // Camera / handheld scan: match the code exactly (code or barcode) and add the
 // single matching product, as legacy's adjustment search() did.
-function onScan(code) {
-  const hit = resolveScan(products.value, code);
+async function onScan(code) {
+  let hit = null;
+  try {
+    hit = await lookupScan(adjustment.value.warehouse_id, productParams.value, code);
+  } catch (e) {
+    message.error(apiError(e));
+    return;
+  }
   if (!hit) {
     message.warning(t('Product_Not_Found'));
     return;
   }
-  onProductPicked(hit.idx);
+  onProductPicked(hit.product);
 }
 
-async function onProductPicked(idx) {
-  searchValue.value = null;
-  const p = products.value[idx];
+async function onProductPicked(p) {
   if (!p) return;
   const variantId = p.product_variant_id ?? 0;
 
@@ -354,7 +330,6 @@ onMounted(async () => {
         is_batch_tracked: !!d.is_batch_tracked,
         batches: Array.isArray(d.batches) ? d.batches : [],
       }));
-      await loadProducts();
     } else {
       const data = await http.get('adjustments/create');
       warehouses.value = data.warehouses || [];

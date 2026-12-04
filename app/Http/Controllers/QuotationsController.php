@@ -914,7 +914,7 @@ class QuotationsController extends BaseController
             $warehouses = Warehouse::where('deleted_at', '=', null)->whereIn('id', $warehouses_id)->get(['id', 'name']);
         }
 
-        $clients = Client::where('deleted_at', '=', null)->get(['id', 'name']);
+        $clients = \App\Services\ClientLookup::formList($request);
         $quotation_with_stock = Setting::where('deleted_at', '=', null)->first()->quotation_with_stock;
 
         return response()->json([
@@ -1117,7 +1117,7 @@ class QuotationsController extends BaseController
             $warehouses = Warehouse::where('deleted_at', '=', null)->whereIn('id', $warehouses_id)->get(['id', 'name']);
         }
 
-        $clients = Client::where('deleted_at', '=', null)->get(['id', 'name']);
+        $clients = \App\Services\ClientLookup::formList($request, $Quotation->client_id);
 
         return response()->json([
             'details' => $details,
