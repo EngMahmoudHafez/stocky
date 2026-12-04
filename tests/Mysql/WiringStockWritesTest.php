@@ -41,4 +41,31 @@ class WiringStockWritesTest extends MysqlTestCase
             'document_type' => 'opening_stock', 'document_id' => $productId, 'quantity' => 7, 'quantity_after' => 7]);
         $this->assertSame(1, DB::table('stock_movements')->where('product_id', $productId)->count());
     }
+
+    public function test_set_balance_moves_the_difference_and_logs_it(): void
+    {
+        $item = $this->stockedVariant($this->b['warehouse'], $this->b['unit'], 10);
+        $stock = app(\App\Services\StockService::class);
+
+        DB::transaction(fn () => $stock->setBalance($this->b['warehouse'], $item['product'], $item['variant'], 4, 'woocommerce_sync', 99));
+        DB::transaction(fn () => $stock->setBalance($this->b['warehouse'], $item['product'], $item['variant'], 4, 'woocommerce_sync', 99));
+
+        $this->assertSame(4.0, $this->stockOf($item['product'], $item['variant'], $this->b['warehouse']));
+        $this->assertDatabaseHas('stock_movements', ['product_id' => $item['product'], 'document_type' => 'woocommerce_sync', 'quantity' => -6, 'quantity_after' => 4]);
+        $this->assertSame(1, DB::table('stock_movements')->where('product_id', $item['product'])->count()); // nothing to move the 2nd time
+    }
+
+    public function test_shopify_stock_pull_is_a_recorded_movement(): void
+    {
+        $item = $this->stockedVariant($this->b['warehouse'], $this->b['unit'], 10);
+        $store = new \App\Models\ShopifyStore(['shop_domain' => 'eleraky-test.myshopify.com', 'access_token' => 'x', 'api_version' => '2024-01']);
+        $link = new \App\Models\ShopifyLink(['entity_type' => 'variant', 'local_id' => $item['variant']]);
+        $link->entity_type = 'variant';
+        $link->local_id = $item['variant'];
+
+        (new \App\Services\Shopify\SyncService($store))->writeLocalStock($link, $this->b['warehouse'], 13);
+
+        $this->assertSame(13.0, $this->stockOf($item['product'], $item['variant'], $this->b['warehouse']));
+        $this->assertDatabaseHas('stock_movements', ['product_variant_id' => $item['variant'], 'document_type' => 'shopify_sync', 'quantity' => 3, 'quantity_after' => 13]);
+    }
 }

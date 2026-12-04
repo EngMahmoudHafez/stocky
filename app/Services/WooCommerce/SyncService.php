@@ -274,8 +274,10 @@ class SyncService
                     }
                     $pw = $pwQuery->first();
                     if ($pw && $unit) {
-                        $pw->qte = max(0, ((float) $pw->qte) + $addQ);
-                        $pw->save();
+                        // Locked + logged (stock_movements); no clamp at 0: the ledger must add up.
+                        app(\App\Services\StockService::class)->move((int) $sale->warehouse_id, (int) $d->product_id,
+                            $d->product_variant_id ? (int) $d->product_variant_id : null, $addQ, 'woocommerce_sale', (int) $sale->id,
+                            ['allow_negative' => true, 'reason' => 'WooCommerce order reversed']);
                     }
                 }
             }
@@ -714,12 +716,11 @@ class SyncService
 
                                     $unit = $adj['unit'];
                                     if ($pw && $unit) {
-                                        if ($unit->operator === '/') {
-                                            $pw->qte -= $adj['qty'] / (float) $unit->operator_value;
-                                        } else {
-                                            $pw->qte -= $adj['qty'] * (float) $unit->operator_value;
-                                        }
-                                        $pw->save();
+                                        // Locked + logged; an order already taken on WooCommerce is never refused here.
+                                        $stockService = app(\App\Services\StockService::class);
+                                        $stockService->move((int) $warehouseId, (int) $adj['product_id'], $adj['product_variant_id'] ? (int) $adj['product_variant_id'] : null,
+                                            -$stockService->toBaseUnits((float) $adj['qty'], $unit), 'woocommerce_sale', (int) $sale->id,
+                                            ['allow_negative' => true, 'reason' => 'WooCommerce order import']);
                                     }
                                 }
                             }
@@ -1087,12 +1088,11 @@ class SyncService
 
                         $unit = $adj['unit'];
                         if ($pw && $unit) {
-                            if ($unit->operator === '/') {
-                                $pw->qte -= $adj['qty'] / (float) $unit->operator_value;
-                            } else {
-                                $pw->qte -= $adj['qty'] * (float) $unit->operator_value;
-                            }
-                            $pw->save();
+                            // Locked + logged; an order already taken on WooCommerce is never refused here.
+                            $stockService = app(\App\Services\StockService::class);
+                            $stockService->move((int) $warehouseId, (int) $adj['product_id'], $adj['product_variant_id'] ? (int) $adj['product_variant_id'] : null,
+                                -$stockService->toBaseUnits((float) $adj['qty'], $unit), 'woocommerce_sale', (int) $sale->id,
+                                ['allow_negative' => true, 'reason' => 'WooCommerce order import']);
                         }
                     }
                 }
@@ -2627,23 +2627,10 @@ class SyncService
                     // Apply stock qty to DEFAULT warehouse (if Woo provides it)
                     $qty = $v['stock_quantity'] ?? null;
                     if ($qty !== null && $qty !== '' && is_numeric($qty)) {
-                        $qtyF = (float) $qty;
-                        $pw = product_warehouse::whereNull('deleted_at')
-                            ->where('product_id', (int) $product->id)
-                            ->where('warehouse_id', (int) $defaultWarehouseId)
-                            ->where('product_variant_id', (int) $pv->id)
-                            ->first();
-                        if (!$pw) {
-                            $pw = new product_warehouse();
-                            $pw->product_id = (int) $product->id;
-                            $pw->warehouse_id = (int) $defaultWarehouseId;
-                            $pw->product_variant_id = (int) $pv->id;
-                        }
-                        $pw->qte = $qtyF;
-                        if (property_exists($pw, 'manage_stock')) {
-                            $pw->manage_stock = 1;
-                        }
-                        $pw->save();
+                        // WooCommerce's quantity becomes the balance: the difference is
+                        // moved through StockService (locked + logged).
+                        app(\App\Services\StockService::class)->setBalance((int) $defaultWarehouseId, (int) $product->id, (int) $pv->id,
+                            (float) $qty, 'woocommerce_sync', (int) $product->id, ['reason' => 'WooCommerce stock pull']);
                     }
                 }, 3);
             }
@@ -3092,23 +3079,9 @@ class SyncService
                         // Stock (default warehouse)
                         $qty = $wp['stock_quantity'] ?? null;
                         if ($qty !== null && $qty !== '') {
-                            $qtyF = (float) $qty;
-                            $pw = product_warehouse::whereNull('deleted_at')
-                                ->where('product_id', (int) $product->id)
-                                ->where('warehouse_id', (int) $defaultWarehouseId)
-                                ->whereNull('product_variant_id')
-                                ->first();
-                            if (!$pw) {
-                                $pw = new product_warehouse();
-                                $pw->product_id = (int) $product->id;
-                                $pw->warehouse_id = (int) $defaultWarehouseId;
-                                $pw->product_variant_id = null;
-                            }
-                            $pw->qte = $qtyF;
-                            if (property_exists($pw, 'manage_stock')) {
-                                $pw->manage_stock = 1;
-                            }
-                            $pw->save();
+                            // WooCommerce's quantity becomes the balance (locked + logged).
+                            app(\App\Services\StockService::class)->setBalance((int) $defaultWarehouseId, (int) $product->id, null,
+                                (float) $qty, 'woocommerce_sync', (int) $product->id, ['reason' => 'WooCommerce stock pull']);
                         }
 
                         $isNew ? $created++ : $updated++;

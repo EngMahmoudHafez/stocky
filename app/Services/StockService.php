@@ -83,6 +83,24 @@ final class StockService
     }
 
     /**
+     * Make the balance equal $target (stock pulled from an external channel,
+     * counts): the difference from the locked current balance is moved and
+     * logged like any other movement. Never refused for going negative.
+     *
+     * @return float  balance after
+     */
+    public function setBalance(int $warehouseId, int $productId, ?int $variantId, float $target, string $documentType, ?int $documentId = null, array $options = []): float
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new \LogicException('StockService::setBalance() must run inside a DB transaction.');
+        }
+        $row = $this->lockedRow($warehouseId, $productId, $variantId);
+        $current = $row ? (float) $row->qte : 0.0;
+
+        return $this->move($warehouseId, $productId, $variantId, round($target - $current, 4), $documentType, $documentId, ['allow_negative' => true] + $options);
+    }
+
+    /**
      * Convert a document quantity to base units: a sale/purchase unit with
      * operator '*' (box of 12) multiplies, '/' (gram of a kg) divides; a
      * pack multiplies on top.
