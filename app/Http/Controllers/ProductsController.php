@@ -2016,7 +2016,7 @@ class ProductsController extends BaseController
         WarehouseAccess::authorize($request->user('api'), $id);
 
         $data = [];
-        $product_warehouse_data = product_warehouse::with('warehouse', 'product', 'productVariant')
+        $product_warehouse_query = product_warehouse::with('warehouse', 'product.unitSale', 'product.unitPurchase', 'productVariant')
             ->where(function ($query) use ($request, $id) {
                 return $query->where('warehouse_id', $id)
                     ->where('deleted_at', '=', null)
@@ -2056,7 +2056,16 @@ class ProductsController extends BaseController
                             return $query->where('manage_stock', true);
                         }
                     });
-            })->get();
+            });
+
+        // Invoice forms search on the server instead of downloading every row
+        // of the branch. Either param switches to the short, ranked list; with
+        // neither the full response stays as it was (Barcode.vue, older screens).
+        if ($request->filled('search') || $request->filled('limit')) {
+            $this->applyProductPickerSearch($product_warehouse_query, $request);
+        }
+
+        $product_warehouse_data = $product_warehouse_query->get();
 
         foreach ($product_warehouse_data as $product_warehouse) {
 
@@ -2212,6 +2221,61 @@ class ProductsController extends BaseController
         }
 
         return response()->json($data);
+    }
+
+    /**
+     * Product picker search for get_Products_by_warehouse: product name/code,
+     * the row's OWN variant code/name, or a GTIN. An exact code/GTIN hit ranks
+     * first (a scanned barcode must never be cut off by the limit), then rows
+     * of a product whose parent code matches exactly, then the rest by name.
+     */
+    private function applyProductPickerSearch($query, Request $request): void
+    {
+        $search = trim((string) $request->query('search', ''));
+        $limit = (int) $request->query('limit', 30);
+        $limit = $limit > 0 ? min($limit, 100) : 30;
+
+        if ($request->boolean('only_in_stock')) {
+            $query->where('product_warehouse.qte', '>', 0);
+        }
+
+        if ($search !== '') {
+            $like = '%'.addcslashes($search, '\\%_').'%';
+            $query->where(function ($q) use ($like, $search) {
+                $q->whereHas('product', function ($p) use ($like, $search) {
+                    $p->where('name', 'like', $like)
+                        ->orWhere('code', 'like', $like)
+                        ->orWhere('gtin', $search);
+                })->orWhereHas('productVariant', function ($v) use ($like, $search) {
+                    $v->where('code', 'like', $like)
+                        ->orWhere('name', 'like', $like)
+                        ->orWhere('gtin', $search);
+                });
+            });
+
+            $query->orderByRaw(
+                'CASE
+                    WHEN product_warehouse.product_variant_id IS NOT NULL AND EXISTS (
+                        SELECT 1 FROM product_variants pv_rank
+                        WHERE pv_rank.id = product_warehouse.product_variant_id AND (pv_rank.code = ? OR pv_rank.gtin = ?)
+                    ) THEN 0
+                    WHEN product_warehouse.product_variant_id IS NULL AND EXISTS (
+                        SELECT 1 FROM products p_rank
+                        WHERE p_rank.id = product_warehouse.product_id AND (p_rank.code = ? OR p_rank.gtin = ?)
+                    ) THEN 0
+                    WHEN EXISTS (
+                        SELECT 1 FROM products p_rank
+                        WHERE p_rank.id = product_warehouse.product_id AND p_rank.code = ?
+                    ) THEN 1
+                    ELSE 2
+                END',
+                [$search, $search, $search, $search, $search]
+            );
+        }
+
+        $query->orderBy(
+            Product::select('name')->whereColumn('products.id', 'product_warehouse.product_id')->limit(1)
+        )->orderBy('product_warehouse.id')->limit($limit);
     }
 
     public function show($id)
