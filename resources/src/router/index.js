@@ -365,6 +365,9 @@ const HrSettings = lazy('HrSettings', () => import('../pages/hrm/HrSettings.vue'
 const MyAccount = lazy('MyAccount', () => import('../pages/hrm/MyAccount.vue'));
 const HrAdvances = lazy('HrAdvances', () => import('../pages/hrm/HrAdvances.vue'));
 const HrAdjustments = lazy('HrAdjustments', () => import('../pages/hrm/HrAdjustments.vue'));
+const HrPayrollRuns = lazy('HrPayrollRuns', () => import('../pages/hrm/HrPayrollRuns.vue'));
+const HrPayrollRunDetails = lazy('HrPayrollRunDetails', () => import('../pages/hrm/HrPayrollRunDetails.vue'));
+const HrPayslip = lazy('HrPayslip', () => import('../pages/hrm/HrPayslip.vue'));
 // End Phase 4 – W2-B
 const MarketingDashboard = lazy('MarketingDashboard', () => import('../pages/marketing/MarketingDashboard.vue'));
 const Campaigns = lazy('Campaigns', () => import('../pages/marketing/Campaigns.vue'));
@@ -678,6 +681,9 @@ const routes = [
             { path: 'my-account', name: 'my-account', component: MyAccount, meta: { title: 'My_Account', permission: 'hr_self_service' } },
             { path: 'hrm/advances', name: 'hr-advances', component: HrAdvances, meta: { title: 'Employee_Advances', permission: 'hr_advances' } },
             { path: 'hrm/adjustments', name: 'hr-adjustments', component: HrAdjustments, meta: { title: 'Bonuses_Deductions', permission: 'hr_adjustments' } },
+            { path: 'hrm/payroll-runs', name: 'hr-payroll-runs', component: HrPayrollRuns, meta: { title: 'Payroll_Runs', permission: 'hr_payroll_runs' } },
+            { path: 'hrm/payroll-runs/:id(\\d+)', name: 'hr-payroll-run', component: HrPayrollRunDetails, meta: { title: 'Payroll_Run', permission: 'hr_payroll_runs' } },
+            { path: 'hrm/payslips/:id(\\d+)', name: 'hr-payslip', component: HrPayslip, meta: { title: 'Payslip', permission: 'hr_payroll_runs' } },
             // End Phase 4 – W2-B
             { path: 'marketing/dashboard', name: 'marketing-dashboard', component: MarketingDashboard, meta: { title: 'Marketing Dashboard', permission: 'marketing_dashboard' } },
             { path: 'marketing/campaigns', name: 'marketing-campaigns', component: Campaigns, meta: { title: 'Campaigns', permission: 'marketing_campaigns' } },

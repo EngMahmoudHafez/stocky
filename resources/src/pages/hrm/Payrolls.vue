@@ -17,7 +17,10 @@
           <a-tag v-if="record.payment_status === 'paid'" color="green">{{ $t('Paid') }}</a-tag>
         </template>
         <template v-else-if="column.key === 'actions'">
-          <a-space>
+          <a-tooltip v-if="record.from_run" :title="$t('Payroll_From_Run_Hint')">
+            <a-tag color="blue">{{ $t('Payroll_Run') }}</a-tag>
+          </a-tooltip>
+          <a-space v-else>
             <a-tooltip :title="$t('Edit')">
               <a-button type="text" size="small" @click="openEdit(record)">
                 <template #icon><EditOutlined style="color: #52c41a" /></template>
