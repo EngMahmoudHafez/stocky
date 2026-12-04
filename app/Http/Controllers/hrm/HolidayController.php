@@ -41,12 +41,13 @@ class HolidayController extends Controller
             ->orderBy($order, $dir)
             ->get();
 
+        $data = [];
         foreach ($holidays as $holiday) {
 
             $item['id'] = $holiday->id;
             $item['title'] = $holiday->title;
-            $item['company_id'] = $holiday['company']->id;
-            $item['company_name'] = $holiday['company']->name;
+            $item['company_id'] = $holiday->company?->id;
+            $item['company_name'] = $holiday->company?->name;
             $item['start_date'] = $holiday->start_date;
             $item['end_date'] = $holiday->end_date;
             $item['description'] = $holiday->description;
