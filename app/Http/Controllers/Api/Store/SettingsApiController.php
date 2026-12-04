@@ -264,11 +264,16 @@ class SettingsApiController extends Controller
             'color_swatches' => 'nullable',
             'guest_checkout_enabled' => 'nullable|in:0,1',
             'guest_daily_order_cap' => 'nullable|integer|min:1|max:50',
+            'shipping_carriers' => 'nullable',
         ]);
 
         // Phase 4 – W2-C: colour name → hex map, only valid #rrggbb values kept.
         if (array_key_exists('color_swatches', $data)) {
             $data['color_swatches'] = \App\Services\StoreSwatches::sanitize($data['color_swatches']) ?: null;
+        }
+        // Carriers: name + optional http(s) tracking template containing {number}.
+        if (array_key_exists('shipping_carriers', $data)) {
+            $data['shipping_carriers'] = \App\Services\ShipmentTracking::sanitizeCarriers($data['shipping_carriers']) ?: null;
         }
 
         // Gateway secrets: blank means "keep the stored one" (never echoed back).

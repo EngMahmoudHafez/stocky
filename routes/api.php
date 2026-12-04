@@ -1633,6 +1633,7 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
 
     // Phase 4 – W2-C (storefront)
     Route::get('store/stock-notify-requests', [\App\Http\Controllers\Api\Store\StockNotifyController::class, 'index']);
+    Route::patch('store/orders/{id}/tracking', [\App\Http\Controllers\Api\Store\OnlineOrdersApiController::class, 'tracking']);
 
 });
 

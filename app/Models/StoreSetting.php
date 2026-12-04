@@ -24,7 +24,7 @@ class StoreSetting extends Model
         'seo_meta_title', 'seo_meta_description', 'store_domain', 'seo_title_template',
         'topbar_text_left', 'topbar_text_right', 'footer_text',
         // Phase 4 – W2-C (storefront)
-        'color_swatches', 'guest_checkout_enabled', 'guest_daily_order_cap',
+        'color_swatches', 'guest_checkout_enabled', 'guest_daily_order_cap', 'shipping_carriers',
     ];
 
     protected $casts = [
@@ -60,6 +60,7 @@ class StoreSetting extends Model
         'color_swatches' => 'array',
         'guest_checkout_enabled' => 'boolean',
         'guest_daily_order_cap' => 'integer',
+        'shipping_carriers' => 'array',
     ];
 
     /** Never serialized into API/storefront responses. */

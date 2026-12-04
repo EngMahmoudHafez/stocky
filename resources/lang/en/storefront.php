@@ -45,4 +45,13 @@ return [
     'status_shipped' => 'Shipped',
     'status_delivered' => 'Delivered',
     'status_cancelled' => 'Cancelled',
+    // Shipment tracking
+    'shipment_title' => 'Shipment',
+    'carrier' => 'Carrier',
+    'tracking_number' => 'Tracking number',
+    'track_shipment' => 'Track shipment',
+    'tracking_cancelled_order' => 'This order is cancelled; shipping details cannot be added.',
+    'shipped_mail_subject' => 'Your order :ref has shipped',
+    'shipped_mail_title' => 'Your order is on its way',
+    'shipped_mail_body' => 'Your order :ref from :store has been shipped. Shipment details are below.',
 ];

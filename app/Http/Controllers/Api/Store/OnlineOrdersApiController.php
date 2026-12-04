@@ -12,6 +12,7 @@ use App\Models\Warehouse;
 use App\Services\CheckoutException;
 use App\Services\OnlineOrderInvoiceService;
 use App\Services\OnlineOrderService;
+use App\Services\ShipmentTracking;
 use App\Services\StockReservationService;
 use DB;
 use Illuminate\Http\Request;
@@ -67,7 +68,7 @@ class OnlineOrdersApiController extends Controller
                         });
                 });
             })
-            ->when($statusFilter !== '' && in_array($statusFilter, ['pending', 'confirmed', 'cancelled'], true),
+            ->when($statusFilter !== '' && in_array($statusFilter, OnlineOrder::STATUSES, true),
                 fn ($qq) => $qq->where('status', $statusFilter))
             ->when($preorderFilter === 'yes', fn ($qq) => $qq->where('has_preorder_items', true))
             ->when($preorderFilter === 'no', fn ($qq) => $qq->where(function ($w) {
@@ -92,6 +93,8 @@ class OnlineOrdersApiController extends Controller
                 'payment_status' => $o->payment_status ?? 'pending',
                 'is_flagged' => (bool) $o->is_flagged,
                 'flag_reason' => $o->flag_reason,
+                'is_guest' => (bool) $o->is_guest,
+                'tracking_number' => $o->tracking_number,
                 'created_at' => optional($o->created_at)->toDateTimeString() ?? (string) $o->date,
             ];
         });
@@ -146,11 +149,20 @@ class OnlineOrdersApiController extends Controller
             'tax_rate' => (float) $order->tax_rate,
             'shipping' => (float) $order->shipping_cost,
             'shipping_method_name' => $order->shipping_method_name,
-            'discount' => 0.0,
+            'discount' => (float) $order->discount,
+            'coupon_code' => $order->coupon_code,
             'total' => (float) $order->total,
 
             'is_flagged' => (bool) $order->is_flagged,
             'flag_reason' => $order->flag_reason,
+
+            // Phase 4 – W2-C: guest orders + shipment tracking
+            'is_guest' => (bool) $order->is_guest,
+            'carrier_name' => $order->carrier_name,
+            'tracking_number' => $order->tracking_number,
+            'tracking_url' => $order->tracking_url,
+            'shipped_at' => optional($order->shipped_at)->toDateTimeString(),
+            'carriers' => app(ShipmentTracking::class)->carriers(),
 
             'payment_method' => $order->payment_method ?? 'cod',
             'payment_status' => $order->payment_status ?? 'pending',
@@ -295,7 +307,14 @@ class OnlineOrdersApiController extends Controller
             if ($newStatus === 'delivered') {
                 $order->delivered_at = now(); // starts the return window
             }
+            if ($newStatus === 'shipped') {
+                $order->shipped_at = now();
+            }
             $order->save();
+
+            if ($newStatus === 'shipped') {
+                app(ShipmentTracking::class)->sendShippedEmail($order);
+            }
 
             return response()->json(['ok' => true, 'status' => $newStatus]);
         }
@@ -332,6 +351,63 @@ class OnlineOrdersApiController extends Controller
 
         // Fallback (shouldn’t hit)
         return response()->json(['error' => 'Unsupported transition.'], 422);
+    }
+
+    /**
+     * PATCH /store/orders/{id}/tracking — Phase 4 – W2-C. Carrier + tracking
+     * number (the link is built from the carrier's template in the store
+     * settings). ship=true also moves a confirmed order to "shipped" and
+     * emails the customer.
+     */
+    public function tracking(Request $request, $id)
+    {
+        $this->authorizeForUser($request->user('api'), 'manageOrders', StoreSetting::class);
+        $data = $request->validate([
+            'carrier_name' => ['nullable', 'string', 'max:100'],
+            'tracking_number' => ['nullable', 'string', 'max:100', 'regex:/^[\pL\pN\-_.\/# ]+$/u'],
+            'ship' => ['nullable', 'boolean'],
+        ]);
+
+        $tracking = app(ShipmentTracking::class);
+        $justShipped = ! empty($data['ship']);
+        try {
+            $order = DB::transaction(function () use ($id, $data, $tracking, $justShipped) {
+                $order = OnlineOrder::whereKey($id)->lockForUpdate()->firstOrFail();
+                if ($order->status === 'cancelled') {
+                    throw new CheckoutException(__('storefront.tracking_cancelled_order'), 422);
+                }
+                if ($justShipped && $order->status !== 'confirmed') {
+                    throw new CheckoutException(__('messages.InvalidStatusTransition', ['from' => $order->status, 'to' => 'shipped']), 422);
+                }
+
+                $carrier = trim((string) ($data['carrier_name'] ?? '')) ?: null;
+                $number = trim((string) ($data['tracking_number'] ?? '')) ?: null;
+                $order->carrier_name = $carrier;
+                $order->tracking_number = $number;
+                $order->tracking_url = $tracking->urlFor($carrier, $number);
+                if ($justShipped) {
+                    $order->status = 'shipped';
+                    $order->shipped_at = now();
+                }
+                $order->save();
+
+                return $order;
+            });
+        } catch (CheckoutException $e) {
+            return $e->toResponse();
+        }
+        if ($justShipped) {
+            $tracking->sendShippedEmail($order);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'status' => $order->status,
+            'carrier_name' => $order->carrier_name,
+            'tracking_number' => $order->tracking_number,
+            'tracking_url' => $order->tracking_url,
+            'shipped_at' => optional($order->shipped_at)->toDateTimeString(),
+        ]);
     }
 
     /**

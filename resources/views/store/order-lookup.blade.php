@@ -54,6 +54,8 @@
             <span class="chip chip-info" data-status="{{ $order->status }}">{{ __('storefront.status_'.$order->status) }}</span>
           </div>
 
+          @include('store.partials.order-tracking', ['order' => $order])
+
           <div class="divide-y divide-line-subtle">
             @foreach($order->items as $it)
               <div class="flex justify-between gap-3 py-2 text-sm">

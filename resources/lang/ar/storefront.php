@@ -45,4 +45,13 @@ return [
     'status_shipped' => 'اتشحن',
     'status_delivered' => 'اتسلّم',
     'status_cancelled' => 'اتلغى',
+    // Shipment tracking
+    'shipment_title' => 'الشحنة',
+    'carrier' => 'شركة الشحن',
+    'tracking_number' => 'رقم التتبع',
+    'track_shipment' => 'تتبّع الشحنة',
+    'tracking_cancelled_order' => 'الطلب ده ملغي، مينفعش نضيف له بيانات شحن.',
+    'shipped_mail_subject' => 'طلبك :ref اتشحن',
+    'shipped_mail_title' => 'طلبك في الطريق ليك',
+    'shipped_mail_body' => 'طلبك رقم :ref من :store خرج للشحن. هتلاقي بيانات الشحنة تحت.',
 ];
