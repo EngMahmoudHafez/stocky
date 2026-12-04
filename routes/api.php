@@ -1667,6 +1667,10 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     Route::put('hr/targets/{id}', 'hrm\TargetsController@update')->whereNumber('id');
     Route::delete('hr/targets/{id}', 'hrm\TargetsController@destroy')->whereNumber('id');
 
+    // Phase 4 – W2-C (storefront)
+    Route::get('store/stock-notify-requests', [\App\Http\Controllers\Api\Store\StockNotifyController::class, 'index']);
+    Route::patch('store/orders/{id}/tracking', [\App\Http\Controllers\Api\Store\OnlineOrdersApiController::class, 'tracking']);
+
 });
 
 // NEW FEATURE - SAFE ADDITION: Accounting V2 (isolated routes)

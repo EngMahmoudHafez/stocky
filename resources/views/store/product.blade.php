@@ -15,6 +15,8 @@
     ->filter()->values()->all();
   $primaryFile = $p->primaryProductImageFilename();
   $imgUrl = $primaryFile ? asset('images/products/'.$primaryFile) : asset('images/products/no-image.png');
+  // Phase 4 – W2-C: WebP copies for the main photo when they exist (the JS drops srcset when the photo is swapped).
+  $imgSrcset = app(\App\Services\StoreImageVariants::class)->srcset($primaryFile);
   if (empty($galleryUrls)) { $galleryUrls = [$imgUrl]; }
 
   // ----- Pricing -----
@@ -36,7 +38,7 @@
       'price' => (float) ($v->price ?? 0),
       'display_price' => $final,
       'display_price_formatted' => $currency.number_format($final, $dec, '.', ','),
-      'image' => ! empty($v->image) ? asset('images/products/'.$v->image) : null,
+      'image' => (! empty($v->image) && $v->image !== 'no-image.png') ? asset('images/products/'.$v->image) : null,
       'stock' => (int) max(0, $v->stock ?? $v->qty ?? 0),
     ];
   })->values();
@@ -64,6 +66,42 @@
     if ($preorderAlways || $outOfStock) { $isPreorderActive = true; $isAvailable = true; }
   }
 
+  // ----- Colour swatches + size buttons (W2-C) -----
+  // A variant can be bought when its AVAILABLE stock (store warehouses minus
+  // reservations, attached by the controller) is > 0, or when overselling /
+  // pre-order makes stock irrelevant. Every colour is listed (a sold-out one
+  // is crossed out, not hidden) so "notify me" can target it.
+  $sellsWithoutStock = $allowOverselling || $isPreorderActive;
+  $variantPayload = $variantPayload->map(fn ($v) => $v + ['buyable' => $sellsWithoutStock || $v['stock'] > 0])->values();
+  $colorOptions = collect();
+  $sizeOptions = collect();
+  $selColor = null;
+  $selSize = null;
+  if ($structuredVariants) {
+    $swatchMap = \App\Services\StoreSwatches::sanitize($s->color_swatches ?? []);
+    $colorOptions = $variantPayload->groupBy('color')->map(function ($group, $color) use ($swatchMap) {
+      return [
+        'name' => (string) $color,
+        'hex' => \App\Services\StoreSwatches::hexFor((string) $color, $swatchMap),
+        'image' => optional($group->first(fn ($v) => ! empty($v['image'])))['image'],
+        'buyable' => $group->contains(fn ($v) => $v['buyable']),
+      ];
+    })->values();
+    $sizeOptions = $variantPayload->pluck('size')->map(fn ($x) => (string) $x)->unique()->values();
+    $selColor = optional($colorOptions->firstWhere('buyable', true) ?? $colorOptions->first())['name'];
+    $selSize = optional($variantPayload->first(fn ($v) => $v['color'] === $selColor && $v['buyable']))['size'];
+  }
+  $firstVariant = $structuredVariants
+    ? $variantPayload->first(fn ($v) => $v['color'] === $selColor && $v['size'] === $selSize)
+    : $variantPayload->first();
+
+  // "Notify me when available" (W2-C)
+  $notifyEmail = optional(optional(Auth::guard('store')->user())->client)->email ?? optional(Auth::guard('store')->user())->email;
+  $notifyNeeded = ! $sellsWithoutStock && ! $quoteOnly && (
+    $variants->isEmpty() ? ($productStock !== null && $productStock <= 0)
+                         : ($firstVariant === null || ! $firstVariant['buyable'])
+  );
+
   // ----- Tags -----
   $tags = collect(is_array($p->tags ?? null) ? $p->tags : [])
     ->map(fn ($t) => trim((string) $t))->filter()->values();
@@ -90,7 +128,9 @@
   if ($p->pack_size) $specs[] = [__('messages.PackSize'), $p->pack_size];
 
   $returnDays = (int) ($s->return_window_days ?? 14);
-  $productUrl = route('store.product.show', $p->id);
+  $productUrl = route('store.product.show', \App\Services\StoreUrls::productParam($p));
+  // Phase 4 – W2-C: the floating WhatsApp button (layout) mentions this product.
+  $waProduct = ['name' => $p->name, 'url' => $productUrl];
 @endphp
 
 <div class="container py-6 lg:py-8">
@@ -102,7 +142,7 @@
     <a href="{{ route('store.shop') }}" class="hover:text-accent-500">{{ __('messages.Shop') }}</a>
     @if($p->category)
       <x-store.icon name="chevron-right" class="w-4 h-4" />
-      <a href="{{ route('store.shop', ['category' => $p->category_id]) }}" class="hover:text-accent-500">{{ $p->category->name }}</a>
+      <a href="{{ route('store.category.show', \App\Services\StoreUrls::categoryParam($p->category)) }}" class="hover:text-accent-500">{{ $p->category->name }}</a>
     @endif
     <x-store.icon name="chevron-right" class="w-4 h-4" />
     <span class="text-fg-secondary truncate">{{ $p->name }}</span>
@@ -113,7 +153,7 @@
     {{-- ===== Gallery ===== --}}
     <div>
       <div class="rounded-xl overflow-hidden border border-line-subtle bg-bg-surface">
-        <img id="pdpMainImg" src="{{ $imgUrl }}" alt="{{ $p->name }}"
+        <img id="pdpMainImg" src="{{ $imgUrl }}" alt="{{ $p->name }}"@if($imgSrcset) srcset="{{ $imgSrcset }}" sizes="(min-width: 1024px) 50vw, 100vw" onerror="if(this.srcset){this.removeAttribute('srcset')}"@endif
              class="w-full h-auto object-contain max-h-[520px] mx-auto cursor-zoom-in">
       </div>
       @if(count($galleryUrls) > 1)
@@ -167,15 +207,48 @@
 
       {{-- Variants --}}
       @if($structuredVariants)
-        <div class="grid grid-cols-2 gap-3 mb-4">
-          <label>
-            <span class="form-label">{{ __('catalog.color') }}</span>
-            <select id="pdpColor" class="select"></select>
-          </label>
-          <label>
-            <span class="form-label">{{ __('catalog.size') }}</span>
-            <select id="pdpSize" class="select"></select>
-          </label>
+        <div class="mb-4 space-y-3" id="pdpSwatches">
+          <div>
+            <div class="form-label" id="pdpColorLabel">{{ __('catalog.color') }}: <span id="pdpColorName" class="font-semibold text-fg-primary">{{ $selColor }}</span></div>
+            <div class="flex flex-wrap gap-2" role="group" aria-labelledby="pdpColorLabel">
+              @foreach($colorOptions as $c)
+                @php $isSel = $c['name'] === $selColor; @endphp
+                <button type="button"
+                        class="pdp-swatch pdp-color {{ $c['hex'] ? 'pdp-swatch-hex' : ($c['image'] ? 'pdp-swatch-img' : 'pdp-swatch-chip') }} {{ $isSel ? 'is-selected' : '' }} {{ $c['buyable'] ? '' : 'is-unavailable' }}"
+                        data-color="{{ $c['name'] }}"
+                        aria-pressed="{{ $isSel ? 'true' : 'false' }}"
+                        aria-label="{{ $c['name'] }}{{ $c['buyable'] ? '' : ' — '.__('storefront.sold_out') }}"
+                        title="{{ $c['name'] }}{{ $c['buyable'] ? '' : ' — '.__('storefront.sold_out') }}">
+                  @if($c['hex'])
+                    <span class="pdp-swatch-dot" style="background-color: {{ $c['hex'] }}" aria-hidden="true"></span>
+                  @elseif($c['image'])
+                    <img src="{{ $c['image'] }}" alt="" loading="lazy" class="pdp-swatch-thumb">
+                  @else
+                    <span>{{ $c['name'] }}</span>
+                  @endif
+                </button>
+              @endforeach
+            </div>
+          </div>
+          <div>
+            <div class="form-label" id="pdpSizeLabel">{{ __('catalog.size') }}: <span id="pdpSizeName" class="font-semibold text-fg-primary">{{ $selSize ?? __('storefront.choose_size') }}</span></div>
+            <div class="flex flex-wrap gap-2" role="group" aria-labelledby="pdpSizeLabel" id="pdpSizeList">
+              @foreach($sizeOptions as $size)
+                @php
+                  $sv = $variantPayload->first(fn ($v) => $v['color'] === $selColor && (string) $v['size'] === $size);
+                  $sizeBuyable = $sv && $sv['buyable'];
+                  $isSel = $size === (string) $selSize;
+                @endphp
+                <button type="button"
+                        class="pdp-size {{ $isSel ? 'is-selected' : '' }} {{ $sizeBuyable ? '' : 'is-unavailable' }} {{ $sv ? '' : 'is-missing' }}"
+                        data-size="{{ $size }}"
+                        aria-pressed="{{ $isSel ? 'true' : 'false' }}"
+                        aria-disabled="{{ $sizeBuyable ? 'false' : 'true' }}"
+                        aria-label="{{ $size }}{{ $sizeBuyable ? '' : ' — '.__('storefront.sold_out') }}"
+                        @unless($sv) hidden @endunless>{{ $size }}</button>
+              @endforeach
+            </div>
+          </div>
         </div>
       @elseif($variants->isNotEmpty())
         <div class="mb-4">
@@ -183,7 +256,9 @@
           <div id="pdpVariants" class="flex flex-wrap gap-2">
             @foreach($variantPayload as $vi => $v)
               <button type="button"
-                      class="pdp-variant btn btn-outline btn-sm {{ $vi === 0 ? 'is-selected' : '' }}"
+                      class="pdp-variant btn btn-outline btn-sm {{ $vi === 0 ? 'is-selected' : '' }} {{ $v['buyable'] ? '' : 'is-unavailable' }}"
+                      aria-pressed="{{ $vi === 0 ? 'true' : 'false' }}"
+                      aria-disabled="{{ $v['buyable'] ? 'false' : 'true' }}"
                       data-index="{{ $vi }}"
                       data-variant-id="{{ $v['id'] }}"
                       data-price="{{ number_format($v['display_price'], $dec, '.', '') }}"
@@ -234,6 +309,24 @@
           @endif
         </div>
       @endif
+
+      {{-- Notify me when available (W2-C) --}}
+      @unless($quoteOnly || $sellsWithoutStock)
+        <form id="pdpNotify" class="mb-4 rounded-lg border border-line-subtle p-3 {{ $notifyNeeded ? '' : 'hidden' }}"
+              data-variant-id="{{ $firstVariant['id'] ?? '' }}" novalidate>
+          <div class="text-sm font-medium text-fg-primary mb-1">{{ __('storefront.notify_title') }}</div>
+          <div class="text-xs text-fg-muted mb-2" id="pdpNotifyHint">{{ __('storefront.notify_hint') }}</div>
+          <div class="flex gap-2 flex-wrap">
+            <label for="pdpNotifyEmail" class="sr-only">{{ __('storefront.email') }}</label>
+            <input id="pdpNotifyEmail" type="email" required maxlength="190" autocomplete="email" dir="ltr"
+                   class="input flex-1 min-w-[180px]" value="{{ $notifyEmail }}" placeholder="name@example.com">
+            <button type="submit" class="btn btn-outline" id="pdpNotifyBtn">
+              <x-store.icon name="mail" class="w-4 h-4" />{{ __('storefront.notify_button') }}
+            </button>
+          </div>
+          <div id="pdpNotifyMsg" class="text-xs mt-2" role="status" aria-live="polite"></div>
+        </form>
+      @endunless
 
       {{-- Quote-only OR buy controls --}}
       @if($quoteOnly)
@@ -296,7 +389,7 @@
         @if($p->category)
           <div>
             <span class="text-fg-muted">{{ __('messages.Category') }}:</span>
-            <a href="{{ route('store.shop', ['category' => $p->category_id]) }}" class="text-accent-500 hover:underline">{{ $p->category->name }}</a>
+            <a href="{{ route('store.category.show', \App\Services\StoreUrls::categoryParam($p->category)) }}" class="text-accent-500 hover:underline">{{ $p->category->name }}</a>
             @if($p->subCategory)
               , <a href="{{ route('store.shop', ['category' => $p->category_id, 'sub_category' => $p->sub_category_id]) }}" class="text-accent-500 hover:underline">{{ $p->subCategory->name }}</a>
             @endif
@@ -468,6 +561,21 @@
 {{-- Product size guide modal --}}
 @include('store.partials.size-guide-modal')
 
+<style>
+  /* W2-C: colour swatches + size buttons (direction-neutral: works RTL and LTR). */
+  .pdp-swatch, .pdp-size { position: relative; display: inline-flex; align-items: center; justify-content: center; border: 2px solid rgb(var(--color-line-subtle, 200 200 200)); border-radius: 9999px; background: transparent; cursor: pointer; line-height: 1; transition: border-color .15s; }
+  .pdp-swatch:focus-visible, .pdp-size:focus-visible { outline: 2px solid rgb(var(--color-accent-500)); outline-offset: 2px; }
+  .pdp-swatch-hex, .pdp-swatch-img { width: 40px; height: 40px; padding: 3px; overflow: hidden; }
+  .pdp-swatch-dot { display: block; width: 100%; height: 100%; border-radius: 9999px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+  .pdp-swatch-thumb { width: 100%; height: 100%; border-radius: 9999px; object-fit: cover; }
+  .pdp-swatch-chip { min-height: 36px; padding: 0 14px; font-size: .875rem; }
+  .pdp-size { min-width: 44px; min-height: 40px; padding: 0 12px; border-radius: .5rem; font-size: .875rem; font-weight: 500; }
+  .pdp-swatch.is-selected, .pdp-size.is-selected, .pdp-variant.is-selected { border-color: rgb(var(--color-accent-500)); }
+  .pdp-size.is-unavailable, .pdp-variant.is-unavailable { text-decoration: line-through; opacity: .45; cursor: not-allowed; }
+  .pdp-swatch.is-unavailable { opacity: .55; }
+  .pdp-swatch.is-unavailable::after { content: ''; position: absolute; inset: 50% 2px auto 2px; height: 2px; background: currentColor; transform: rotate(-45deg); pointer-events: none; }
+</style>
+
 <script>
 (function(){
   var PID = {{ (int) $p->id }};
@@ -487,9 +595,12 @@
   // Vehicle Fitment: null = unknown/universal/no vehicle; false = does not fit.
   var VEHICLE_FITS = @json($fitmentInfo['fits'] ?? null);
   var NO_FIT_MSG = @json(__('messages.DoesNotFitVehicle'));
-  var selected = { id: null, price: BASE_PRICE, stock: null, image: IMG, name: '' };
+  var FIRST = @json($firstVariant);
+  var selected = { id: null, price: BASE_PRICE, stock: null, image: IMG, name: '', buyable: true };
   if (VARIANTS && VARIANTS.length) {
-    selected = { id: VARIANTS[0].id, price: VARIANTS[0].display_price, stock: VARIANTS[0].stock, image: VARIANTS[0].image || IMG, name: VARIANTS[0].name };
+    selected = FIRST
+      ? { id: FIRST.id, price: FIRST.display_price, stock: FIRST.stock, image: FIRST.image || IMG, name: FIRST.name, buyable: !!FIRST.buyable }
+      : { id: null, price: BASE_PRICE, stock: 0, image: IMG, name: '', buyable: false };
   }
 
   function fmt(v){ try { return (typeof fmtMoney === 'function') ? fmtMoney(v) : (CURRENCY + Number(v).toFixed(2)); } catch(e){ return CURRENCY + Number(v).toFixed(2); } }
@@ -499,61 +610,154 @@
   document.querySelectorAll('.pdp-thumb').forEach(function(btn){
     btn.addEventListener('click', function(){
       var full = btn.getAttribute('data-full'); if (!full || !mainImg) return;
+      mainImg.removeAttribute('srcset');
       mainImg.src = full;
       document.querySelectorAll('.pdp-thumb').forEach(function(b){ b.classList.remove('border-accent-500'); b.classList.add('border-line-subtle'); });
       btn.classList.add('border-accent-500'); btn.classList.remove('border-line-subtle');
     });
   });
 
-  // ---- Variants ----
+  // ---- Variants (W2-C: colour swatches + size buttons, sold-out sizes crossed out) ----
   var priceEl = document.getElementById('pdpPrice');
   var addBtn = document.getElementById('pdpAddBtn');
   var buyBtn = document.getElementById('pdpBuyBtn');
   var stockText = document.getElementById('pdpStockText');
+  var notifyForm = document.getElementById('pdpNotify');
+  var HAS_STOCKLESS_PRODUCT = {{ ($variants->isEmpty() && $productStock !== null && $productStock <= 0) ? 'true' : 'false' }};
+  function showNotify(variantId){
+    if (!notifyForm) return;
+    notifyForm.setAttribute('data-variant-id', variantId ? String(variantId) : '');
+    notifyForm.classList.remove('hidden');
+  }
+  function hideNotify(){ if (notifyForm) notifyForm.classList.add('hidden'); }
   function refreshAvailability(){
-    var avail = ALLOW_OVERSELL || IS_PREORDER || selected.stock === null || Number(selected.stock) > 0;
+    var avail = ALLOW_OVERSELL || IS_PREORDER || (selected.id ? !!selected.buyable : (selected.stock === null || Number(selected.stock) > 0));
+    if (VARIANTS && VARIANTS.length && !selected.id) avail = false;
     if (VEHICLE_FITS === false) avail = false;
     if (addBtn){ addBtn.disabled = !avail; }
     if (buyBtn){ buyBtn.disabled = !avail; }
     if (stockText && selected.stock !== null){ stockText.textContent = avail ? IN_STOCK_LABEL : OUT_LABEL; }
+    if (VARIANTS && VARIANTS.length) {
+      if (selected.id && !selected.buyable) showNotify(selected.id); else hideNotify();
+    } else if (HAS_STOCKLESS_PRODUCT) { showNotify(null); }
   }
   function selectVariant(variant){
     if (!variant) return;
-    selected = { id: variant.id, price: variant.display_price, stock: variant.stock, image: variant.image || IMG, name: variant.name };
+    selected = { id: variant.id, price: variant.display_price, stock: variant.stock, image: variant.image || IMG, name: variant.name, buyable: !!variant.buyable };
     if (priceEl) priceEl.textContent = variant.display_price_formatted || fmt(selected.price);
-    if (mainImg) mainImg.src = selected.image;
+    if (mainImg) { mainImg.removeAttribute('srcset'); mainImg.src = selected.image; }
     refreshAvailability();
   }
-  var colorSelect = document.getElementById('pdpColor');
-  var sizeSelect = document.getElementById('pdpSize');
-  if (colorSelect && sizeSelect) {
-    var available = VARIANTS.filter(function(v){ return ALLOW_OVERSELL || IS_PREORDER || v.stock > 0; });
-    var colors = [...new Set(available.map(function(v){ return v.color; }))];
-    colorSelect.replaceChildren(...colors.map(function(color){ return new Option(color, color); }));
-    colorSelect.disabled = !colors.length;
-    sizeSelect.disabled = !colors.length;
-    function updateSize(){
-      selectVariant(available.find(function(v){ return v.color === colorSelect.value && v.size === sizeSelect.value; }));
+  function setPressed(btn, on){
+    btn.classList.toggle('is-selected', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+  var swatchBox = document.getElementById('pdpSwatches');
+  if (swatchBox) {
+    var colorBtns = swatchBox.querySelectorAll('.pdp-color');
+    var sizeBtns = swatchBox.querySelectorAll('.pdp-size');
+    var colorNameEl = document.getElementById('pdpColorName');
+    var sizeNameEl = document.getElementById('pdpSizeName');
+    var CHOOSE_SIZE = @json(__('storefront.choose_size'));
+    var SOLD_OUT = @json(__('storefront.sold_out'));
+    var curColor = @json($selColor);
+    var curSize = @json($selSize !== null ? (string) $selSize : null);
+    function variantFor(color, size){
+      return VARIANTS.find(function(v){ return String(v.color) === String(color) && String(v.size) === String(size); }) || null;
     }
-    function updateSizes(){
-      var previous = sizeSelect.value;
-      var sizes = [...new Set(available.filter(function(v){ return v.color === colorSelect.value; }).map(function(v){ return v.size; }))];
-      sizeSelect.replaceChildren(...sizes.map(function(size){ return new Option(size, size); }));
-      if (sizes.includes(previous)) sizeSelect.value = previous;
-      updateSize();
+    function paintSizes(){
+      sizeBtns.forEach(function(b){
+        var size = b.getAttribute('data-size');
+        var v = variantFor(curColor, size);
+        var ok = !!(v && v.buyable);
+        b.hidden = !v;
+        b.classList.toggle('is-missing', !v);
+        b.classList.toggle('is-unavailable', !ok);
+        b.setAttribute('aria-disabled', ok ? 'false' : 'true');
+        b.setAttribute('aria-label', size + (ok ? '' : ' — ' + SOLD_OUT));
+        setPressed(b, size === curSize && ok);
+      });
+      if (sizeNameEl) sizeNameEl.textContent = curSize !== null ? curSize : CHOOSE_SIZE;
     }
-    colorSelect.addEventListener('change', updateSizes);
-    sizeSelect.addEventListener('change', updateSize);
-    updateSizes();
+    colorBtns.forEach(function(btn){
+      btn.addEventListener('click', function(){
+        curColor = btn.getAttribute('data-color');
+        colorBtns.forEach(function(b){ setPressed(b, b === btn); });
+        if (colorNameEl) colorNameEl.textContent = curColor;
+        // Keep the size when it can be bought in the new colour, else the first buyable one.
+        var keep = curSize !== null ? variantFor(curColor, curSize) : null;
+        if (!keep || !keep.buyable) {
+          var firstOk = VARIANTS.find(function(v){ return String(v.color) === String(curColor) && v.buyable; });
+          curSize = firstOk ? String(firstOk.size) : null;
+        }
+        paintSizes();
+        var v = curSize !== null ? variantFor(curColor, curSize) : null;
+        if (v) { selectVariant(v); }
+        else {
+          // Whole colour sold out: nothing to buy until a size is picked for "notify me".
+          var anyV = VARIANTS.find(function(x){ return String(x.color) === String(curColor); });
+          selected = { id: null, price: selected.price, stock: 0, image: (anyV && anyV.image) || IMG, name: '', buyable: false };
+          if (mainImg) { mainImg.removeAttribute('srcset'); mainImg.src = selected.image; }
+          refreshAvailability();
+          hideNotify();
+        }
+      });
+    });
+    sizeBtns.forEach(function(btn){
+      btn.addEventListener('click', function(){
+        var size = btn.getAttribute('data-size');
+        var v = variantFor(curColor, size);
+        if (!v) return;
+        if (!v.buyable) {
+          // Not selectable for purchase: offer "notify me" for exactly this colour + size.
+          sizeBtns.forEach(function(b){ setPressed(b, false); });
+          selected = { id: v.id, price: v.display_price, stock: 0, image: v.image || IMG, name: v.name, buyable: false };
+          if (sizeNameEl) sizeNameEl.textContent = size + ' — ' + SOLD_OUT;
+          refreshAvailability();
+          return;
+        }
+        curSize = size;
+        paintSizes();
+        selectVariant(v);
+      });
+    });
   }
   document.querySelectorAll('.pdp-variant').forEach(function(btn){
     btn.addEventListener('click', function(){
-      document.querySelectorAll('.pdp-variant').forEach(function(b){ b.classList.remove('is-selected'); });
-      btn.classList.add('is-selected');
+      document.querySelectorAll('.pdp-variant').forEach(function(b){ setPressed(b, b === btn); });
       selectVariant(VARIANTS[Number(btn.getAttribute('data-index'))]);
     });
   });
-  refreshAvailability();
+  if (FIRST) { selectVariant(FIRST); } else { refreshAvailability(); }
+
+  // ---- Notify me when available (W2-C) ----
+  if (notifyForm) {
+    notifyForm.addEventListener('submit', function(e){
+      e.preventDefault();
+      var emailEl = document.getElementById('pdpNotifyEmail');
+      var msgEl = document.getElementById('pdpNotifyMsg');
+      var btnEl = document.getElementById('pdpNotifyBtn');
+      var email = emailEl ? String(emailEl.value || '').trim() : '';
+      if (!email || (emailEl && !emailEl.checkValidity())) {
+        if (msgEl) { msgEl.className = 'text-xs mt-2 text-danger'; msgEl.textContent = @json(__('storefront.notify_email_invalid')); }
+        return;
+      }
+      var vid = notifyForm.getAttribute('data-variant-id');
+      if (btnEl) btnEl.disabled = true;
+      fetch(@json(route('store.stock_notify')), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').getAttribute('content') },
+        body: JSON.stringify({ product_id: PID, product_variant_id: vid ? Number(vid) : null, email: email })
+      }).then(function(r){ return r.json().catch(function(){ return {}; }).then(function(d){ return { ok: r.ok, d: d }; }); })
+        .then(function(res){
+          if (!msgEl) return;
+          msgEl.className = 'text-xs mt-2 ' + (res.ok ? 'text-success' : 'text-danger');
+          msgEl.textContent = (res.d && (res.d.message || (res.d.errors && Object.values(res.d.errors)[0] && Object.values(res.d.errors)[0][0]))) || @json(__('storefront.notify_failed'));
+        })
+        .catch(function(){ if (msgEl) { msgEl.className = 'text-xs mt-2 text-danger'; msgEl.textContent = @json(__('storefront.notify_failed')); } })
+        .finally(function(){ if (btnEl) btnEl.disabled = false; });
+    });
+  }
 
   // ---- Quantity ----
   var qtyEl = document.getElementById('pdpQty');
@@ -581,7 +785,7 @@
   function addToCart(){
     if (!window.CartLS) return false;
     if (VEHICLE_FITS === false){ alert(NO_FIT_MSG); return false; }
-    if (VARIANTS && VARIANTS.length && !selected.id){ return false; }
+    if (VARIANTS && VARIANTS.length && (!selected.id || (!selected.buyable && !ALLOW_OVERSELL && !IS_PREORDER))){ return false; }
     window.CartLS.add(buildItem(), getQty());
     return true;
   }

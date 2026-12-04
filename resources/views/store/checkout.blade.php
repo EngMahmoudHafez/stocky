@@ -43,6 +43,14 @@
   // Admin on/off for the checkout payment methods (default on when unset).
   $codEnabled = $s === null ? true : (bool) ($s->payment_cod_enabled ?? true);
   $mobileMoneyEnabled = $s === null ? true : (bool) ($s->payment_mobile_money_enabled ?? true);
+
+  // Phase 4 – W2-C: guest checkout = cash on delivery only (enforced on the server too).
+  $guestMode = ! $client && ($guestCheckout ?? false);
+  if ($guestMode) {
+      $stripeKey = null;
+      $paypalEnabled = $paystackEnabled = $flutterwaveEnabled = $razorpayEnabled = false;
+      $mobileMoneyEnabled = $walletEnabled = $walletUsable = false;
+  }
 @endphp
 
 <section class="border-b border-line-subtle"
@@ -58,7 +66,13 @@
     <div class="card">
       <div class="card-body space-y-6">
 
-        @if ($client)
+        @if ($client || $guestMode)
+        @if ($guestMode)
+          <div class="alert alert-info text-sm flex items-start gap-2">
+            <x-store.icon name="info" class="w-4 h-4 mt-0.5 shrink-0" />
+            <span>{{ __('storefront.guest_notice') }} <a href="{{ route('store.login.show') }}" class="underline">{{ __('storefront.guest_login_instead') }}</a></span>
+          </div>
+        @endif
         <div>
           <h5 class="font-semibold mb-3 flex items-center gap-2">
             <x-store.icon name="truck" class="w-5 h-5 text-accent-500" />{{ __('messages.ShippingAddress') }}
@@ -66,31 +80,37 @@
           <div class="grid md:grid-cols-2 gap-3">
             <div>
               <label class="form-label text-xs">{{ __('messages.FullName') }} *</label>
-              <input type="text" id="ship-name" class="input" value="{{ $client->name }}" autocomplete="name">
+              <input type="text" id="ship-name" class="input" value="{{ optional($client)->name }}" autocomplete="name">
             </div>
             <div>
               <label class="form-label text-xs">{{ __('messages.Phone') }} *</label>
-              <input type="tel" id="ship-phone" class="input" value="{{ $client->phone }}" autocomplete="tel">
+              <input type="tel" id="ship-phone" class="input" value="{{ optional($client)->phone }}" autocomplete="tel" @if($guestMode) dir="ltr" placeholder="01XXXXXXXXX" inputmode="tel" @endif>
             </div>
+            @if ($guestMode)
+            <div class="md:col-span-2">
+              <label class="form-label text-xs" for="ship-email">{{ __('storefront.email_optional') }}</label>
+              <input type="email" id="ship-email" class="input" autocomplete="email" dir="ltr" maxlength="190">
+            </div>
+            @endif
             <div class="md:col-span-2">
               <label class="form-label text-xs">{{ __('messages.Address') }} *</label>
-              <input type="text" id="ship-address" class="input" value="{{ $client->adresse }}" autocomplete="street-address">
+              <input type="text" id="ship-address" class="input" value="{{ optional($client)->adresse }}" autocomplete="street-address">
             </div>
             <div>
               <label class="form-label text-xs">{{ __('messages.City') }}</label>
-              <input type="text" id="ship-city" class="input" value="{{ $client->city }}" autocomplete="address-level2">
+              <input type="text" id="ship-city" class="input" value="{{ optional($client)->city }}" autocomplete="address-level2">
             </div>
             <div>
               <label class="form-label text-xs">{{ __('messages.State') }}</label>
-              <input type="text" id="ship-state" class="input" value="{{ $client->state }}" autocomplete="address-level1">
+              <input type="text" id="ship-state" class="input" value="{{ optional($client)->state }}" autocomplete="address-level1">
             </div>
             <div>
               <label class="form-label text-xs">{{ __('messages.Zip') }}</label>
-              <input type="text" id="ship-zip" class="input" value="{{ $client->zip }}" autocomplete="postal-code">
+              <input type="text" id="ship-zip" class="input" value="{{ optional($client)->zip }}" autocomplete="postal-code">
             </div>
             <div>
               <label class="form-label text-xs">{{ __('messages.Country') }} *</label>
-              <input type="text" id="ship-country" class="input" value="{{ $client->country }}" autocomplete="country-name">
+              <input type="text" id="ship-country" class="input" value="{{ $client ? $client->country : 'Egypt' }}" autocomplete="country-name">
             </div>
           </div>
           <div id="address-error" class="text-danger text-xs mt-2 hidden"></div>
@@ -168,6 +188,7 @@
 
           <div class="pay-methods" id="payment-methods">
             {{-- Credit Card (Stripe) --}}
+            @unless($guestMode)
             <label class="pay-option {{ $stripeKey ? '' : 'pay-option-disabled' }}" data-method="credit_card">
               <input type="radio" name="payment_method" value="credit_card" class="pay-radio" {{ $stripeKey ? '' : 'disabled' }}>
               <div class="pay-inner">
@@ -196,6 +217,7 @@
                 @endif
               </div>
             </label>
+            @endunless
 
             {{-- PayPal --}}
             @if($paypalEnabled)
@@ -652,7 +674,8 @@
     btnSpin.classList.toggle('hidden', !loading);
   }
 
-  var THANKYOU_URL       = "{{ url('/online_store/thank-you') }}";
+  var IS_GUEST           = @json($guestMode);
+  var THANKYOU_URL       = IS_GUEST ? @json(route('store.order_placed')) : "{{ url('/online_store/thank-you') }}";
   var CREATE_URL         = "{{ route('store.orders.store') }}";
   var PAYMENT_INTENT_URL = "{{ route('store.payment.intent') }}";
   var QUOTE_URL          = "{{ route('store.checkout.quote') }}";
@@ -959,6 +982,10 @@
       shipping_zip: addrVal('zip'),
       shipping_country: addrVal('country')
     };
+    if (IS_GUEST) {
+      var emailEl = document.getElementById('ship-email');
+      payload.customer_email = emailEl ? (String(emailEl.value || '').trim() || null) : null;
+    }
 
     fetch(CREATE_URL, {
       method: 'POST',
