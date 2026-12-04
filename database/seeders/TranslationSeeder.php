@@ -68,5 +68,19 @@ class TranslationSeeder extends Seeder
         if ($skipped > 0) {
             $this->command?->info("Preserved {$skipped} client-customized translation(s).");
         }
+
+        // The seed files above still hold the vendor wording (e.g. الزبون,
+        // المستودع). Re-apply the reviewed ELERAKY wording and labels so a
+        // fresh install or the update wizard never reverts them; both
+        // migrations upsert idempotently and skip customised rows.
+        foreach ([
+            '2026_12_05_500001_eleraky_arabic_wording_and_missing_translations.php',
+            '2026_12_06_000001_translate_store_permissions.php',
+        ] as $wording) {
+            $path = database_path('migrations/'.$wording);
+            if (is_file($path)) {
+                (require $path)->up();
+            }
+        }
     }
 }
