@@ -15,6 +15,8 @@
     ->filter()->values()->all();
   $primaryFile = $p->primaryProductImageFilename();
   $imgUrl = $primaryFile ? asset('images/products/'.$primaryFile) : asset('images/products/no-image.png');
+  // Phase 4 – W2-C: WebP copies for the main photo when they exist (the JS drops srcset when the photo is swapped).
+  $imgSrcset = app(\App\Services\StoreImageVariants::class)->srcset($primaryFile);
   if (empty($galleryUrls)) { $galleryUrls = [$imgUrl]; }
 
   // ----- Pricing -----
@@ -151,7 +153,7 @@
     {{-- ===== Gallery ===== --}}
     <div>
       <div class="rounded-xl overflow-hidden border border-line-subtle bg-bg-surface">
-        <img id="pdpMainImg" src="{{ $imgUrl }}" alt="{{ $p->name }}"
+        <img id="pdpMainImg" src="{{ $imgUrl }}" alt="{{ $p->name }}"@if($imgSrcset) srcset="{{ $imgSrcset }}" sizes="(min-width: 1024px) 50vw, 100vw" onerror="if(this.srcset){this.removeAttribute('srcset')}"@endif
              class="w-full h-auto object-contain max-h-[520px] mx-auto cursor-zoom-in">
       </div>
       @if(count($galleryUrls) > 1)
@@ -608,6 +610,7 @@
   document.querySelectorAll('.pdp-thumb').forEach(function(btn){
     btn.addEventListener('click', function(){
       var full = btn.getAttribute('data-full'); if (!full || !mainImg) return;
+      mainImg.removeAttribute('srcset');
       mainImg.src = full;
       document.querySelectorAll('.pdp-thumb').forEach(function(b){ b.classList.remove('border-accent-500'); b.classList.add('border-line-subtle'); });
       btn.classList.add('border-accent-500'); btn.classList.remove('border-line-subtle');
@@ -642,7 +645,7 @@
     if (!variant) return;
     selected = { id: variant.id, price: variant.display_price, stock: variant.stock, image: variant.image || IMG, name: variant.name, buyable: !!variant.buyable };
     if (priceEl) priceEl.textContent = variant.display_price_formatted || fmt(selected.price);
-    if (mainImg) mainImg.src = selected.image;
+    if (mainImg) { mainImg.removeAttribute('srcset'); mainImg.src = selected.image; }
     refreshAvailability();
   }
   function setPressed(btn, on){
@@ -694,7 +697,7 @@
           // Whole colour sold out: nothing to buy until a size is picked for "notify me".
           var anyV = VARIANTS.find(function(x){ return String(x.color) === String(curColor); });
           selected = { id: null, price: selected.price, stock: 0, image: (anyV && anyV.image) || IMG, name: '', buyable: false };
-          if (mainImg) mainImg.src = selected.image;
+          if (mainImg) { mainImg.removeAttribute('srcset'); mainImg.src = selected.image; }
           refreshAvailability();
           hideNotify();
         }

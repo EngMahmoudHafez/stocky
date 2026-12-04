@@ -9,6 +9,8 @@
     ->all();
   $primaryFile = $p->primaryProductImageFilename();
   $imgUrl = $primaryFile ? asset('images/products/' . $primaryFile) : asset('images/products/no-image.png');
+  // Phase 4 – W2-C: smaller WebP copies when `store:image-variants` has made them (else null → original only).
+  $imgSrcset = app(\App\Services\StoreImageVariants::class)->srcset($primaryFile);
   $descShort = \Illuminate\Support\Str::limit(strip_tags($p->note ?? ''), 600);
   $minPrice  = (float) ($p->display_price ?? ($p->price ?? 0));
   $variants  = $p->relationLoaded('variants') ? $p->variants : collect($p->variants ?? []);
@@ -73,7 +75,7 @@
 <article class="product-card">
   <a href="{{ route('store.product.show', \App\Services\StoreUrls::productParam($p)) }}" class="product-media"
      aria-label="{{ $p->name }}">
-    <img src="{{ $imgUrl }}" alt="{{ $p->name }}" loading="lazy">
+    <img src="{{ $imgUrl }}" alt="{{ $p->name }}" loading="lazy" decoding="async"@if($imgSrcset) srcset="{{ $imgSrcset }}" sizes="(min-width: 1280px) 300px, (min-width: 768px) 33vw, 50vw" onerror="if(this.srcset){this.removeAttribute('srcset')}"@endif>
 
     @if($isPreorderActive)
       <span class="product-badge product-badge-pre">{{ __('messages.PreOrder') }}</span>
