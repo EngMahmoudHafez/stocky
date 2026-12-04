@@ -37,6 +37,33 @@ return new class extends Migration
             'ar' => 'الصنف ده فيه {n} تركيبة ({fields} حقل) والسيرفر بيقبل {limit} بس، فالحفظ ممكن يمسح تركيبات. ماتحفظش؛ اطلب من الدعم يزوّد max_input_vars على السيرفر.',
             'en' => 'This product has {n} variants ({fields} fields) but the server accepts only {limit}, so saving could delete variants. Do not save; ask support to raise max_input_vars on the server.',
         ],
+
+        // Bulk price update (products list)
+        'Bulk_Price_Update' => ['ar' => 'تعديل الأسعار بالجملة', 'en' => 'Bulk price update'],
+        'Bulk_Price_Hint' => [
+            'ar' => 'اختار الأصناف بالفلتر، حدد التغيير، واعمل معاينة. مفيش حاجة بتتحفظ قبل ما تضغط تطبيق. أسعار الأصناف اللي ليها ألوان ومقاسات بتتعدل على كل تركيبة.',
+            'en' => 'Pick the products with the filters, choose the change and preview. Nothing is saved until you press apply. Products with colors and sizes are updated per variant.',
+        ],
+        'Search_Name_Code' => ['ar' => 'بحث بالاسم أو الكود', 'en' => 'Search by name or code'],
+        'Price_Change' => ['ar' => 'تغيير سعر البيع', 'en' => 'Price change'],
+        'Cost_Change' => ['ar' => 'تغيير التكلفة', 'en' => 'Cost change'],
+        'Change_Keep' => ['ar' => 'من غير تغيير', 'en' => 'No change'],
+        'Change_Set' => ['ar' => 'رقم ثابت', 'en' => 'Fixed value'],
+        'Change_Percent' => ['ar' => 'زيادة أو تخفيض بنسبة', 'en' => 'Increase/decrease by %'],
+        'Change_Amount' => ['ar' => 'زيادة أو تخفيض بمبلغ', 'en' => 'Increase/decrease by amount'],
+        'Change_Value_Hint' => ['ar' => 'اكتب الرقم بالسالب للتخفيض (مثلاً -10)', 'en' => 'Use a negative number to decrease (e.g. -10)'],
+        'Rounding' => ['ar' => 'تقريب سعر البيع', 'en' => 'Price rounding'],
+        'Rounding_None' => ['ar' => 'من غير تقريب', 'en' => 'No rounding'],
+        'Rounding_To' => ['ar' => 'لأقرب {n}', 'en' => 'To the nearest {n}'],
+        'Bulk_Preview' => ['ar' => 'معاينة', 'en' => 'Preview'],
+        'Bulk_Preview_Stale' => ['ar' => 'غيّرت الإعدادات بعد المعاينة؛ اعمل معاينة تاني.', 'en' => 'Settings changed after the preview; preview again.'],
+        'Bulk_Rows_Summary' => ['ar' => '{changed} هيتغير، {rejected} مرفوض، {unchanged} من غير تغيير', 'en' => '{changed} will change, {rejected} refused, {unchanged} unchanged'],
+        'Bulk_Truncated' => ['ar' => 'النتايج كتير؛ ظاهر أول {n} صف بس. ضيّق الفلتر.', 'en' => 'Too many results; only the first {n} rows are shown. Narrow the filter.'],
+        'Bulk_Apply_N' => ['ar' => 'تطبيق على {n} صنف', 'en' => 'Apply to {n} rows'],
+        'Bulk_Apply_Confirm' => ['ar' => 'هيتم تغيير أسعار {n} صنف/تركيبة. متأكد؟', 'en' => 'Prices of {n} rows will change. Continue?'],
+        'Bulk_Applied' => ['ar' => 'اتعدّل {n} صنف/تركيبة', 'en' => '{n} rows updated'],
+        'Bulk_Rejected_N' => ['ar' => '{n} صف اترفض (السعر أقل من أقل سعر بيع أو بالسالب)', 'en' => '{n} rows refused (below the minimum price or negative)'],
+        'Unchanged' => ['ar' => 'بدون تغيير', 'en' => 'Unchanged'],
     ];
 
     public function up(): void
