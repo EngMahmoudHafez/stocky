@@ -495,7 +495,6 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     // ------------------------------- Attendances ------------------------\\
     // --------------------------------------------------------------------\\
     Route::resource('attendances', 'hrm\AttendancesController');
-    Route::get('daily_attendance', "hrm\AttendancesController@daily_attendance")->name('daily_attendance');
     Route::post('attendances/delete/by_selection', "hrm\AttendancesController@delete_by_selection");
 
     // ------------------------------- Request leave  -----------------------\\

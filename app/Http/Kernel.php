@@ -26,6 +26,8 @@ class Kernel extends HttpKernel
     ];
 
    protected $middleware = [
+    // Before anything reads isSecure() / the client IP (TRUSTED_PROXIES).
+    \App\Http\Middleware\TrustProxies::class,
     // First, so maintenance pages, redirects and errors are hardened too.
     \App\Http\Middleware\SecurityHeaders::class,
     \App\Http\Middleware\CheckForMaintenanceMode::class,

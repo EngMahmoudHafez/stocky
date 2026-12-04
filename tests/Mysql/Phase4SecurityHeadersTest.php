@@ -46,6 +46,22 @@ class Phase4SecurityHeadersTest extends MysqlTestCase
         $this->get('https://localhost/login')->assertHeaderMissing('Strict-Transport-Security');
     }
 
+    public function test_https_behind_a_trusted_proxy_counts_as_https(): void
+    {
+        config(['security.hsts' => true]);
+        $forwarded = ['X-Forwarded-Proto' => 'https', 'X-Forwarded-Port' => '443'];
+
+        try {
+            // Default: proxy headers are not trusted, so no HSTS on a forwarded request.
+            $this->get('/login', $forwarded)->assertHeaderMissing('Strict-Transport-Security');
+
+            config(['security.trusted_proxies' => '*']);
+            $this->get('/login', $forwarded)->assertHeader('Strict-Transport-Security', 'max-age=31536000');
+        } finally {
+            \Illuminate\Http\Request::setTrustedProxies([], \Illuminate\Http\Request::HEADER_X_FORWARDED_FOR);
+        }
+    }
+
     public function test_a_route_can_still_set_its_own_frame_policy(): void
     {
         Route::get('/api/_phase4_frame', fn () => response('ok')->header('X-Frame-Options', 'DENY'))->middleware('api');
