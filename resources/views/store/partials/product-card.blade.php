@@ -1,5 +1,7 @@
 @php
   /** @var \App\Models\Product $p */
+  // Pass ['eager' => true] for cards in the first visible row (e.g. $loop->index < 4 on the shop
+  // grid) so the likely LCP image is not lazy-loaded; every other card stays loading="lazy".
   $productSlug = $p->slug ?? (string) $p->id;
   $galleryFilenames = $p->productGalleryFilenames();
   $galleryUrls = collect($galleryFilenames)
@@ -75,7 +77,7 @@
 <article class="product-card">
   <a href="{{ route('store.product.show', \App\Services\StoreUrls::productParam($p)) }}" class="product-media"
      aria-label="{{ $p->name }}">
-    <img src="{{ $imgUrl }}" alt="{{ $p->name }}" loading="lazy" decoding="async"@if($imgSrcset) srcset="{{ $imgSrcset }}" sizes="(min-width: 1280px) 300px, (min-width: 768px) 33vw, 50vw" onerror="if(this.srcset){this.removeAttribute('srcset')}"@endif>
+    <img src="{{ $imgUrl }}" alt="{{ $p->name }}" @if(empty($eager)) loading="lazy" @endif decoding="async"@if($imgSrcset) srcset="{{ $imgSrcset }}" sizes="(min-width: 1280px) 300px, (min-width: 768px) 33vw, 50vw" onerror="if(this.srcset){this.removeAttribute('srcset')}"@endif>
 
     @if($isPreorderActive)
       <span class="product-badge product-badge-pre">{{ __('messages.PreOrder') }}</span>

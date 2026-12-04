@@ -10,91 +10,75 @@
   $s = $s ?? StoreSetting::first();
 @endphp
 
-<section class="py-8 border-b border-line-subtle"
-         style="background: linear-gradient(135deg, rgb(var(--color-accent-500) / .12), rgb(var(--color-accent-400) / .06));">
+<section class="pt-8 lg:pt-12 pb-12 lg:pb-16">
   <div class="container">
-    <div class="flex items-center justify-between flex-wrap gap-3">
+    <div class="flex items-end justify-between flex-wrap gap-4 mb-8 lg:mb-10">
       <div>
         <span class="section-kicker">{{ __('messages.ContactUs') }}</span>
-        <h1 class="section-title mt-1">{{ $title }}</h1>
-        <div class="text-fg-secondary mt-1">{{ __('messages.WeLoveToHearFromYou') }}</div>
+        <h1 class="section-title">{{ $title }}</h1>
+        <p class="section-subtitle m-0">{{ __('messages.WeLoveToHearFromYou') }}</p>
       </div>
       <nav aria-label="breadcrumb">
-        <ol class="flex items-center gap-2 text-sm text-fg-muted m-0 p-0 list-none">
-          <li><a class="hover:text-accent-500" href="{{ route('store.index') }}">{{ __('messages.Home') }}</a></li>
-          <li aria-hidden="true">/</li>
+        <ol class="crumbs m-0 p-0 list-none">
+          <li><a href="{{ route('store.index') }}">{{ __('messages.Home') }}</a></li>
+          <li class="sep" aria-hidden="true">/</li>
           <li class="text-fg-primary" aria-current="page">{{ $title }}</li>
         </ol>
       </nav>
     </div>
-  </div>
-</section>
 
-<section class="py-10">
-  <div class="container">
-    <div class="grid lg:grid-cols-[1fr_2fr] gap-5">
+    <div class="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-6 items-start">
 
       {{-- Contact info --}}
-      <div>
-        <div class="card h-full">
-          <div class="card-body space-y-4">
-            <h5 class="font-semibold mb-2">{{ __('messages.ContactInformation') }}</h5>
-
-            <div class="flex items-start gap-3">
-              <span class="w-10 h-10 rounded-full flex items-center justify-center text-accent-500 shrink-0"
-                    style="background: rgb(var(--color-accent-500) / .1);">
-                <x-store.icon name="mail" class="w-4 h-4" />
-              </span>
-              <div class="min-w-0">
-                <div class="text-xs text-fg-muted">{{ __('messages.Email') }}</div>
-                @if($email)
-                  <a href="mailto:{{ $email }}" class="text-accent-500 hover:underline break-all">{{ $email }}</a>
-                @else
-                  <span class="text-fg-muted">{{ __('messages.NotProvided') }}</span>
-                @endif
-              </div>
-            </div>
-
-            <div class="flex items-start gap-3">
-              <span class="w-10 h-10 rounded-full flex items-center justify-center text-accent-500 shrink-0"
-                    style="background: rgb(var(--color-accent-500) / .1);">
-                <x-store.icon name="phone" class="w-4 h-4" />
-              </span>
-              <div class="min-w-0">
-                <div class="text-xs text-fg-muted">{{ __('messages.Phone') }}</div>
-                @if($phone)
-                  <a href="tel:{{ preg_replace('/\s+/', '', $phone) }}" class="text-accent-500 hover:underline">{{ $phone }}</a>
-                @else
-                  <span class="text-fg-muted">{{ __('messages.NotProvided') }}</span>
-                @endif
-              </div>
-            </div>
-
-            <div class="flex items-start gap-3">
-              <span class="w-10 h-10 rounded-full flex items-center justify-center text-accent-500 shrink-0"
-                    style="background: rgb(var(--color-accent-500) / .1);">
-                <x-store.icon name="map-pin" class="w-4 h-4" />
-              </span>
-              <div class="min-w-0">
-                <div class="text-xs text-fg-muted">{{ __('messages.Address') }}</div>
-                @if($address)
-                  <div>{{ $address }}</div>
-                @else
-                  <span class="text-fg-muted">{{ __('messages.NotProvided') }}</span>
-                @endif
-              </div>
+      <div class="space-y-3">
+        <h2 class="text-lg font-extrabold text-fg-primary mb-1">{{ __('messages.ContactInformation') }}</h2>
+          <div class="flex items-start gap-4 p-5 rounded-2xl bg-bg-surface border border-line-subtle">
+            <span class="shrink-0 w-11 h-11 rounded-2xl bg-accent-500/10 text-accent-500 dark:bg-accent-500/40 dark:text-fg-primary inline-flex items-center justify-center">
+              <x-store.icon name="mail" class="w-5 h-5" />
+            </span>
+            <div class="min-w-0 pt-0.5">
+              <div class="text-xs font-semibold text-fg-muted">{{ __('messages.Email') }}</div>
+              @if($email)
+                <a href="mailto:{{ $email }}" class="font-bold text-fg-primary hover:text-accent-500 dark:hover:text-accent-400 break-all">{{ $email }}</a>
+              @else
+                <span class="text-fg-muted">{{ __('messages.NotProvided') }}</span>
+              @endif
             </div>
           </div>
-        </div>
+          <div class="flex items-start gap-4 p-5 rounded-2xl bg-bg-surface border border-line-subtle">
+            <span class="shrink-0 w-11 h-11 rounded-2xl bg-accent-500/10 text-accent-500 dark:bg-accent-500/40 dark:text-fg-primary inline-flex items-center justify-center">
+              <x-store.icon name="phone" class="w-5 h-5" />
+            </span>
+            <div class="min-w-0 pt-0.5">
+              <div class="text-xs font-semibold text-fg-muted">{{ __('messages.Phone') }}</div>
+              @if($phone)
+                <a href="tel:{{ preg_replace('/\s+/', '', $phone) }}" class="font-bold text-fg-primary hover:text-accent-500 dark:hover:text-accent-400" dir="ltr">{{ $phone }}</a>
+              @else
+                <span class="text-fg-muted">{{ __('messages.NotProvided') }}</span>
+              @endif
+            </div>
+          </div>
+          <div class="flex items-start gap-4 p-5 rounded-2xl bg-bg-surface border border-line-subtle">
+            <span class="shrink-0 w-11 h-11 rounded-2xl bg-accent-500/10 text-accent-500 dark:bg-accent-500/40 dark:text-fg-primary inline-flex items-center justify-center">
+              <x-store.icon name="map-pin" class="w-5 h-5" />
+            </span>
+            <div class="min-w-0 pt-0.5">
+              <div class="text-xs font-semibold text-fg-muted">{{ __('messages.Address') }}</div>
+              @if($address)
+                <div class="font-bold text-fg-primary">{{ $address }}</div>
+              @else
+                <span class="text-fg-muted">{{ __('messages.NotProvided') }}</span>
+              @endif
+            </div>
+          </div>
       </div>
 
       {{-- Form --}}
-      <div class="space-y-4">
-        <div class="card">
-          <div class="card-body">
-            <h5 class="font-semibold mb-4">{{ __('messages.SendUsAMessage') }}</h5>
+      <div class="space-y-6 min-w-0">
+        <div class="rounded-3xl border border-line-subtle bg-bg-surface shadow-sm p-5 sm:p-8">
+            <h2 class="text-lg font-extrabold text-fg-primary mb-5">{{ __('messages.SendUsAMessage') }}</h2>
 
-            <form id="contactForm" method="POST" action="{{ route('store.contact.send') }}" class="grid md:grid-cols-2 gap-4" novalidate>
+            <form id="contactForm" method="POST" action="{{ route('store.contact.send') }}" class="relative grid md:grid-cols-2 gap-4" novalidate>
               @csrf
 
               <div>
@@ -119,39 +103,36 @@
 
               <div class="md:col-span-2">
                 <label class="form-label">{{ __('messages.Message') }} *</label>
-                <textarea name="message" rows="5" class="input" required></textarea>
+                <textarea name="message" rows="6" class="textarea" required></textarea>
               </div>
 
-              <div style="position:absolute; left:-10000px; top:auto;">
+              <div class="absolute w-px h-px overflow-hidden opacity-0 pointer-events-none" style="clip-path: inset(50%);" aria-hidden="true">
                 <input type="text" name="company" tabindex="-1" autocomplete="off">
               </div>
 
-              <div class="md:col-span-2 flex items-center justify-between flex-wrap gap-2">
-                <small class="text-fg-muted">{{ __('messages.ReplyWithinOneBusinessDay') }}</small>
-                <button id="contactSubmit" type="submit" class="btn btn-primary">
-                  <x-store.icon name="send" class="w-4 h-4" />{{ __('messages.SendMessage') }}
+              <div class="md:col-span-2 flex items-center justify-between flex-wrap gap-3 pt-1">
+                <small class="text-fg-muted text-xs">{{ __('messages.ReplyWithinOneBusinessDay') }}</small>
+                <button id="contactSubmit" type="submit" class="btn btn-primary btn-lg w-full sm:w-auto">
+                  <x-store.icon name="send" class="w-4 h-4 rtl:-scale-x-100" />{{ __('messages.SendMessage') }}
                 </button>
               </div>
 
-              <div class="md:col-span-2">
+              <div class="md:col-span-2 hidden has-[#contactAlert:not(.hidden)]:block [&>.alert]:rounded-2xl">
                 <div id="contactAlert" class="alert hidden" role="alert" aria-live="polite"></div>
               </div>
             </form>
-          </div>
         </div>
 
         @if($address)
-          <div class="card">
-            <div class="card-body p-0">
-              <div class="aspect-video w-full">
-                <iframe
-                  class="w-full h-full rounded-lg"
-                  src="https://www.google.com/maps?q={{ urlencode($address) }}&output=embed"
-                  loading="lazy"
-                  referrerpolicy="no-referrer-when-downgrade"
-                  allowfullscreen>
-                </iframe>
-              </div>
+          <div class="rounded-3xl overflow-hidden border border-line-subtle bg-bg-muted">
+            <div class="aspect-video w-full">
+              <iframe
+                class="w-full h-full block border-0"
+                src="https://www.google.com/maps?q={{ urlencode($address) }}&output=embed"
+                loading="lazy"
+                referrerpolicy="no-referrer-when-downgrade"
+                allowfullscreen>
+              </iframe>
             </div>
           </div>
         @endif

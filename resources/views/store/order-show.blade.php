@@ -8,40 +8,39 @@
   $s = $s ?? StoreSetting::first();
 @endphp
 
-<section class="border-b border-line-subtle"
-         style="background: linear-gradient(135deg, rgb(var(--color-accent-500) / .04), rgb(var(--color-bg-surface)));">
-  <div class="container py-6">
-    <div class="flex items-center justify-between flex-wrap gap-2">
+@php
+  $timelineSteps = array_values(array_diff(\App\Models\OnlineOrder::STATUSES, ['cancelled']));
+@endphp
+
+<div class="container pt-8 pb-16 lg:pt-12 lg:pb-20" id="order-app" data-order-id="{{ $id ?? request()->route('id') }}">
+  <div class="max-w-5xl mx-auto">
+
+    <div class="mb-8 flex items-end justify-between flex-wrap gap-3">
       <div>
-        <a href="{{ route('account.orders') }}" class="inline-flex items-center gap-2 text-sm text-fg-secondary hover:text-accent-500">
-          <x-store.icon name="arrow-left" class="w-4 h-4" />{{ __('messages.BackToOrders') }}
+        <a href="{{ route('account.orders') }}" class="section-kicker hover:underline">
+          <x-store.icon name="arrow-left" class="w-3.5 h-3.5 rtl:rotate-180" />{{ __('messages.BackToOrders') }}
         </a>
-        <h1 class="section-title mt-2">{{ __('messages.OrderDetails') }}</h1>
+        <h1 class="section-title">{{ __('messages.OrderDetails') }}</h1>
       </div>
       <div class="flex gap-2">
-        <a class="btn btn-outline btn-sm" href="{{ route('account.order.invoice', ['id' => $id ?? request()->route('id')]) }}">
+        <a class="btn btn-secondary btn-sm" href="{{ route('account.order.invoice', ['id' => $id ?? request()->route('id')]) }}">
           <x-store.icon name="file-text" class="w-4 h-4" />{{ __('messages.DownloadInvoice') }}
         </a>
-        <button class="btn btn-outline btn-sm" id="btnPrint">
+        <button type="button" class="btn btn-secondary btn-sm" id="btnPrint">
           <x-store.icon name="printer" class="w-4 h-4" />{{ __('messages.Print') }}
         </button>
       </div>
     </div>
-  </div>
-</section>
-
-<div class="container py-8" id="order-app" data-order-id="{{ $id ?? request()->route('id') }}">
-  <div class="max-w-5xl mx-auto">
 
     {{-- Header card --}}
-    <div class="card mb-4">
-      <div class="card-body">
-        <div class="flex flex-wrap items-center justify-between gap-3">
+    <div class="rounded-3xl border border-line-subtle bg-bg-surface shadow-sm mb-5">
+      <div class="p-6 sm:p-8">
+        <div class="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <div class="text-fg-muted text-xs uppercase tracking-wide">{{ __('messages.Order') }}</div>
-            <h3 class="text-xl font-bold m-0 mt-1">
+            <div class="text-xs text-fg-muted">{{ __('messages.Order') }}</div>
+            <h2 class="text-2xl font-extrabold tracking-tight text-fg-primary m-0 mt-1 tabular-nums" dir="ltr">
               <span id="o-code">—</span>
-            </h3>
+            </h2>
             <div class="text-sm text-fg-muted mt-1">
               <span id="o-date">—</span> · <span id="o-time">—</span>
             </div>
@@ -54,96 +53,109 @@
             </div>
           </div>
         </div>
+
+        {{-- Status timeline (filled from the order JSON) --}}
+        <ol id="o-timeline" class="hidden mt-8 grid gap-2" style="grid-template-columns: repeat({{ count($timelineSteps) }}, minmax(0, 1fr));">
+          @foreach($timelineSteps as $i => $st)
+            <li class="o-step relative flex flex-col items-center gap-2 text-center" data-step="{{ $st }}">
+              @if($i > 0)<span class="o-bar absolute top-4 end-1/2 w-full h-0.5 -translate-y-1/2" aria-hidden="true"></span>@endif
+              <span class="o-dot relative z-10 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold">
+                <span class="o-num">{{ $i + 1 }}</span>
+                <x-store.icon name="check" class="o-check w-4 h-4" />
+              </span>
+              <span class="o-label text-xs font-semibold leading-tight">{{ __('storefront.status_'.$st) }}</span>
+            </li>
+          @endforeach
+        </ol>
+        <div id="o-cancelled" class="hidden mt-6 flex items-center gap-2 rounded-2xl border border-danger/30 bg-danger/5 px-4 py-3 text-sm font-semibold text-danger">
+          <x-store.icon name="x" class="w-4 h-4 shrink-0" />{{ __('storefront.status_cancelled') }}
+        </div>
       </div>
     </div>
 
     {{-- Phase 4 – W2-C: shipment tracking (filled from the order JSON) --}}
-    <div class="card hidden" id="o-tracking">
-      <div class="card-body text-sm space-y-1">
-        <div class="font-semibold">{{ __('storefront.shipment_title') }}</div>
-        <div class="flex justify-between gap-3 hidden" id="o-carrier-row"><span class="text-fg-muted">{{ __('storefront.carrier') }}</span><span id="o-carrier"></span></div>
-        <div class="flex justify-between gap-3 hidden" id="o-tracking-row"><span class="text-fg-muted">{{ __('storefront.tracking_number') }}</span><span id="o-tracking-number" dir="ltr"></span></div>
-        <a class="btn btn-outline btn-sm mt-2 hidden" id="o-tracking-link" target="_blank" rel="noopener nofollow">{{ __('storefront.track_shipment') }}</a>
+    <div class="rounded-3xl border border-line-subtle bg-bg-surface shadow-sm mb-5 hidden" id="o-tracking">
+      <div class="p-5 sm:p-6 text-sm">
+        <div class="flex items-center gap-2 font-bold text-fg-primary mb-3">
+          <span class="w-8 h-8 rounded-xl bg-accent-500/10 text-accent-500 inline-flex items-center justify-center shrink-0"><x-store.icon name="truck" class="w-4 h-4" /></span>
+          {{ __('storefront.shipment_title') }}
+        </div>
+        <div class="space-y-2">
+          <div class="flex justify-between gap-3 hidden" id="o-carrier-row"><span class="text-fg-muted">{{ __('storefront.carrier') }}</span><span class="font-semibold text-fg-primary" id="o-carrier"></span></div>
+          <div class="flex justify-between gap-3 hidden" id="o-tracking-row"><span class="text-fg-muted">{{ __('storefront.tracking_number') }}</span><span class="font-semibold text-fg-primary tabular-nums" id="o-tracking-number" dir="ltr"></span></div>
+        </div>
+        <a class="btn btn-secondary btn-sm mt-4 hidden" id="o-tracking-link" target="_blank" rel="noopener nofollow">{{ __('storefront.track_shipment') }}</a>
       </div>
     </div>
 
     {{-- Items + Summary --}}
-    <div class="grid lg:grid-cols-[1.4fr_1fr] gap-4">
+    <div class="grid lg:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start">
       <div>
-        <div class="card">
-          <div class="card-body p-0">
-            <div class="px-4 py-3 border-b border-line-subtle">
-              <h6 class="font-semibold m-0">{{ __('messages.Items') }}</h6>
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-sm">
-                <thead class="bg-bg-muted text-fg-secondary">
-                  <tr>
-                    <th class="text-start font-medium px-4 py-2">{{ __('messages.Product') }}</th>
-                    <th class="text-center font-medium px-4 py-2" style="width:100px">{{ __('messages.Qty') }}</th>
-                    <th class="text-end font-medium px-4 py-2" style="width:120px">{{ __('messages.Price') }}</th>
-                    <th class="text-end font-medium px-4 py-2" style="width:140px">{{ __('messages.Total') }}</th>
-                  </tr>
-                </thead>
-                <tbody id="o-items" class="divide-y divide-line-subtle">
-                  <tr><td colspan="4" class="text-center text-fg-muted py-6">—</td></tr>
-                </tbody>
-              </table>
-            </div>
+        <div class="rounded-3xl border border-line-subtle bg-bg-surface shadow-sm overflow-hidden">
+          <div class="px-5 sm:px-6 py-4 border-b border-line-subtle">
+            <h3 class="text-lg font-extrabold tracking-tight text-fg-primary m-0">{{ __('messages.Items') }}</h3>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+              <thead class="text-fg-muted text-xs">
+                <tr class="border-b border-line-subtle">
+                  <th class="text-start font-semibold px-5 sm:px-6 py-3">{{ __('messages.Product') }}</th>
+                  <th class="text-center font-semibold px-3 py-3" style="width:80px">{{ __('messages.Qty') }}</th>
+                  <th class="text-end font-semibold px-3 py-3" style="width:120px">{{ __('messages.Price') }}</th>
+                  <th class="text-end font-semibold px-5 sm:px-6 py-3" style="width:140px">{{ __('messages.Total') }}</th>
+                </tr>
+              </thead>
+              <tbody id="o-items" class="divide-y divide-line-subtle">
+                <tr><td colspan="4" class="text-center text-fg-muted py-6">—</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
 
-      <div class="space-y-4">
-        <div class="card">
-          <div class="card-body">
-            <h6 class="font-semibold mb-3">{{ __('messages.Summary') }}</h6>
-            <ul class="list-none p-0 m-0 space-y-2">
-              <li class="flex justify-between text-sm text-fg-muted">
-                <span>{{ __('messages.Subtotal') }}</span>
-                <strong class="text-fg-primary" id="o-subtotal">{{ $currency }}0.00</strong>
+      <div class="space-y-5">
+        <div class="rounded-3xl border border-line-subtle bg-bg-surface shadow-md">
+          <div class="p-6">
+            <h3 class="text-lg font-extrabold tracking-tight text-fg-primary mb-4">{{ __('messages.Summary') }}</h3>
+            <ul class="list-none p-0 m-0 space-y-3 text-sm">
+              <li class="flex justify-between gap-3">
+                <span class="text-fg-secondary">{{ __('messages.Subtotal') }}</span>
+                <strong class="font-semibold text-fg-primary tabular-nums" id="o-subtotal">{{ $currency }}0.00</strong>
               </li>
-              <li class="flex justify-between text-sm text-fg-muted">
-                <span>{{ __('messages.Shipping') }}</span>
-                <strong class="text-fg-primary" id="o-shipping">{{ $currency }}0.00</strong>
-              </li>
-              <li class="flex justify-between text-sm text-fg-muted">
+              <li class="flex justify-between gap-3 text-success" id="o-discount-row">
                 <span>{{ __('messages.Discount') }}</span>
-                <strong class="text-fg-primary" id="o-discount">-{{ $currency }}0.00</strong>
+                <strong class="font-semibold tabular-nums" id="o-discount">-{{ $currency }}0.00</strong>
               </li>
-              <li class="flex justify-between text-lg font-bold border-t border-line-subtle pt-3 mt-2">
-                <span>{{ __('messages.Total') }}</span>
-                <strong class="text-accent-500" id="o-total">{{ $currency }}0.00</strong>
+              <li class="flex justify-between gap-3 hidden" id="o-tax-row">
+                <span class="text-fg-secondary">{{ __('messages.Tax') }}</span>
+                <strong class="font-semibold text-fg-primary tabular-nums" id="o-tax">{{ $currency }}0.00</strong>
               </li>
-            </ul>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-body">
-            <h6 class="font-semibold mb-2">{{ __('messages.StatusHelp') }}</h6>
-            <ul class="text-sm text-fg-muted m-0 p-0 list-none space-y-1.5">
-              <li class="flex items-start gap-2"><span class="chip chip-warning shrink-0">pending</span> <span>{{ __('messages.StatusPendingHelp') }}</span></li>
-              <li class="flex items-start gap-2"><span class="chip chip-success shrink-0">confirmed</span> <span>{{ __('messages.StatusConfirmedHelp') }}</span></li>
-              <li class="flex items-start gap-2"><span class="chip chip-danger shrink-0">cancelled</span> <span>{{ __('messages.StatusCancelledHelp') }}</span></li>
+              <li class="flex justify-between gap-3">
+                <span class="text-fg-secondary">{{ __('messages.Shipping') }}</span>
+                <strong class="font-semibold text-fg-primary tabular-nums" id="o-shipping">{{ $currency }}0.00</strong>
+              </li>
+              <li class="flex justify-between items-baseline gap-3 border-t border-line-subtle pt-4">
+                <span class="text-base font-bold text-fg-primary">{{ __('messages.Total') }}</span>
+                <strong class="text-2xl font-extrabold text-fg-primary tabular-nums" id="o-total">{{ $currency }}0.00</strong>
+              </li>
             </ul>
           </div>
         </div>
 
         {{-- Returns & cancellations --}}
-        <div class="card hidden" id="o-actions">
-          <div class="card-body">
-            <h6 class="font-semibold mb-2">{{ __('messages.ReturnsAndCancellations') }}</h6>
+        <div class="rounded-3xl border border-line-subtle bg-bg-surface shadow-sm hidden" id="o-actions">
+          <div class="p-6">
+            <h3 class="text-base font-extrabold text-fg-primary mb-3">{{ __('messages.ReturnsAndCancellations') }}</h3>
             <div id="o-open-requests" class="text-sm mb-2"></div>
-            <button id="btnCancelOrder" class="btn btn-outline btn-sm hidden">
+            <button id="btnCancelOrder" class="btn btn-outline-danger btn-sm hidden">
               <x-store.icon name="x" class="w-4 h-4" />{{ __('messages.CancelOrder') }}
             </button>
 
             <div id="o-return-block" class="hidden mt-2">
               <div class="text-sm text-fg-muted mb-2">{{ __('messages.SelectItemsToReturn') }}</div>
               <div id="o-return-items" class="space-y-2"></div>
-              <textarea id="o-return-reason" class="input mt-2" rows="2" placeholder="{{ __('messages.ReturnReasonPlaceholder') }}"></textarea>
-              <button id="btnRequestReturn" class="btn btn-primary btn-sm mt-2">
+              <textarea id="o-return-reason" class="textarea mt-3" rows="2" placeholder="{{ __('messages.ReturnReasonPlaceholder') }}"></textarea>
+              <button id="btnRequestReturn" class="btn btn-primary btn-sm mt-3">
                 <x-store.icon name="rotate-ccw" class="w-4 h-4" />{{ __('messages.RequestReturn') }}
               </button>
             </div>
@@ -151,24 +163,46 @@
         </div>
 
         {{-- Product reviews (verified purchase) --}}
-        <div class="card hidden" id="o-reviews">
-          <div class="card-body">
-            <h6 class="font-semibold mb-3">{{ __('messages.RateYourPurchase') }}</h6>
+        <div class="rounded-3xl border border-line-subtle bg-bg-surface shadow-sm hidden" id="o-reviews">
+          <div class="p-6">
+            <h3 class="text-base font-extrabold text-fg-primary mb-3">{{ __('messages.RateYourPurchase') }}</h3>
             <div id="o-review-items" class="space-y-4"></div>
           </div>
+        </div>
+
+        <div class="rounded-3xl border border-line-subtle bg-bg-surface p-6">
+          <h3 class="text-sm font-bold text-fg-primary mb-3">{{ __('messages.StatusHelp') }}</h3>
+          <ul class="text-sm text-fg-muted m-0 p-0 list-none space-y-2.5">
+            <li class="flex items-start gap-2"><span class="chip chip-warning shrink-0">{{ __('storefront.status_pending') }}</span> <span>{{ __('messages.StatusPendingHelp') }}</span></li>
+            <li class="flex items-start gap-2"><span class="chip chip-info shrink-0">{{ __('storefront.status_confirmed') }}</span> <span>{{ __('messages.StatusConfirmedHelp') }}</span></li>
+            <li class="flex items-start gap-2"><span class="chip chip-danger shrink-0">{{ __('storefront.status_cancelled') }}</span> <span>{{ __('messages.StatusCancelledHelp') }}</span></li>
+          </ul>
         </div>
       </div>
     </div>
 
     {{-- Empty state --}}
     <div id="o-empty" class="empty-state py-12 hidden">
-      <div class="empty-icon"><x-store.icon name="receipt" class="w-10 h-10" /></div>
+      <div class="empty-icon"><x-store.icon name="receipt" class="w-7 h-7" /></div>
       <h3>{{ __('messages.OrderNotFound') }}</h3>
-      <a href="{{ route('account.orders') }}" class="btn btn-outline mt-4">{{ __('messages.BackToOrders') }}</a>
+      <a href="{{ route('account.orders') }}" class="btn btn-secondary mt-4">{{ __('messages.BackToOrders') }}</a>
     </div>
 
   </div>
 </div>
+
+<style>
+  .o-step .o-bar { background: rgb(var(--color-border-subtle)); }
+  .o-step .o-dot { background: rgb(var(--color-bg-muted)); color: rgb(var(--color-fg-muted)); border: 1px solid rgb(var(--color-border-subtle)); }
+  .o-step .o-check { display: none; }
+  .o-step .o-label { color: rgb(var(--color-fg-muted)); }
+  .o-step.is-done .o-bar { background: rgb(var(--color-accent-500)); }
+  .o-step.is-done .o-dot { background: rgb(var(--color-accent-500)); color: #fff; border-color: rgb(var(--color-accent-500)); }
+  .o-step.is-done .o-check { display: block; }
+  .o-step.is-done .o-num { display: none; }
+  .o-step.is-done .o-label { color: rgb(var(--color-fg-primary)); }
+  .o-step[aria-current="step"] .o-dot { box-shadow: 0 0 0 4px rgb(var(--color-accent-500) / .2); }
+</style>
 
 <script>
 (function(){
@@ -196,7 +230,9 @@
   function badgeClass(status){
     status = String(status||'').toLowerCase();
     return status === 'pending'   ? 'chip chip-warning'
-         : status === 'confirmed' ? 'chip chip-success'
+         : status === 'confirmed' ? 'chip chip-info'
+         : status === 'shipped'   ? 'chip chip-info'
+         : status === 'delivered' ? 'chip chip-success'
          : status === 'cancelled' ? 'chip chip-danger'
          : 'chip';
   }
@@ -216,6 +252,22 @@
 
       el.badge.className  = badgeClass(o.status);
       el.badge.textContent= STATUS_LABELS[o.status] || o.status || '—';
+
+      // Status timeline: steps up to the current status are done.
+      if (o.status === 'cancelled') {
+        document.getElementById('o-cancelled')?.classList.remove('hidden');
+      } else {
+        const tl = document.getElementById('o-timeline');
+        const steps = tl ? Array.from(tl.querySelectorAll('[data-step]')) : [];
+        const at = steps.findIndex(s => s.dataset.step === o.status);
+        if (at > -1) {
+          steps.forEach((s, i) => {
+            s.classList.toggle('is-done', i <= at);
+            if (i === at) s.setAttribute('aria-current', 'step'); else s.removeAttribute('aria-current');
+          });
+          tl.classList.remove('hidden');
+        }
+      }
 
       // Phase 4 – W2-C: carrier + tracking number (textContent only).
       if (o.carrier_name || o.tracking_number) {
@@ -240,10 +292,10 @@
         o.items.forEach(it=>{
           const tr = document.createElement('tr');
           tr.innerHTML = `
-            <td class="px-4 py-3">${escapeHtml(it.name||('#'+it.product_id))}</td>
-            <td class="text-center px-4 py-3">${Number(it.qty||0)}</td>
-            <td class="text-end px-4 py-3">${money(it.price)}</td>
-            <td class="text-end px-4 py-3 font-semibold">${money((it.price||0)*(it.qty||0))}</td>
+            <td class="px-5 sm:px-6 py-4 font-semibold text-fg-primary">${escapeHtml(it.name||('#'+it.product_id))}</td>
+            <td class="text-center px-3 py-4 text-fg-secondary tabular-nums">${Number(it.qty||0)}</td>
+            <td class="text-end px-3 py-4 text-fg-secondary tabular-nums">${money(it.price)}</td>
+            <td class="text-end px-5 sm:px-6 py-4 font-bold text-fg-primary tabular-nums">${money((it.price||0)*(it.qty||0))}</td>
           `;
           el.items.appendChild(tr);
         });
@@ -254,6 +306,11 @@
       el.subtotal.textContent = money(o.subtotal);
       el.shipping.textContent = money(o.shipping||0);
       el.discount.textContent = '-' + money(o.discount||0);
+      document.getElementById('o-discount-row')?.classList.toggle('hidden', !(Number(o.discount) > 0));
+      if (Number(o.tax) > 0) {
+        document.getElementById('o-tax').textContent = money(o.tax);
+        document.getElementById('o-tax-row')?.classList.remove('hidden');
+      }
       el.total.textContent    = money(o.total);
 
     } catch(e){
@@ -298,10 +355,10 @@
         anything = true;
         returnBlock.classList.remove('hidden');
         returnItems.innerHTML = d.returnable_items.map(it => `
-          <label class="flex items-center gap-2 text-sm">
-            <input type="checkbox" class="ret-check" data-id="${it.online_order_item_id}" data-max="${it.qty}">
-            <span class="flex-1">${escapeHtml(it.name)}</span>
-            <input type="number" class="input ret-qty" style="width:80px" min="1" max="${it.qty}" value="${it.qty}">
+          <label class="flex items-center gap-3 text-sm p-3 rounded-2xl border border-line-subtle cursor-pointer">
+            <input type="checkbox" class="checkbox ret-check" data-id="${it.online_order_item_id}" data-max="${it.qty}">
+            <span class="flex-1 min-w-0 font-semibold text-fg-primary">${escapeHtml(it.name)}</span>
+            <input type="number" class="input ret-qty !h-9 !px-2 text-center" style="width:72px" min="1" max="${it.qty}" value="${it.qty}">
           </label>`).join('');
       }
 
@@ -358,10 +415,12 @@
   const T_COMMENT = @json(__('messages.ReviewCommentPlaceholder'));
   const T_STATUS = { pending: @json(__('messages.ReviewPending')), approved: @json(__('messages.ReviewApproved')), rejected: @json(__('messages.ReviewRejected')) };
 
+  const STAR_ON = 'rgb(var(--color-warning))';
+  const STAR_OFF = 'rgb(var(--color-border-strong))';
   function starPicker(pid, current){
     var html = '<span class="review-stars" data-pid="'+pid+'">';
     for (var i=1;i<=5;i++){
-      html += '<button type="button" class="star-btn" data-v="'+i+'" style="font-size:20px;line-height:1;background:none;border:0;cursor:pointer;color:'+(i<=current?'#f5a623':'#ccc')+'">★</button>';
+      html += '<button type="button" class="star-btn" data-v="'+i+'" style="font-size:22px;line-height:1;background:none;border:0;cursor:pointer;color:'+(i<=current?STAR_ON:STAR_OFF)+'">★</button>';
     }
     return html + '</span>';
   }
@@ -377,14 +436,14 @@
       reviewItemsEl.innerHTML = d.items.map(function(it){
         var mine = it.my_review;
         var rating = mine ? mine.rating : 0;
-        var statusBadge = mine ? '<span class="chip chip-'+(mine.status==='approved'?'success':mine.status==='rejected'?'danger':'warning')+' text-xs ml-2">'+(T_STATUS[mine.status]||mine.status)+'</span>' : '';
-        return '<div class="review-item border-b border-line-subtle pb-3" data-pid="'+it.product_id+'">'
-          + '<div class="text-sm font-medium mb-1">'+escapeHtml(it.name)+statusBadge+'</div>'
+        var statusBadge = mine ? '<span class="chip chip-'+(mine.status==='approved'?'success':mine.status==='rejected'?'danger':'warning')+' chip-sm ms-2">'+(T_STATUS[mine.status]||mine.status)+'</span>' : '';
+        return '<div class="review-item border-b border-line-subtle pb-4 last:border-0 last:pb-0" data-pid="'+it.product_id+'">'
+          + '<div class="text-sm font-semibold text-fg-primary mb-1">'+escapeHtml(it.name)+statusBadge+'</div>'
           + '<div class="text-xs text-fg-muted mb-1">'+T_RATE+'</div>'
           + starPicker(it.product_id, rating)
-          + '<textarea class="input mt-2 review-comment" rows="2" placeholder="'+T_COMMENT+'">'+escapeHtml(mine ? (mine.comment||'') : '')+'</textarea>'
+          + '<textarea class="textarea mt-2 review-comment" rows="2" placeholder="'+T_COMMENT+'">'+escapeHtml(mine ? (mine.comment||'') : '')+'</textarea>'
           + '<button class="btn btn-primary btn-sm mt-2 btn-submit-review">'+T_SUBMIT+'</button>'
-          + '<span class="review-msg text-xs ml-2"></span>'
+          + '<span class="review-msg text-xs ms-2"></span>'
           + '</div>';
       }).join('');
       reviewsCard.classList.remove('hidden');
@@ -397,7 +456,7 @@
       var wrap = starBtn.closest('.review-stars');
       var v = Number(starBtn.dataset.v);
       wrap.dataset.rating = v;
-      wrap.querySelectorAll('.star-btn').forEach(function(b){ b.style.color = Number(b.dataset.v) <= v ? '#f5a623' : '#ccc'; });
+      wrap.querySelectorAll('.star-btn').forEach(function(b){ b.style.color = Number(b.dataset.v) <= v ? STAR_ON : STAR_OFF; });
       return;
     }
     var submitBtn = e.target.closest('.btn-submit-review');
@@ -408,7 +467,7 @@
       var rating = Number(stars.dataset.rating || 0);
       var comment = item.querySelector('.review-comment').value;
       var msg = item.querySelector('.review-msg');
-      if (!rating){ msg.textContent = @json(__('messages.PleaseSelectRating')); msg.className='review-msg text-xs ml-2 text-danger'; return; }
+      if (!rating){ msg.textContent = @json(__('messages.PleaseSelectRating')); msg.className='review-msg text-xs ms-2 text-danger'; return; }
       submitBtn.disabled = true;
       try {
         var res = await fetch(`/online_store/account/orders/${id}/review`, {
@@ -418,10 +477,10 @@
         var d = await res.json();
         if (!res.ok) throw d;
         msg.textContent = d.message || 'OK';
-        msg.className = 'review-msg text-xs ml-2 text-success';
+        msg.className = 'review-msg text-xs ms-2 text-success';
       } catch(err){
         msg.textContent = (err && err.error) || '{{ __("messages.Failed") }}';
-        msg.className = 'review-msg text-xs ml-2 text-danger';
+        msg.className = 'review-msg text-xs ms-2 text-danger';
       } finally { submitBtn.disabled = false; }
     }
   });

@@ -9,12 +9,17 @@
 <div id="size-guide-modal" class="sg-root hidden" role="dialog" aria-modal="true" aria-label="{{ __('messages.SizeGuide') }}">
   <div class="sg-overlay" data-sg-close></div>
   <div class="sg-card">
-    <button type="button" class="sg-close" data-sg-close aria-label="{{ __('messages.Close') }}">&times;</button>
     <div class="sg-head">
       @if($sg->image)
         <img class="sg-thumb" src="{{ url('/images/size_guides/'.$sg->image) }}" alt="{{ $sg->name }}">
+      @else
+        <span class="sg-icon" aria-hidden="true"><x-store.icon name="ruler" class="w-5 h-5" /></span>
       @endif
-      <h3 class="sg-title">{{ $sg->name }}</h3>
+      <div class="min-w-0">
+        <div class="text-xs font-semibold text-fg-muted">{{ __('messages.SizeGuide') }}</div>
+        <h3 class="sg-title">{{ $sg->name }}</h3>
+      </div>
+      <button type="button" class="sg-close" data-sg-close aria-label="{{ __('messages.Close') }}"><x-store.icon name="x" class="w-5 h-5" /></button>
     </div>
     <div class="sg-body">
       @if(count($sgColumns) && count($sgRows))
@@ -46,23 +51,31 @@
 </div>
 
 <style>
-  .sg-root { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; }
+  .sg-root { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: 1rem; }
   .sg-root.hidden { display: none; }
-  .sg-overlay { position: absolute; inset: 0; background: rgba(0,0,0,.5); }
-  .sg-card { position: relative; z-index: 1; width: min(680px, 92vw); max-height: 88vh; overflow: auto;
-             background: rgb(var(--color-bg-surface)); color: rgb(var(--color-fg-primary));
-             border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,.3); }
-  .sg-close { position: absolute; top: 10px; right: 14px; background: none; border: 0; font-size: 26px; line-height: 1;
-              cursor: pointer; color: rgb(var(--color-fg-secondary)); }
-  .sg-head { display: flex; align-items: center; gap: 14px; padding: 18px 22px; border-bottom: 1px solid rgb(var(--color-line-subtle)); }
-  .sg-thumb { width: 56px; height: 56px; object-fit: contain; border-radius: 8px; background: rgb(var(--color-bg-muted)); }
-  .sg-title { font-size: 1.15rem; font-weight: 700; margin: 0; }
-  .sg-body { padding: 18px 22px; }
-  .sg-table-wrap { overflow-x: auto; }
-  .sg-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-  .sg-table th, .sg-table td { padding: 9px 12px; text-align: center; border: 1px solid rgb(var(--color-line-subtle)); }
-  .sg-table thead th { background: rgb(var(--color-accent-500)); color: #fff; font-weight: 600; }
-  .sg-table tbody tr:nth-child(even) { background: rgb(var(--color-bg-muted)); }
+  .sg-overlay { position: absolute; inset: 0; background: rgb(0 0 0 / .55); backdrop-filter: blur(4px); }
+  .sg-card { position: relative; z-index: 1; width: min(680px, 100%); max-height: 88vh; overflow: auto;
+             background: rgb(var(--color-bg-elevated)); color: rgb(var(--color-fg-primary));
+             border: 1px solid rgb(var(--color-border-subtle)); border-radius: 28px; box-shadow: var(--shadow-lg);
+             animation: sg-pop .2s cubic-bezier(.2,.8,.2,1); }
+  @keyframes sg-pop { from { transform: translateY(8px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+  .sg-head { display: flex; align-items: center; gap: 14px; padding: 20px 24px; border-bottom: 1px solid rgb(var(--color-border-subtle)); }
+  .sg-thumb { width: 52px; height: 52px; flex-shrink: 0; object-fit: contain; border-radius: 16px; background: rgb(var(--color-bg-muted)); }
+  .sg-icon { width: 44px; height: 44px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px;
+             background: rgb(var(--color-accent-500) / .1); color: rgb(var(--color-accent-fg)); }
+  .sg-title { font-size: 1.15rem; font-weight: 800; letter-spacing: -.01em; margin: 2px 0 0; }
+  .sg-close { margin-inline-start: auto; flex-shrink: 0; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center;
+              border-radius: 9999px; border: 1px solid rgb(var(--color-border-subtle)); background: rgb(var(--color-bg-surface));
+              color: rgb(var(--color-fg-secondary)); cursor: pointer; transition: background-color .15s, color .15s; }
+  .sg-close:hover { background: rgb(var(--color-bg-muted)); color: rgb(var(--color-fg-primary)); }
+  .sg-body { padding: 20px 24px 24px; }
+  .sg-table-wrap { overflow-x: auto; border: 1px solid rgb(var(--color-border-subtle)); border-radius: 16px; }
+  .sg-table { width: 100%; border-collapse: collapse; font-size: .875rem; font-variant-numeric: tabular-nums; }
+  .sg-table th, .sg-table td { padding: 11px 14px; text-align: center; white-space: nowrap; }
+  .sg-table thead th { background: rgb(var(--color-bg-muted)); color: rgb(var(--color-fg-primary)); font-weight: 700; }
+  .sg-table tbody td { color: rgb(var(--color-fg-secondary)); border-top: 1px solid rgb(var(--color-border-subtle)); }
+  .sg-table tbody td:first-child { color: rgb(var(--color-fg-primary)); font-weight: 700; }
+  .sg-table tbody tr:hover td { background: rgb(var(--color-bg-muted) / .5); }
 </style>
 
 <script>

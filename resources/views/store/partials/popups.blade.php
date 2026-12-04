@@ -22,7 +22,7 @@
 <div id="store-popup" class="sp-root hidden" role="dialog" aria-modal="true" aria-label="{{ __('messages.Message') }}">
   <div class="sp-overlay" data-sp-close></div>
   <div class="sp-card">
-    <button type="button" class="sp-close" data-sp-close aria-label="{{ __('messages.Close') }}">&times;</button>
+    <button type="button" class="sp-close" data-sp-close aria-label="{{ __('messages.Close') }}"><x-store.icon name="x" class="w-5 h-5" /></button>
     <img id="sp-image" class="sp-image hidden" src="" alt="">
     <div class="sp-body">
       <h3 id="sp-title" class="sp-title"></h3>
@@ -30,13 +30,13 @@
 
       {{-- Subscription form (subscription type) --}}
       <form id="sp-sub-form" class="sp-sub hidden">
-        <input type="email" id="sp-sub-email" class="input" placeholder="{{ __('messages.EmailPlaceholder') }}" required>
-        <button type="submit" class="btn btn-primary">{{ __('messages.Subscribe') }}</button>
+        <input type="email" id="sp-sub-email" class="input rounded-full text-center" placeholder="{{ __('messages.EmailPlaceholder') }}" required>
+        <button type="submit" class="btn btn-primary btn-lg">{{ __('messages.Subscribe') }}</button>
         <div id="sp-sub-msg" class="text-xs mt-1"></div>
       </form>
 
       {{-- CTA button (announcement / sale) --}}
-      <a id="sp-cta" class="btn btn-primary btn-block hidden" href="#"></a>
+      <a id="sp-cta" class="btn btn-primary btn-lg btn-block hidden" href="#"></a>
     </div>
   </div>
 </div>
@@ -44,23 +44,27 @@
 <style>
   .sp-root { position: fixed; inset: 0; z-index: 10040; display: flex; align-items: center; justify-content: center; padding: 1rem; }
   .sp-root.hidden { display: none; }
-  .sp-overlay { position: absolute; inset: 0; background: rgb(0 0 0 / .5); }
+  .sp-overlay { position: absolute; inset: 0; background: rgb(0 0 0 / .55); backdrop-filter: blur(4px); }
   .sp-card {
     position: relative; z-index: 1; width: 100%; max-width: 420px; overflow: hidden;
-    background: rgb(var(--color-bg-surface)); border-radius: 16px;
-    box-shadow: 0 20px 60px rgb(0 0 0 / .3); animation: sp-pop .25s ease;
+    background: rgb(var(--color-bg-elevated)); color: rgb(var(--color-fg-primary));
+    border: 1px solid rgb(var(--color-border-subtle)); border-radius: 28px;
+    box-shadow: var(--shadow-lg); animation: sp-pop .25s cubic-bezier(.2,.8,.2,1);
   }
-  @keyframes sp-pop { from { transform: scale(.94); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  @keyframes sp-pop { from { transform: translateY(8px) scale(.96); opacity: 0; } to { transform: none; opacity: 1; } }
   .sp-close {
-    position: absolute; top: 8px; inset-inline-end: 12px; z-index: 2; background: none; border: 0;
-    font-size: 28px; line-height: 1; cursor: pointer; color: rgb(var(--color-fg-muted));
+    position: absolute; top: 14px; inset-inline-end: 14px; z-index: 2; width: 38px; height: 38px;
+    display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px;
+    border: 1px solid rgb(var(--color-border-subtle)); background: rgb(var(--color-bg-surface) / .85); backdrop-filter: blur(6px);
+    color: rgb(var(--color-fg-secondary)); cursor: pointer; transition: background-color .15s, color .15s;
   }
-  .sp-image { width: 100%; max-height: 200px; object-fit: cover; display: block; }
+  .sp-close:hover { background: rgb(var(--color-bg-muted)); color: rgb(var(--color-fg-primary)); }
+  .sp-image { width: 100%; max-height: 220px; object-fit: cover; display: block; }
   .sp-image.hidden { display: none; }
-  .sp-body { padding: 1.5rem; text-align: center; }
-  .sp-title { font-size: 1.25rem; font-weight: 700; margin: 0 0 .5rem; }
-  .sp-message { font-size: .9rem; color: rgb(var(--color-fg-secondary)); margin: 0 0 1rem; white-space: pre-line; }
-  .sp-sub { display: flex; flex-direction: column; gap: .5rem; }
+  .sp-body { padding: 1.75rem 1.75rem 1.5rem; text-align: center; }
+  .sp-title { font-size: 1.4rem; font-weight: 800; letter-spacing: -.01em; line-height: 1.25; margin: 0 0 .5rem; padding-inline: 1.5rem; }
+  .sp-message { font-size: .9375rem; line-height: 1.7; color: rgb(var(--color-fg-secondary)); margin: 0 0 1.25rem; white-space: pre-line; }
+  .sp-sub { display: flex; flex-direction: column; gap: .625rem; }
   .sp-sub.hidden, .btn.hidden { display: none; }
 </style>
 

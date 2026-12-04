@@ -60,6 +60,8 @@ module.exports = {
           400: 'rgb(var(--color-accent-400) / <alpha-value>)',
           500: 'rgb(var(--color-accent-500) / <alpha-value>)',
           600: 'rgb(var(--color-accent-600) / <alpha-value>)',
+          // Text-safe accent (lighter in dark mode for dark store colours): text-accent-fg.
+          fg:  'rgb(var(--color-accent-fg) / <alpha-value>)',
         },
         success: 'rgb(var(--color-success) / <alpha-value>)',
         warning: 'rgb(var(--color-warning) / <alpha-value>)',

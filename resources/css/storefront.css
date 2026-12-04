@@ -32,6 +32,8 @@
     --color-accent-500: 59 130 246;
     --color-accent-600: 37 99 235;
     --color-accent-glow: rgba(59, 130, 246, 0.35);
+    /* Text-safe accent for accent-coloured text (the layout derives it from the store colour). */
+    --color-accent-fg: 59 130 246;
 
     --color-success: 22 163 74;
     --color-warning: 202 138 4;
@@ -67,6 +69,7 @@
     --color-accent-500: 59 130 246;
     --color-accent-600: 37 99 235;
     --color-accent-glow: rgba(59, 130, 246, 0.45);
+    --color-accent-fg: 96 165 250;
 
     --color-success: 34 197 94;
     --color-warning: 250 204 21;
@@ -95,7 +98,7 @@
   [x-cloak] { display: none !important; }
 
   :where(:focus-visible) {
-    outline: 2px solid rgb(var(--color-accent-500) / 0.6);
+    outline: 2px solid rgb(var(--color-accent-fg) / 0.6);
     outline-offset: 2px;
     border-radius: 4px;
   }
@@ -313,7 +316,7 @@
   .chip-success { color: rgb(var(--color-success)); border-color: rgb(var(--color-success) / 0.35); background: rgb(var(--color-success) / 0.1); }
   .chip-warning { color: rgb(var(--color-warning)); border-color: rgb(var(--color-warning) / 0.35); background: rgb(var(--color-warning) / 0.1); }
   .chip-danger  { color: rgb(var(--color-danger));  border-color: rgb(var(--color-danger)  / 0.35); background: rgb(var(--color-danger)  / 0.1); }
-  .chip-accent  { color: rgb(var(--color-accent-500)); border-color: rgb(var(--color-accent-500) / 0.35); background: rgb(var(--color-accent-500) / 0.1); }
+  .chip-accent  { color: rgb(var(--color-accent-fg)); border-color: rgb(var(--color-accent-500) / 0.35); background: rgb(var(--color-accent-500) / 0.1); }
 
   .chip-x {
     @apply inline-flex items-center justify-center w-4 h-4 ms-1 rounded-full text-[11px] leading-none;
@@ -344,7 +347,7 @@
   /* ===== Section labels ===== */
   .section-kicker {
     @apply inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest mb-1.5;
-    color: rgb(var(--color-accent-500));
+    color: rgb(var(--color-accent-fg));
   }
   .section-title {
     @apply text-2xl md:text-[2rem] font-extrabold tracking-tight;
@@ -388,56 +391,36 @@
     border-color: rgb(var(--color-border-subtle));
   }
 
-  /* ===== Auth modal (modern sign-in) ===== */
+  /* ===== Auth modal (Phase 6: light & clean sign-in) ===== */
   .auth-panel {
-    @apply relative z-10 w-full rounded-2xl shadow-2xl overflow-hidden;
-    max-width: 28rem;
+    @apply relative z-10 w-full rounded-3xl overflow-hidden;
+    max-width: 27rem;
     margin: auto;
-    background: rgb(var(--color-bg-elevated));
+    background: rgb(var(--color-bg-surface));
     border: 1px solid rgb(var(--color-border-subtle));
+    box-shadow: var(--shadow-lg);
   }
   .auth-close {
     @apply absolute top-3 end-3 z-10 inline-flex items-center justify-center
-           w-9 h-9 rounded-full transition-all;
-    background: rgb(var(--color-bg-base) / .65);
-    backdrop-filter: blur(8px);
-    color: rgb(var(--color-fg-secondary));
-    border: 1px solid rgb(var(--color-border-subtle));
+           w-9 h-9 rounded-full transition-colors duration-fast;
+    background: transparent;
+    color: rgb(var(--color-fg-muted));
   }
   .auth-close:hover {
-    background: rgb(var(--color-bg-base));
+    background: rgb(var(--color-bg-muted));
     color: rgb(var(--color-fg-primary));
-    transform: rotate(90deg);
   }
   .auth-hero {
-    @apply relative px-6 pt-10 pb-6 text-center overflow-hidden;
-    background:
-      radial-gradient(circle at 20% 0%, rgb(var(--color-accent-500) / .22), transparent 55%),
-      radial-gradient(circle at 80% 100%, rgb(var(--color-accent-400) / .15), transparent 60%),
-      linear-gradient(180deg, rgb(var(--color-accent-500) / .06), transparent);
-    border-bottom: 1px solid rgb(var(--color-border-subtle));
-  }
-  .auth-hero::before {
-    content: '';
-    position: absolute; inset: 0;
-    background-image:
-      radial-gradient(rgb(var(--color-accent-500) / .12) 1px, transparent 1px);
-    background-size: 18px 18px;
-    mask-image: radial-gradient(ellipse at center, black 40%, transparent 75%);
-    pointer-events: none;
+    @apply relative px-6 pt-9 pb-2 text-center;
   }
   .auth-hero-badge {
-    @apply relative inline-flex items-center justify-center w-14 h-14 rounded-2xl mb-3;
-    background: linear-gradient(135deg,
-      rgb(var(--color-accent-500) / .9),
-      rgb(var(--color-accent-400) / .9));
-    color: white;
-    box-shadow:
-      0 8px 24px rgb(var(--color-accent-500) / .35),
-      inset 0 1px 0 rgb(255 255 255 / .2);
+    @apply relative inline-flex items-center justify-center w-14 h-14 rounded-full mb-4;
+    background: rgb(var(--color-accent-500) / .1);
+    color: rgb(var(--color-accent-fg));
+    box-shadow: 0 0 0 8px rgb(var(--color-accent-500) / .05);
   }
   .auth-hero-title {
-    @apply relative text-xl font-bold tracking-tight m-0;
+    @apply relative text-xl font-extrabold tracking-tight m-0;
     color: rgb(var(--color-fg-primary));
   }
   .auth-hero-sub {
@@ -445,13 +428,12 @@
     color: rgb(var(--color-fg-secondary));
   }
   .auth-tabs {
-    @apply relative flex items-center gap-1 mx-6 mt-6 p-1 rounded-xl;
-    background: rgb(var(--color-bg-surface));
-    border: 1px solid rgb(var(--color-border-subtle));
+    @apply relative flex items-center gap-1 mx-6 mt-5 p-1 rounded-full;
+    background: rgb(var(--color-bg-muted));
   }
   .auth-tab {
     @apply relative z-10 flex-1 inline-flex items-center justify-center gap-1.5
-           px-3 h-10 rounded-lg text-sm font-medium transition-colors cursor-pointer;
+           px-3 h-9 rounded-full text-sm font-semibold transition-colors cursor-pointer;
     color: rgb(var(--color-fg-secondary));
     background: transparent;
     border: 0;
@@ -459,10 +441,10 @@
   .auth-tab:hover { color: rgb(var(--color-fg-primary)); }
   .auth-tab.is-active { color: rgb(var(--color-fg-primary)); }
   .auth-tab-indicator {
-    @apply absolute top-1 bottom-1 start-1 rounded-lg transition-all duration-300 ease-out;
+    @apply absolute top-1 bottom-1 start-1 rounded-full transition-all duration-300 ease-out;
     width: calc(50% - .25rem);
-    background: rgb(var(--color-bg-elevated));
-    box-shadow: 0 2px 8px rgb(0 0 0 / .08), 0 0 0 1px rgb(var(--color-border-subtle));
+    background: rgb(var(--color-bg-surface));
+    box-shadow: var(--shadow-sm), 0 1px 4px rgb(0 0 0 / .06);
   }
   .auth-tab-indicator.right { transform: translateX(100%); }
   html[dir="rtl"] .auth-tab-indicator.right { transform: translateX(-100%); }
@@ -470,8 +452,8 @@
   .auth-body { @apply px-6 py-5; }
   .auth-field { @apply block; }
   .auth-label {
-    @apply block text-xs font-semibold mb-1.5 tracking-wide uppercase;
-    color: rgb(var(--color-fg-secondary));
+    @apply block text-sm font-semibold mb-1.5;
+    color: rgb(var(--color-fg-primary));
   }
   .auth-input-wrap { @apply relative; }
   .auth-input-icon {
@@ -485,15 +467,14 @@
     padding-inline-end: .875rem;
     background: rgb(var(--color-bg-surface));
     color: rgb(var(--color-fg-primary));
-    border: 1px solid rgb(var(--color-border-subtle));
+    border: 1px solid rgb(var(--color-border-strong) / .8);
     outline: none;
   }
   .auth-input::placeholder { color: rgb(var(--color-fg-muted)); }
   .auth-input:hover { border-color: rgb(var(--color-border-strong)); }
   .auth-input:focus {
     border-color: rgb(var(--color-accent-500));
-    box-shadow: 0 0 0 4px rgb(var(--color-accent-500) / .15);
-    background: rgb(var(--color-bg-elevated));
+    box-shadow: 0 0 0 3px rgb(var(--color-accent-500) / .18);
   }
   .auth-input-pw { padding-inline-end: 2.75rem; }
   .auth-eye {
@@ -508,15 +489,15 @@
     color: rgb(var(--color-fg-primary));
     background: rgb(var(--color-bg-muted));
   }
-  .auth-submit {
-    @apply relative overflow-hidden;
-    box-shadow: 0 8px 20px rgb(var(--color-accent-500) / .3);
+  .auth-submit { @apply relative overflow-hidden; }
+  .auth-or {
+    @apply mb-4;
+    height: 1px;
+    background: rgb(var(--color-border-subtle));
   }
-  .auth-submit:hover { transform: translateY(-1px); }
-  .auth-submit:active { transform: translateY(0); }
   .auth-foot {
     @apply flex items-center justify-center px-6 py-3 border-t;
-    background: rgb(var(--color-bg-surface));
+    background: rgb(var(--color-bg-base));
     border-color: rgb(var(--color-border-subtle));
   }
 
@@ -584,7 +565,7 @@
     color: rgb(var(--color-fg-muted));
   }
   .crumbs a { color: rgb(var(--color-fg-secondary)); }
-  .crumbs a:hover { color: rgb(var(--color-accent-500)); }
+  .crumbs a:hover { color: rgb(var(--color-accent-fg)); }
   .crumbs .sep { color: rgb(var(--color-fg-muted)); }
 
   /* ===== Pagination ===== */
@@ -821,7 +802,7 @@
   .pay-option-icon {
     @apply w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0;
     background: rgb(var(--color-accent-500) / 0.15);
-    color: rgb(var(--color-accent-500));
+    color: rgb(var(--color-accent-fg));
   }
   .pay-option-body {
     @apply hidden px-4 pb-4;
@@ -856,7 +837,7 @@
   .badge-warning { background: rgb(var(--color-warning) / 0.15); color: rgb(var(--color-warning)); }
   .badge-danger  { background: rgb(var(--color-danger)  / 0.15); color: rgb(var(--color-danger)); }
   .badge-info    { background: rgb(var(--color-info)    / 0.15); color: rgb(var(--color-info)); }
-  .badge-accent  { background: rgb(var(--color-accent-500) / 0.15); color: rgb(var(--color-accent-500)); }
+  .badge-accent  { background: rgb(var(--color-accent-500) / 0.15); color: rgb(var(--color-accent-fg)); }
 
   /* ===== Stripe Elements container (filled in on checkout) ===== */
   .stripe-card-input {
@@ -886,6 +867,222 @@
     color: rgb(var(--color-fg-muted));
     border: 1px solid rgb(var(--color-border-subtle));
   }
+}
+
+/* ---------------------------------------------------------------------------
+ * Shell (Phase 6) — header menus, search suggestions, drawers, mobile tab bar,
+ * footer, toast, floating WhatsApp. Used by layouts/store.blade.php.
+ * ------------------------------------------------------------------------ */
+@layer components {
+  /* Dropdown menus (language, account) */
+  .store-menu {
+    @apply absolute top-full mt-2 p-1.5 rounded-2xl z-50;
+    background: rgb(var(--color-bg-surface));
+    border: 1px solid rgb(var(--color-border-subtle));
+    box-shadow: var(--shadow-lg);
+    transform-origin: top;
+  }
+  .store-menu-item {
+    @apply flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm font-medium
+           transition-colors duration-fast;
+    color: rgb(var(--color-fg-primary));
+  }
+  .store-menu-item svg { color: rgb(var(--color-fg-muted)); }
+  .store-menu-item:hover { background: rgb(var(--color-bg-muted)); }
+  .store-menu-item:hover svg { color: rgb(var(--color-fg-primary)); }
+  .store-menu-item.text-danger svg,
+  .store-menu-item.text-danger:hover svg { color: rgb(var(--color-danger)); }
+  .store-menu-item.text-danger:hover { background: rgb(var(--color-danger) / .08); }
+  .store-menu-item.is-active { background: rgb(var(--color-accent-500) / .08); font-weight: 600; }
+  .store-menu-item.is-active svg { color: rgb(var(--color-accent-fg)); }
+  .store-menu-code {
+    @apply inline-flex items-center justify-center w-7 h-5 rounded-md text-[10px] font-bold;
+    background: rgb(var(--color-bg-muted));
+    color: rgb(var(--color-fg-secondary));
+  }
+
+  /* Search suggestions */
+  .store-suggest {
+    @apply absolute top-full inset-x-0 mt-2 p-1.5 rounded-2xl overflow-y-auto z-50;
+    background: rgb(var(--color-bg-surface));
+    border: 1px solid rgb(var(--color-border-subtle));
+    box-shadow: var(--shadow-lg);
+  }
+  .store-suggest-item {
+    @apply flex items-center gap-3 px-2 py-2 rounded-xl transition-colors duration-fast;
+    color: rgb(var(--color-fg-primary));
+  }
+  .store-suggest-item:hover { background: rgb(var(--color-bg-muted)); }
+
+  /* Side sheets (mobile menu, mini cart) */
+  .store-sheet { background: rgb(var(--color-bg-surface)); }
+  .store-sheet .drawer-header { @apply px-5 py-4; }
+  .store-sheet .drawer-body   { @apply px-5; }
+  .store-sheet .drawer-footer { @apply px-5 py-4; background: rgb(var(--color-bg-base)); }
+  .store-sheet-link {
+    @apply flex items-center gap-3 px-3 py-2.5 rounded-xl text-[15px] font-semibold transition-colors duration-fast;
+    color: rgb(var(--color-fg-primary));
+  }
+  .store-sheet-link:hover { background: rgb(var(--color-bg-muted)); }
+
+  /* Category tree (mobile menu) + category chips (mobile search) */
+  .store-cat-row {
+    @apply flex items-center rounded-xl transition-colors duration-fast;
+  }
+  .store-cat-row:hover { background: rgb(var(--color-bg-muted)); }
+  .store-cat-link {
+    @apply flex-1 px-3 py-2.5 text-sm font-semibold;
+    color: rgb(var(--color-fg-primary));
+  }
+  .store-cat-toggle {
+    @apply w-10 h-10 inline-flex items-center justify-center rounded-xl;
+    color: rgb(var(--color-fg-muted));
+  }
+  .store-cat-toggle:hover { color: rgb(var(--color-fg-primary)); }
+  .store-cat-toggle svg { transition: transform .18s cubic-bezier(.2,.8,.2,1); }
+  .store-subcats {
+    @apply ms-3 ps-3 my-1 border-s;
+    border-color: rgb(var(--color-border-subtle));
+  }
+  .store-subcats a {
+    @apply block px-3 py-2 text-sm rounded-lg transition-colors duration-fast;
+    color: rgb(var(--color-fg-secondary));
+  }
+  .store-subcats a:hover { color: rgb(var(--color-accent-fg)); background: rgb(var(--color-bg-muted)); }
+  .store-chip-link {
+    @apply inline-flex items-center h-9 px-4 rounded-full text-sm font-medium border transition-colors duration-fast;
+    background: rgb(var(--color-bg-surface));
+    border-color: rgb(var(--color-border-subtle));
+    color: rgb(var(--color-fg-secondary));
+  }
+  .store-chip-link:hover { color: rgb(var(--color-fg-primary)); border-color: rgb(var(--color-border-strong)); }
+
+  /* Segmented control (language in the mobile menu) */
+  .store-segment {
+    @apply inline-flex items-center p-1 rounded-full;
+    background: rgb(var(--color-bg-muted));
+  }
+  .store-segment-item {
+    @apply flex-1 inline-flex items-center justify-center h-9 px-3 rounded-full text-sm font-semibold transition-colors;
+    color: rgb(var(--color-fg-secondary));
+  }
+  .store-segment-item:hover { color: rgb(var(--color-fg-primary)); }
+  .store-segment-item.is-active {
+    background: rgb(var(--color-bg-surface));
+    color: rgb(var(--color-fg-primary));
+    box-shadow: var(--shadow-sm), 0 1px 4px rgb(0 0 0 / .06);
+  }
+
+  /* Mini-cart line */
+  .store-cart-line {
+    @apply flex gap-3 p-3 rounded-2xl;
+    background: rgb(var(--color-bg-base));
+    border: 1px solid rgb(var(--color-border-subtle));
+  }
+  .qty-stepper.store-qty-pill { @apply rounded-full; }
+  .qty-stepper.store-qty-pill button { @apply w-8 h-8 rounded-full; }
+  .qty-stepper.store-qty-pill input { @apply w-8; }
+
+  /* Mobile bottom tab bar */
+  .store-tabbar {
+    @apply fixed bottom-0 inset-x-0 z-30 backdrop-blur-md border-t;
+    background: rgb(var(--color-bg-surface) / .92);
+    border-color: rgb(var(--color-border-subtle));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    box-shadow: 0 -6px 20px -12px rgb(0 0 0 / .12);
+  }
+  .store-tab {
+    @apply relative flex flex-col items-center justify-center gap-1 select-none transition-colors duration-fast;
+    color: rgb(var(--color-fg-muted));
+    -webkit-tap-highlight-color: transparent;
+  }
+  .store-tab:hover { color: rgb(var(--color-fg-primary)); }
+  .store-tab-icon {
+    @apply inline-flex items-center justify-center w-12 h-7 rounded-full transition-colors duration-base;
+  }
+  .store-tab-label { @apply text-[11px] font-semibold leading-none; }
+  .store-tab.is-active { color: rgb(var(--color-accent-fg)); }
+  .store-tab.is-active .store-tab-icon { background: rgb(var(--color-accent-500) / .12); }
+  .store-tab-badge {
+    @apply absolute -top-1 end-1 min-w-[1.125rem] h-[1.125rem] px-1 rounded-full
+           text-[10px] font-bold leading-none inline-flex items-center justify-center;
+    background: rgb(var(--color-accent-500));
+    color: #fff;
+    box-shadow: 0 0 0 2px rgb(var(--color-bg-surface));
+  }
+
+  /* Footer */
+  .store-footer {
+    @apply mt-20 border-t;
+    /* clear the fixed mobile tab bar */
+    padding-bottom: calc(4rem + env(safe-area-inset-bottom, 0px));
+    background: rgb(var(--color-bg-surface));
+    border-color: rgb(var(--color-border-subtle));
+  }
+  .store-footer-title {
+    @apply text-sm font-bold mb-4;
+    color: rgb(var(--color-fg-primary));
+    letter-spacing: 0;
+  }
+  .store-footer-links { @apply space-y-2.5 text-sm; }
+  .store-footer-links a {
+    color: rgb(var(--color-fg-secondary));
+    transition: color .12s;
+  }
+  .store-footer-links a:hover { color: rgb(var(--color-accent-fg)); }
+  .store-social {
+    @apply inline-flex items-center justify-center w-10 h-10 rounded-full transition-colors duration-fast;
+    background: rgb(var(--color-bg-muted));
+    color: rgb(var(--color-fg-secondary));
+  }
+  .store-social:hover { background: rgb(var(--color-accent-500)); color: #fff; }
+  @media (min-width: 1024px) { .store-footer { padding-bottom: 0; } }
+  .store-trust {
+    @apply flex items-center gap-2.5 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3 rounded-2xl;
+    background: rgb(var(--color-bg-base));
+    border: 1px solid rgb(var(--color-border-subtle));
+    color: rgb(var(--color-fg-primary));
+  }
+  .store-trust-icon {
+    @apply inline-flex items-center justify-center w-9 h-9 rounded-full shrink-0;
+    background: rgb(var(--color-accent-500) / .1);
+    color: rgb(var(--color-accent-fg));
+  }
+
+  /* Stock toast (text is set by showStockAlert) */
+  .store-toast {
+    @apply fixed left-1/2 -translate-x-1/2 z-[9999] max-w-[92%] w-max
+           flex items-center gap-2.5 ps-3.5 pe-4 py-3 rounded-2xl text-sm font-medium pointer-events-none;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 5.5rem);
+    background: rgb(var(--color-fg-primary));
+    color: rgb(var(--color-bg-surface));
+    box-shadow: var(--shadow-lg);
+    animation: store-toast-in .2s cubic-bezier(.2,.8,.2,1);
+  }
+  .store-toast::before {
+    content: '';
+    @apply w-2 h-2 rounded-full shrink-0;
+    background: rgb(var(--color-warning));
+    box-shadow: 0 0 0 4px rgb(var(--color-warning) / .25);
+  }
+  @media (min-width: 1024px) { .store-toast { bottom: 1.5rem; } }
+  @keyframes store-toast-in {
+    from { opacity: 0; transform: translate(-50%, 8px); }
+    to   { opacity: 1; transform: translate(-50%, 0); }
+  }
+
+  /* Floating WhatsApp click-to-chat (WhatsApp brand green, not the store accent) */
+  .store-wa-float {
+    position: fixed; bottom: 5.5rem; inset-inline-end: 1rem; z-index: 40;
+    width: 3.25rem; height: 3.25rem; border-radius: 9999px;
+    background: #25D366; color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 20px -6px rgb(0 0 0 / .3);
+    transition: transform .15s;
+  }
+  .store-wa-float:hover { transform: scale(1.06); }
+  .store-wa-float svg { width: 1.75rem; height: 1.75rem; }
+  @media (min-width: 1024px) { .store-wa-float { bottom: 1.5rem; } }
 }
 
 /* ---------------------------------------------------------------------------
@@ -931,7 +1128,32 @@
  * Print — receipts, order detail.
  * ------------------------------------------------------------------------ */
 @media print {
-  header, footer, nav, .no-print { display: none !important; }
+  header, footer, nav, .no-print, .store-wa-float { display: none !important; }
   body { background: #fff !important; color: #000 !important; }
   .card { border: 1px solid #ddd !important; box-shadow: none !important; }
 }
+
+/* ---------------------------------------------------------------------------
+ * Dark mode: accent-coloured TEXT uses the text-safe --color-accent-fg (a lighter
+ * mix of the store colour) so dark store colours stay readable on the dark page.
+ * Filled accent surfaces (bg-accent-500 + white text) keep the real colour.
+ * Unlayered on purpose (Tailwind drops layered rules whose class names it does
+ * not see in content); elements that set their own dark:text-* keep it.
+ * ------------------------------------------------------------------------ */
+.dark .text-accent-500:not([class*="dark:text-"]):not(.bg-white),
+.dark .text-accent-600:not([class*="dark:text-"]):not(.bg-white),
+.dark .hover\:text-accent-500:not([class*="dark:hover:text-"]):hover,
+.dark .hover\:text-accent-600:not([class*="dark:hover:text-"]):hover,
+.dark .group:hover .group-hover\:text-accent-500 {
+  color: rgb(var(--color-accent-fg));
+}
+.dark .store-tab.is-active .store-tab-icon,
+.dark .store-menu-item.is-active,
+.dark .store-trust-icon,
+.dark .auth-hero-badge,
+.dark .badge-accent,
+.dark .chip-accent { background: rgb(var(--color-accent-fg) / .14); }
+.dark .chip-accent { border-color: rgb(var(--color-accent-fg) / .35); }
+/* Soft accent tints (bg-accent-500/10 chips, icon circles) vanish on the dark page with a dark store colour. */
+.dark .bg-accent-500\/10:not([class*="dark:bg-"]),
+.dark .bg-accent-500\/15:not([class*="dark:bg-"]) { background-color: rgb(var(--color-accent-fg) / .14); }

@@ -3,39 +3,40 @@
 <div id="quote-request" class="qr-root hidden" role="dialog" aria-modal="true" aria-label="{{ __('messages.RequestQuotation') }}">
   <div class="qr-overlay" data-qr-close></div>
   <div class="qr-card">
-    <button type="button" class="qr-close" data-qr-close aria-label="{{ __('messages.Close') }}">&times;</button>
+    <button type="button" class="qr-close" data-qr-close aria-label="{{ __('messages.Close') }}"><x-store.icon name="x" class="w-5 h-5" /></button>
     <div class="qr-body">
+      <span class="qr-icon" aria-hidden="true"><x-store.icon name="mail" class="w-5 h-5" /></span>
       <h3 class="qr-title">{{ __('messages.RequestQuotation') }}</h3>
-      <div id="qr-product" class="text-sm text-fg-muted mb-3"></div>
+      <div id="qr-product" class="text-sm text-fg-muted mb-5"></div>
 
-      <form id="qr-form" class="space-y-3">
+      <form id="qr-form" class="space-y-4">
         <input type="hidden" id="qr-product-id">
         <div>
-          <label class="form-label text-xs">{{ __('messages.FullName') }} *</label>
+          <label class="form-label">{{ __('messages.FullName') }} *</label>
           <input type="text" id="qr-name" class="input" required
                  value="{{ optional(auth('store')->user()?->client)->name }}">
         </div>
         <div class="grid md:grid-cols-2 gap-3">
           <div>
-            <label class="form-label text-xs">{{ __('messages.Email') }} *</label>
+            <label class="form-label">{{ __('messages.Email') }} *</label>
             <input type="email" id="qr-email" class="input" required
                    value="{{ optional(auth('store')->user())->email }}">
           </div>
           <div>
-            <label class="form-label text-xs">{{ __('messages.Phone') }}</label>
+            <label class="form-label">{{ __('messages.Phone') }}</label>
             <input type="tel" id="qr-phone" class="input"
                    value="{{ optional(auth('store')->user()?->client)->phone }}">
           </div>
         </div>
         <div>
-          <label class="form-label text-xs">{{ __('messages.Quantity') }}</label>
+          <label class="form-label">{{ __('messages.Quantity') }}</label>
           <input type="number" id="qr-qty" class="input" min="0" step="any">
         </div>
         <div>
-          <label class="form-label text-xs">{{ __('messages.Message') }}</label>
-          <textarea id="qr-message" class="input" rows="3" placeholder="{{ __('messages.QuoteMessagePlaceholder') }}"></textarea>
+          <label class="form-label">{{ __('messages.Message') }}</label>
+          <textarea id="qr-message" class="textarea" rows="3" placeholder="{{ __('messages.QuoteMessagePlaceholder') }}"></textarea>
         </div>
-        <button type="submit" class="btn btn-primary btn-block">{{ __('messages.SendRequest') }}</button>
+        <button type="submit" class="btn btn-primary btn-lg btn-block">{{ __('messages.SendRequest') }}</button>
         <div id="qr-msg" class="text-xs text-center"></div>
       </form>
     </div>
@@ -45,12 +46,20 @@
 <style>
   .qr-root { position: fixed; inset: 0; z-index: 10045; display: flex; align-items: center; justify-content: center; padding: 1rem; }
   .qr-root.hidden { display: none; }
-  .qr-overlay { position: absolute; inset: 0; background: rgb(0 0 0 / .5); }
-  .qr-card { position: relative; z-index: 1; width: 100%; max-width: 440px; background: rgb(var(--color-bg-surface));
-    border-radius: 16px; box-shadow: 0 20px 60px rgb(0 0 0 / .3); max-height: 90vh; overflow: auto; }
-  .qr-close { position: absolute; top: 8px; inset-inline-end: 12px; background: none; border: 0; font-size: 28px; line-height: 1; cursor: pointer; color: rgb(var(--color-fg-muted)); }
-  .qr-body { padding: 1.5rem; }
-  .qr-title { font-size: 1.2rem; font-weight: 700; margin: 0 0 .25rem; }
+  .qr-overlay { position: absolute; inset: 0; background: rgb(0 0 0 / .55); backdrop-filter: blur(4px); }
+  .qr-card { position: relative; z-index: 1; width: 100%; max-width: 460px; max-height: 90vh; overflow: auto;
+    background: rgb(var(--color-bg-elevated)); color: rgb(var(--color-fg-primary));
+    border: 1px solid rgb(var(--color-border-subtle)); border-radius: 28px; box-shadow: var(--shadow-lg);
+    animation: qr-pop .2s cubic-bezier(.2,.8,.2,1); }
+  @keyframes qr-pop { from { transform: translateY(8px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+  .qr-close { position: absolute; top: 16px; inset-inline-end: 16px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 9999px; border: 1px solid rgb(var(--color-border-subtle)); background: rgb(var(--color-bg-surface));
+    color: rgb(var(--color-fg-secondary)); cursor: pointer; transition: background-color .15s, color .15s; }
+  .qr-close:hover { background: rgb(var(--color-bg-muted)); color: rgb(var(--color-fg-primary)); }
+  .qr-body { padding: 1.75rem; }
+  .qr-icon { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; margin-bottom: .875rem;
+    background: rgb(var(--color-accent-500) / .1); color: rgb(var(--color-accent-fg)); }
+  .qr-title { font-size: 1.35rem; font-weight: 800; letter-spacing: -.01em; margin: 0 0 .25rem; }
 </style>
 
 <script>

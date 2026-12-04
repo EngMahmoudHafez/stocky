@@ -718,7 +718,7 @@ class StoreFrontController extends Controller
     {
         $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn ($i) => $i > 0)));
         if (empty($ids)) {
-            return collect();
+            return new \Illuminate\Database\Eloquent\Collection();
         }
 
         [$minVariantSub, $baseExpr, $afterDiscountExpr, $finalExpr] = $this->priceExprs();

@@ -11,36 +11,38 @@
          x-transition:enter="transition ease-smooth duration-base"
          x-transition:enter-start="opacity-0 translate-y-4 scale-95"
          x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-         class="dialog-panel dialog-lg" role="dialog" aria-modal="true">
+         class="dialog-panel dialog-lg rounded-3xl shadow-lg" role="dialog" aria-modal="true">
       <div class="grid grid-cols-1 lg:grid-cols-2 max-h-[calc(100vh-2rem)] overflow-y-auto">
-        <div class="relative bg-bg-muted min-h-[320px] lg:min-h-[480px] lg:sticky lg:top-0 lg:self-start flex items-center justify-center overflow-hidden">
-          <img id="qvImg" src="" alt="" class="max-w-full max-h-[70vh] object-contain transition-transform duration-fast" style="cursor: zoom-in;">
-          <div id="qvGalleryThumbs" class="hidden absolute bottom-0 left-0 right-0 flex-wrap gap-1.5 justify-center p-2 bg-gradient-to-t from-black/60 to-transparent z-[2]"></div>
+        <div class="bg-bg-muted">
+          <div class="relative min-h-[300px] lg:h-[min(560px,calc(100vh-2rem))] lg:sticky lg:top-0 flex items-center justify-center overflow-hidden">
+            <img id="qvImg" src="" alt="" class="max-w-full max-h-[70vh] object-contain transition-transform duration-fast" style="cursor: zoom-in;">
+            <div id="qvGalleryThumbs" class="hidden absolute bottom-3 inset-x-3 flex-wrap gap-1.5 justify-center p-1.5 rounded-2xl bg-bg-surface/85 backdrop-blur border border-line-subtle z-[2]"></div>
+          </div>
         </div>
-        <div class="p-5">
-          <div class="flex items-start justify-between gap-3 mb-2">
-            <h3 id="qvTitle" class="text-lg font-semibold leading-tight">—</h3>
-            <button type="button" class="btn btn-ghost btn-icon shrink-0" @click="close" aria-label="{{ __('messages.Close') }}">
+        <div class="p-5 sm:p-7 flex flex-col">
+          <div class="flex items-start justify-between gap-3 mb-3">
+            <h3 id="qvTitle" class="text-xl sm:text-2xl font-extrabold tracking-tight leading-tight text-fg-primary">—</h3>
+            <button type="button" class="btn btn-secondary btn-icon shrink-0 -mt-1 -me-1" @click="close" aria-label="{{ __('messages.Close') }}">
               <x-store.icon name="x" class="w-5 h-5" />
             </button>
           </div>
-          <div id="qvPrice" class="price price-lg text-accent-500 mb-3">—</div>
+          <div id="qvPrice" class="price text-2xl font-extrabold tracking-tight mb-3">—</div>
           <div id="qvDelivery" class="hidden items-center gap-1 mb-3 text-sm text-fg-muted"></div>
           <div id="qvRating" class="hidden items-center gap-2 mb-3 text-sm"></div>
-          <div id="qvDesc" class="text-sm text-fg-secondary mb-4 max-h-60 overflow-auto">—</div>
-          <div id="qvReviews" class="hidden mb-4 max-h-52 overflow-auto border-t border-line-subtle pt-3"></div>
-          <div id="qvVariantWrap" class="hidden mb-4">
-            <div class="form-label">{{ __('messages.ChooseVariant') }}</div>
-            <ul id="qvVariantList" class="divide-y divide-line-subtle border border-line-subtle rounded-md mb-2"></ul>
+          <div id="qvDesc" class="text-sm leading-7 text-fg-secondary mb-5 max-h-60 overflow-auto">—</div>
+          <div id="qvReviews" class="hidden mb-5 max-h-52 overflow-auto border-t border-line-subtle pt-4"></div>
+          <div id="qvVariantWrap" class="hidden mb-5">
+            <div class="text-sm font-semibold text-fg-primary mb-2.5">{{ __('messages.ChooseVariant') }}</div>
+            <ul id="qvVariantList" class="divide-y divide-line-subtle border border-line-subtle rounded-2xl overflow-hidden overflow-y-auto max-h-72 mb-2"></ul>
             <div id="qvSelectedInfo" class="text-xs text-fg-muted">—</div>
           </div>
-          <button type="button" id="qvAddBtn" class="btn btn-primary btn-block">
+          <button type="button" id="qvAddBtn" class="btn btn-primary btn-lg btn-block">
             <x-store.icon name="cart" class="w-4 h-4" />{{ __('messages.AddToCart') }}
           </button>
-          <button type="button" id="qvWishlistBtn" class="js-wishlist-toggle btn btn-outline btn-block mt-2" data-product-id="" aria-pressed="false">
+          <button type="button" id="qvWishlistBtn" class="js-wishlist-toggle btn btn-secondary btn-block mt-2.5" data-product-id="" aria-pressed="false">
             <x-store.icon name="heart" class="w-4 h-4" /><span>{{ __('messages.AddToWishlist') }}</span>
           </button>
-          <button type="button" id="qvQuoteBtn" class="btn btn-primary btn-block js-request-quote hidden">
+          <button type="button" id="qvQuoteBtn" class="btn btn-primary btn-lg btn-block js-request-quote hidden">
             <x-store.icon name="mail" class="w-4 h-4" />{{ __('messages.RequestQuotation') }}
           </button>
           <div id="qvStatus" class="text-xs text-fg-muted mt-3 min-h-[1rem]"></div>
@@ -58,17 +60,19 @@
          x-transition:enter="transition ease-smooth duration-base"
          x-transition:enter-start="opacity-0 translate-y-4 scale-95"
          x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-         class="dialog-panel dialog-md" role="dialog" aria-modal="true">
-      <div class="dialog-header">
-        <h5 class="dialog-title">{{ __('messages.ChooseVariant') }}</h5>
-        <button type="button" class="btn btn-ghost btn-icon" @click="close" aria-label="{{ __('messages.Close') }}">
+         class="dialog-panel dialog-md rounded-3xl shadow-lg" role="dialog" aria-modal="true">
+      <div class="flex items-center justify-between gap-3 px-5 sm:px-6 pt-5 pb-4 border-b border-line-subtle">
+        <div class="min-w-0">
+          <h5 class="text-xs font-semibold text-fg-muted">{{ __('messages.ChooseVariant') }}</h5>
+          <div id="vpProductTitle" class="text-lg font-extrabold tracking-tight text-fg-primary truncate">—</div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-icon shrink-0" @click="close" aria-label="{{ __('messages.Close') }}">
           <x-store.icon name="x" class="w-5 h-5" />
         </button>
       </div>
-      <div class="dialog-body">
-        <div id="vpProductTitle" class="font-semibold mb-3">—</div>
-        <ul id="vpVariantList" class="divide-y divide-line-subtle border border-line-subtle rounded-md mb-4"></ul>
-        <div class="flex items-center justify-between">
+      <div class="p-5 sm:p-6">
+        <ul id="vpVariantList" class="divide-y divide-line-subtle border border-line-subtle rounded-2xl overflow-hidden mb-5 max-h-[50vh] overflow-y-auto"></ul>
+        <div class="flex items-center justify-between gap-3 flex-wrap">
           <div id="vpSelectedInfo" class="text-xs text-fg-muted">—</div>
           <button type="button" id="vpConfirmBtn" class="btn btn-primary" disabled>
             <x-store.icon name="cart" class="w-4 h-4" />{{ __('messages.AddToCart') }}
@@ -129,7 +133,7 @@
       clean.forEach((u, i) => {
         const b = document.createElement('button');
         b.type = 'button';
-        b.className = 'w-[52px] h-[52px] rounded overflow-hidden border-2 border-transparent opacity-70 bg-black/30 cursor-pointer transition-all' + (i === 0 ? ' !opacity-100 !border-white' : '');
+        b.className = 'w-12 h-12 rounded-xl overflow-hidden border-2 border-transparent opacity-60 bg-bg-surface cursor-pointer transition-all hover:opacity-100' + (i === 0 ? ' !opacity-100 !border-accent-500' : '');
         const im = document.createElement('img');
         im.src = u;
         im.alt = '';
@@ -139,7 +143,7 @@
           ev.preventDefault();
           Array.prototype.forEach.call(qvThumbsEl.querySelectorAll('button'), (x, j) => {
             x.classList.toggle('!opacity-100', j === i);
-            x.classList.toggle('!border-white', j === i);
+            x.classList.toggle('!border-accent-500', j === i);
           });
           imgEl.src = u || NOIMG;
           zoom = 1;
@@ -170,12 +174,12 @@
       if (!res.ok) return;
       const d = await res.json();
       if (d.count > 0){
-        qvRatingEl.innerHTML = '<span style="color:#f5a623">'+starStr(d.average)+'</span>'
+        qvRatingEl.innerHTML = '<span class="text-warning tracking-[1px]">'+starStr(d.average)+'</span>'
           + '<span class="text-fg-muted">'+d.average+' · '+d.count+' '+html(T_REVIEWS)+'</span>';
         qvRatingEl.classList.remove('hidden'); qvRatingEl.classList.add('flex');
         qvReviewsEl.innerHTML = d.reviews.map(function(r){
           return '<div class="mb-3">'
-            + '<div class="flex items-center gap-2"><span style="color:#f5a623">'+starStr(r.rating)+'</span>'
+            + '<div class="flex items-center gap-2"><span class="text-warning tracking-[1px]">'+starStr(r.rating)+'</span>'
             + '<span class="text-xs font-medium">'+html(r.name)+'</span>'
             + '<span class="text-xs text-fg-muted">'+html(r.date||'')+'</span></div>'
             + (r.comment ? '<div class="text-sm text-fg-secondary mt-1">'+html(r.comment)+'</div>' : '')
@@ -260,11 +264,12 @@
         const outOfStock = !ALLOW_OVERSELLING && vStock !== null && vStock <= 0;
         const stockLabel = (SHOW_STOCK && outOfStock) ? ' <span class="text-danger text-xs">— ' + html(OUT_OF_STOCK_MSG) + '</span>' : '';
         const li = document.createElement('li');
-        li.className = 'flex items-center justify-between p-3' + (outOfStock ? ' opacity-60' : '');
+        li.className = (outOfStock ? 'opacity-60' : '');
         li.innerHTML =
-          '<div><div class="font-medium">'+html(v.name || '')+stockLabel+'</div>' +
-          '<div class="text-xs text-fg-muted font-mono">'+(HIDE_PRICES ? '' : money(priceShow, qvProduct.currency))+'</div></div>' +
-          '<div><input class="radio" type="radio" name="qvChoice" value="'+v.id+'"></div>';
+          '<label class="flex items-center justify-between gap-3 px-4 py-3.5 cursor-pointer transition-colors hover:bg-bg-muted/60 has-[:checked]:bg-accent-500/5">' +
+          '<div><div class="font-semibold text-sm text-fg-primary">'+html(v.name || '')+stockLabel+'</div>' +
+          '<div class="text-xs text-fg-muted font-mono mt-0.5">'+(HIDE_PRICES ? '' : money(priceShow, qvProduct.currency))+'</div></div>' +
+          '<input class="radio w-5 h-5 shrink-0" type="radio" name="qvChoice" value="'+v.id+'"></label>';
         listEl.appendChild(li);
       });
       infoEl.textContent = SELECT_VARIANT_MSG;
@@ -406,11 +411,12 @@
       const outOfStock = !ALLOW_OVERSELLING && vStock !== null && vStock <= 0;
       const stockLabel = (SHOW_STOCK && outOfStock) ? ' <span class="text-danger text-xs">— ' + html(OUT_OF_STOCK_MSG) + '</span>' : '';
       const li = document.createElement('li');
-      li.className = 'flex items-center justify-between p-3' + (outOfStock ? ' opacity-60' : '');
+      li.className = (outOfStock ? 'opacity-60' : '');
       li.innerHTML =
-        '<div><div class="font-medium">'+html(v.name || '')+stockLabel+'</div>' +
-        '<div class="text-xs text-fg-muted font-mono">'+(HIDE_PRICES ? '' : money(priceShow, vpProduct.currency))+'</div></div>' +
-        '<div><input class="radio" type="radio" name="vpChoice" value="'+v.id+'"></div>';
+        '<label class="flex items-center justify-between gap-3 px-4 py-3.5 cursor-pointer transition-colors hover:bg-bg-muted/60 has-[:checked]:bg-accent-500/5">' +
+        '<div><div class="font-semibold text-sm text-fg-primary">'+html(v.name || '')+stockLabel+'</div>' +
+        '<div class="text-xs text-fg-muted font-mono mt-0.5">'+(HIDE_PRICES ? '' : money(priceShow, vpProduct.currency))+'</div></div>' +
+        '<input class="radio w-5 h-5 shrink-0" type="radio" name="vpChoice" value="'+v.id+'"></label>';
       vpList.appendChild(li);
     });
     vpInfo.textContent = SELECT_VARIANT_MSG;
@@ -518,9 +524,9 @@
 
 {{-- ===== Wishlist active-state styling (source CSS has no .is-wishlisted rule) ===== --}}
 <style>
-  .js-wishlist-toggle.is-wishlisted { color:#e0245e; border-color:#e0245e; }
-  .js-wishlist-toggle.is-wishlisted svg { fill:#e0245e; stroke:#e0245e; }
-  .product-action-btn.js-wishlist-toggle.is-wishlisted { color:#e0245e; }
+  .js-wishlist-toggle.is-wishlisted { color: rgb(var(--color-danger)); border-color: rgb(var(--color-danger) / .45); }
+  .js-wishlist-toggle.is-wishlisted svg { fill: rgb(var(--color-danger)); stroke: rgb(var(--color-danger)); }
+  .product-action-btn.js-wishlist-toggle.is-wishlisted { color: rgb(var(--color-danger)); }
   /* Keep a saved heart visible on cards even without hover. */
   .product-card .product-actions:has(.js-wishlist-toggle.is-wishlisted){ opacity:1; transform:none; }
 </style>

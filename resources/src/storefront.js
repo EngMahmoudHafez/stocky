@@ -477,19 +477,6 @@ Alpine.data('sidebarMenu', () => ({
   toggle(id) { this.open = this.open === id ? null : id; },
 }));
 
-/*  pageLoader — hides #page-loader once the document has loaded.
- */
-Alpine.data('pageLoader', () => ({
-  init() {
-    const hide = () => {
-      this.$el.style.opacity = 0;
-      setTimeout(() => { this.$el.style.display = 'none'; }, 300);
-    };
-    if (document.readyState === 'complete') hide();
-    else window.addEventListener('load', hide);
-  },
-}));
-
 /* ----------------------------------------------------------------------------
  * Alpine plugins + start
  * -------------------------------------------------------------------------- */

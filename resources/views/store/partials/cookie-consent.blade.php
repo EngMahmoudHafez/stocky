@@ -1,70 +1,54 @@
 {{-- Cookie consent popup with granular preferences. Persists choice in the
      `cookie_consent` cookie (1 year) and exposes window.cookieConsent for other
      scripts to gate analytics/marketing before they load. --}}
-<div id="cookie-consent" class="cc-root hidden" role="dialog" aria-modal="false" aria-label="{{ __('messages.CookieConsentTitle') }}">
-  <div class="cc-card">
+<div id="cookie-consent" role="dialog" aria-modal="false" aria-label="{{ __('messages.CookieConsentTitle') }}"
+     class="cc-root hidden fixed z-[10050] inset-x-3 sm:inset-x-auto sm:start-6 sm:w-[24rem] bottom-[calc(env(safe-area-inset-bottom,0px)+5rem)] lg:bottom-6">
+  <div class="cc-card rounded-3xl border border-line-subtle bg-bg-elevated shadow-lg p-5">
     <div class="cc-main">
-      <h4 class="cc-title">{{ __('messages.CookieConsentTitle') }}</h4>
-      <p class="cc-text">{{ __('messages.CookieConsentText') }}</p>
+      <div class="flex items-start gap-3">
+        <span class="shrink-0 w-10 h-10 rounded-2xl bg-accent-500/10 text-accent-500 dark:bg-accent-500/40 dark:text-fg-primary inline-flex items-center justify-center" aria-hidden="true">
+          <x-store.icon name="shield-check" class="w-5 h-5" />
+        </span>
+        <div class="min-w-0">
+          <h4 class="cc-title text-sm font-extrabold text-fg-primary m-0">{{ __('messages.CookieConsentTitle') }}</h4>
+          <p class="cc-text text-xs leading-5 text-fg-secondary mt-1 m-0">{{ __('messages.CookieConsentText') }}</p>
+        </div>
+      </div>
 
       {{-- Preferences (hidden until "Customize") --}}
-      <div id="cc-prefs" class="cc-prefs hidden">
-        <label class="cc-pref">
-          <span>
-            <strong>{{ __('messages.CookieNecessary') }}</strong>
-            <small>{{ __('messages.CookieNecessaryHelp') }}</small>
+      <div id="cc-prefs" class="cc-prefs hidden mt-4 space-y-2 max-h-[40vh] overflow-y-auto">
+        <label class="cc-pref flex items-center justify-between gap-3 rounded-2xl border border-line-subtle bg-bg-base px-3.5 py-2.5 cursor-not-allowed">
+          <span class="flex flex-col min-w-0">
+            <strong class="text-sm font-semibold text-fg-primary">{{ __('messages.CookieNecessary') }}</strong>
+            <small class="text-[11px] leading-4 text-fg-muted">{{ __('messages.CookieNecessaryHelp') }}</small>
           </span>
-          <input type="checkbox" checked disabled>
+          <input type="checkbox" class="checkbox w-[18px] h-[18px] shrink-0" checked disabled>
         </label>
-        <label class="cc-pref">
-          <span>
-            <strong>{{ __('messages.CookieAnalytics') }}</strong>
-            <small>{{ __('messages.CookieAnalyticsHelp') }}</small>
+        <label class="cc-pref flex items-center justify-between gap-3 rounded-2xl border border-line-subtle bg-bg-base px-3.5 py-2.5 cursor-pointer">
+          <span class="flex flex-col min-w-0">
+            <strong class="text-sm font-semibold text-fg-primary">{{ __('messages.CookieAnalytics') }}</strong>
+            <small class="text-[11px] leading-4 text-fg-muted">{{ __('messages.CookieAnalyticsHelp') }}</small>
           </span>
-          <input type="checkbox" id="cc-analytics">
+          <input type="checkbox" id="cc-analytics" class="checkbox w-[18px] h-[18px] shrink-0">
         </label>
-        <label class="cc-pref">
-          <span>
-            <strong>{{ __('messages.CookieMarketing') }}</strong>
-            <small>{{ __('messages.CookieMarketingHelp') }}</small>
+        <label class="cc-pref flex items-center justify-between gap-3 rounded-2xl border border-line-subtle bg-bg-base px-3.5 py-2.5 cursor-pointer">
+          <span class="flex flex-col min-w-0">
+            <strong class="text-sm font-semibold text-fg-primary">{{ __('messages.CookieMarketing') }}</strong>
+            <small class="text-[11px] leading-4 text-fg-muted">{{ __('messages.CookieMarketingHelp') }}</small>
           </span>
-          <input type="checkbox" id="cc-marketing">
+          <input type="checkbox" id="cc-marketing" class="checkbox w-[18px] h-[18px] shrink-0">
         </label>
       </div>
     </div>
 
-    <div class="cc-actions">
-      <button type="button" class="btn btn-outline btn-sm" id="cc-reject">{{ __('messages.CookieRejectAll') }}</button>
-      <button type="button" class="btn btn-outline btn-sm" id="cc-customize">{{ __('messages.CookieCustomize') }}</button>
-      <button type="button" class="btn btn-outline btn-sm hidden" id="cc-save">{{ __('messages.CookieSave') }}</button>
-      <button type="button" class="btn btn-primary btn-sm" id="cc-accept">{{ __('messages.CookieAcceptAll') }}</button>
+    <div class="cc-actions mt-4 grid grid-cols-2 gap-2">
+      <button type="button" class="btn btn-secondary btn-sm" id="cc-reject">{{ __('messages.CookieRejectAll') }}</button>
+      <button type="button" class="btn btn-secondary btn-sm" id="cc-customize">{{ __('messages.CookieCustomize') }}</button>
+      <button type="button" class="btn btn-secondary btn-sm hidden col-span-2" id="cc-save">{{ __('messages.CookieSave') }}</button>
+      <button type="button" class="btn btn-primary btn-sm col-span-2" id="cc-accept">{{ __('messages.CookieAcceptAll') }}</button>
     </div>
   </div>
 </div>
-
-<style>
-  .cc-root { position: fixed; inset-inline: 0; bottom: 0; z-index: 10050; padding: 1rem; display: flex; justify-content: center; }
-  .cc-root.hidden { display: none; }
-  .cc-card {
-    width: 100%; max-width: 720px; background: rgb(var(--color-bg-surface));
-    border: 1px solid rgb(var(--color-border-subtle)); border-radius: 14px;
-    box-shadow: 0 12px 40px rgb(0 0 0 / .18); padding: 1.1rem 1.25rem;
-  }
-  .cc-title { font-weight: 700; font-size: 1rem; margin: 0 0 .35rem; }
-  .cc-text { font-size: .85rem; color: rgb(var(--color-fg-secondary)); margin: 0; }
-  .cc-prefs { margin-top: .9rem; display: flex; flex-direction: column; gap: .5rem; }
-  .cc-prefs.hidden { display: none; }
-  .cc-pref {
-    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
-    border: 1px solid rgb(var(--color-border-subtle)); border-radius: 10px; padding: .6rem .75rem;
-  }
-  .cc-pref span { display: flex; flex-direction: column; }
-  .cc-pref small { color: rgb(var(--color-fg-muted)); font-size: .72rem; }
-  .cc-pref input { width: 18px; height: 18px; }
-  .cc-actions { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-end; margin-top: 1rem; }
-  .cc-actions .hidden { display: none; }
-  @media (max-width: 560px) { .cc-actions { justify-content: stretch; } .cc-actions .btn { flex: 1 1 45%; } }
-</style>
 
 <script>
 (function(){

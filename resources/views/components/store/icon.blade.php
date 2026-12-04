@@ -103,6 +103,9 @@
 
     // Misc
     'spinner'       => '<path d="M21 12a9 9 0 1 1-6.22-8.56"/>',
+    'rotate-ccw'    => '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+    'file-text'     => '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>',
+    'lock'          => '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
     'refresh'       => '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/>',
     'more'          => '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
   ];
@@ -110,17 +113,7 @@
   $d = $paths[$name] ?? null;
 @endphp
 
-@if ($d)
-  <svg xmlns="http://www.w3.org/2000/svg"
-       viewBox="0 0 24 24"
-       fill="none"
-       stroke="currentColor"
-       stroke-width="{{ $stroke }}"
-       stroke-linecap="round"
-       stroke-linejoin="round"
-       aria-hidden="true"
-       focusable="false"
-       {{ $attributes->merge(['class' => 'w-5 h-5']) }}>
-    {!! $d !!}
-  </svg>
-@endif
+{{-- Compact on purpose (rendered ~80x per page): inline HTML SVG needs no xmlns.
+     Default size only when the caller gives none: "w-5 h-5 w-4 h-4" rendered 20px (w-5 wins in the CSS order). --}}
+@php $sized = preg_match('/(^|\s)(w|h|size)-/', (string) $attributes->get('class', '')); @endphp
+@if ($d)<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="{{ $stroke }}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" {{ $sized ? $attributes : $attributes->merge(['class' => 'w-5 h-5']) }}>{!! $d !!}</svg>@endif

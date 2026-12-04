@@ -8,102 +8,95 @@
   $s = $s ?? StoreSetting::first();
 @endphp
 
-<section class="border-b border-line-subtle"
-         style="background: linear-gradient(135deg, rgb(var(--color-accent-500) / .04), rgb(var(--color-bg-surface)));">
-  <div class="container py-6 text-center">
-    <span class="section-kicker">{{ __('messages.Order') }}</span>
-    <h1 class="section-title mt-1">{{ __('messages.ThankYou') }}</h1>
-  </div>
-</section>
+<div class="container pt-8 pb-16 lg:pt-12 lg:pb-20" id="ty-app">
+  <div class="max-w-2xl mx-auto">
+    <div id="ty-empty" class="empty-state hidden rounded-3xl border border-dashed border-line-strong bg-bg-surface">
+      <div class="empty-icon"><x-store.icon name="cart" class="w-7 h-7" /></div>
+      <h3>{{ __('messages.NoRecentOrder') }}</h3>
+      <a href="{{ route('store.shop') }}" class="btn btn-primary mt-4">{{ __('messages.GoToShop') }}</a>
+    </div>
 
-<div class="container py-10" id="ty-app">
-  <div class="max-w-3xl mx-auto">
-    <div class="card">
-      <div class="card-body p-6 md:p-8">
-        <div id="ty-empty" class="empty-state py-12 hidden">
-          <div class="empty-icon"><x-store.icon name="cart" class="w-10 h-10" /></div>
-          <h3>{{ __('messages.NoRecentOrder') }}</h3>
-          <a href="{{ route('store.shop') }}" class="btn btn-outline mt-4">{{ __('messages.GoToShop') }}</a>
+    <div id="ty-receipt" class="hidden">
+      <div class="rounded-3xl border border-line-subtle bg-bg-surface shadow-md overflow-hidden">
+
+        {{-- Confirmation --}}
+        <div class="px-6 sm:px-10 pt-10 pb-8 text-center border-b border-line-subtle"
+             style="background: radial-gradient(520px 240px at 50% 0%, rgb(var(--color-accent-500) / .14), transparent 70%);">
+          <div class="mx-auto w-20 h-20 rounded-full flex items-center justify-center bg-success/10 text-success ring-8 ring-success/5">
+            <x-store.icon name="check-circle" class="w-11 h-11" stroke="1.75" />
+          </div>
+          <div class="section-kicker justify-center mt-6 mb-2">{{ __('messages.OrderPlaced') }}</div>
+          <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight text-fg-primary">{{ __('messages.ThankYou') }}</h1>
+          <div class="mt-6 flex flex-col items-center gap-2">
+            <div class="chip !text-base !font-extrabold !px-4 !py-1.5 !text-fg-primary tabular-nums" id="ty-no" dir="ltr">#—</div>
+            <div class="text-fg-muted text-sm" id="ty-date">—</div>
+          </div>
         </div>
 
-        <div id="ty-receipt" class="hidden">
-          <div class="flex items-center justify-center mb-6">
-            <div class="w-16 h-16 rounded-full flex items-center justify-center text-success"
-                 style="background: rgb(var(--color-success) / .12);">
-              <x-store.icon name="check-circle" class="w-10 h-10" stroke="1.75" />
-            </div>
-          </div>
-
-          <div class="flex justify-between items-center flex-wrap gap-2 mb-4">
-            <div>
-              <h5 class="font-semibold m-0">{{ __('messages.OrderPlaced') }}</h5>
-              <div class="text-fg-muted text-sm" id="ty-date">—</div>
-            </div>
-            <div class="chip chip-accent" id="ty-no">#—</div>
-          </div>
-
-          <div id="ty-list" class="divide-y divide-line-subtle mb-4"></div>
-
-          <hr class="border-line-subtle my-4">
-
-          <div id="ty-payment-info" class="hidden mb-4">
-            <div class="flex items-center gap-3 p-3 rounded-lg" style="background: rgb(var(--color-bg-muted));">
-              <span id="ty-payment-icon" class="text-xl"></span>
+        <div class="px-6 sm:px-10 py-8 space-y-6">
+          <div id="ty-payment-info" class="hidden">
+            <div class="flex items-center gap-3 p-4 rounded-2xl bg-bg-muted">
+              <span id="ty-payment-icon" class="text-xl w-10 h-10 rounded-xl bg-bg-surface inline-flex items-center justify-center shrink-0"></span>
               <div>
-                <div class="font-semibold text-sm" id="ty-payment-label"></div>
+                <div class="font-bold text-sm text-fg-primary" id="ty-payment-label"></div>
                 <div class="text-xs" id="ty-payment-status"></div>
               </div>
             </div>
           </div>
 
-          <div class="space-y-2">
-            <div class="flex justify-between text-sm text-fg-muted">
-              <span>{{ __('messages.Subtotal') }}</span>
-              <strong class="text-fg-primary" id="ty-subtotal">{{ $currency }}0.00</strong>
+          <div>
+            <h2 class="text-lg font-extrabold tracking-tight text-fg-primary mb-2">{{ __('messages.OrderSummary') }}</h2>
+            <div id="ty-list" class="divide-y divide-line-subtle"></div>
+          </div>
+
+          <div class="space-y-3 text-sm border-t border-line-subtle pt-5">
+            <div class="flex justify-between gap-3">
+              <span class="text-fg-secondary">{{ __('messages.Subtotal') }}</span>
+              <strong class="font-semibold text-fg-primary tabular-nums" id="ty-subtotal">{{ $currency }}0.00</strong>
             </div>
-            <div class="flex justify-between text-sm text-fg-muted" id="ty-discount-row" style="display:none">
+            <div class="flex justify-between gap-3 text-success" id="ty-discount-row" style="display:none">
               <span>{{ __('messages.Discount') }}</span>
-              <strong class="text-fg-primary" id="ty-discount">{{ $currency }}0.00</strong>
+              <strong class="font-semibold tabular-nums" id="ty-discount">{{ $currency }}0.00</strong>
             </div>
-            <div class="flex justify-between text-sm text-fg-muted" id="ty-tax-row" style="display:none">
-              <span>{{ __('messages.Tax') }}</span>
-              <strong class="text-fg-primary" id="ty-tax">{{ $currency }}0.00</strong>
+            <div class="flex justify-between gap-3" id="ty-tax-row" style="display:none">
+              <span class="text-fg-secondary">{{ __('messages.Tax') }}</span>
+              <strong class="font-semibold text-fg-primary tabular-nums" id="ty-tax">{{ $currency }}0.00</strong>
             </div>
-            <div class="flex justify-between text-sm text-fg-muted" id="ty-shipping-row" style="display:none">
-              <span>{{ __('messages.Shipping') }}</span>
-              <strong class="text-fg-primary" id="ty-shipping">{{ $currency }}0.00</strong>
+            <div class="flex justify-between gap-3" id="ty-shipping-row" style="display:none">
+              <span class="text-fg-secondary">{{ __('messages.Shipping') }}</span>
+              <strong class="font-semibold text-fg-primary tabular-nums" id="ty-shipping">{{ $currency }}0.00</strong>
             </div>
-            <div class="flex justify-between text-lg font-bold">
-              <span>{{ __('messages.GrandTotal') }}</span>
-              <strong class="text-accent-500" id="ty-grand">{{ $currency }}0.00</strong>
+            <div class="flex justify-between items-baseline gap-3 border-t border-line-subtle pt-4">
+              <span class="text-base font-bold text-fg-primary">{{ __('messages.GrandTotal') }}</span>
+              <strong class="text-2xl font-extrabold text-fg-primary tabular-nums" id="ty-grand">{{ $currency }}0.00</strong>
             </div>
           </div>
 
-          <div class="mt-6 flex gap-2 flex-wrap">
+          <div class="flex gap-2 flex-wrap pt-2">
             <a href="{{ route('store.shop') }}" class="btn btn-primary">
               <x-store.icon name="bag" class="w-4 h-4" />{{ __('messages.ContinueShopping') }}
             </a>
-            <button class="btn btn-outline" id="ty-print">
-              <x-store.icon name="printer" class="w-4 h-4" />{{ __('messages.Print') }}
-            </button>
             {{-- Phase 4 – W2-C: guests follow their order with order number + phone --}}
-            <a href="{{ route('store.order_lookup') }}" class="btn btn-outline">
+            <a href="{{ route('store.order_lookup') }}" class="btn btn-secondary">
               <x-store.icon name="search" class="w-4 h-4" />{{ __('storefront.lookup_title') }}
             </a>
+            <button type="button" class="btn btn-ghost" id="ty-print">
+              <x-store.icon name="printer" class="w-4 h-4" />{{ __('messages.Print') }}
+            </button>
           </div>
         </div>
       </div>
     </div>
 
-    <div class="text-xs text-fg-muted text-center mt-3">
+    <div class="text-xs text-fg-muted text-center mt-4">
       {{ __('messages.ReceiptSavedInBrowser') }}
     </div>
   </div>
 </div>
 
 <style>
-  .ty-thumb { width:54px; height:54px; object-fit:cover; border-radius:.5rem; border:1px solid rgb(var(--color-border-subtle)); }
-  .ty-line  { display:flex; align-items:center; gap:.75rem; padding:.6rem 0; }
+  .ty-thumb { width:56px; height:56px; object-fit:cover; border-radius:.875rem; border:1px solid rgb(var(--color-border-subtle)); background: rgb(var(--color-bg-muted)); flex-shrink:0; }
+  .ty-line  { display:flex; align-items:center; gap:.875rem; padding:.875rem 0; }
 </style>
 
 <script>
@@ -155,10 +148,10 @@
     line.innerHTML = `
       <img class="ty-thumb" src="${esc(it.image || NOIMG)}" alt="${name}">
       <div class="flex-1 min-w-0">
-        <div class="font-semibold truncate text-fg-primary" title="${name}">${name}</div>
-        <div class="text-xs text-fg-muted">{{ __('messages.Qty') }}: ${Number(it.qty||0)}</div>
+        <div class="text-sm font-semibold text-fg-primary leading-snug line-clamp-2" title="${name}">${name}</div>
+        <div class="text-xs text-fg-muted mt-0.5">{{ __('messages.Qty') }}: ${Number(it.qty||0)}</div>
       </div>
-      <div class="font-semibold">${fmt((Number(it.price)||0) * (Number(it.qty)||0))}</div>
+      <div class="text-sm font-bold text-fg-primary tabular-nums">${fmt((Number(it.price)||0) * (Number(it.qty)||0))}</div>
     `;
     listEl.appendChild(line);
   });
@@ -196,7 +189,7 @@
     };
     const ps = statusMap[rec.payment_status] || statusMap.pending;
     paymentStat.textContent = ps.text;
-    paymentStat.className   = 'text-xs ' + ps.cls;
+    paymentStat.className   = 'text-xs font-semibold ' + ps.cls;
   }
 
   printBtn?.addEventListener('click', () => window.print());
