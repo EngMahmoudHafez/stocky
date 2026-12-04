@@ -170,6 +170,16 @@
         <lucide-icon name="undo" style="font-size: 15px;" />
       </button>
 
+      <!-- Phase 4 – W2-A: exchange (استبدال) -->
+      <button
+        v-if="isOnline && currentUserPermissions && currentUserPermissions.includes('Sale_Returns_add')"
+        @click="openExchangeModal"
+        :title="$t('POS_Exchange') || 'Exchange'"
+        class="pos-shell-icon-btn"
+        :style="{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid ' + (exchange ? '#6f53d9' : '#e6e6ec'), background: exchange ? '#f5f3fd' : '#ffffff', color: exchange ? '#6f53d9' : '#54546a', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, cursor: 'pointer' }">
+        <lucide-icon name="repeat" style="font-size: 15px;" />
+      </button>
+
       <!-- Offline / sync -->
       <button
         v-if="!isOnline || offlineSalesCount > 0"
@@ -340,6 +350,25 @@
               >
                 <lucide-icon name="trash-2" />
               </button>
+            </div>
+          </div>
+
+          <!-- Phase 4 – W2-A: exchange in progress -->
+          <div v-if="exchange" class="pos-exchange-banner" style="margin: 6px 0 8px; padding: 10px 12px; border: 1px solid #d9d0f7; background: #f5f3fd; border-radius: 10px; font-size: 12px; color: #1f1f2c;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+              <strong>{{ $t('Exchange_banner') }} {{ exchange.sale_ref }}</strong>
+              <button type="button" @click="cancelExchange" style="height: 24px; padding: 0 8px; border: 1px solid #d9d0f7; background: #fff; border-radius: 6px; font-size: 11px; cursor: pointer;">{{ $t('Exchange_cancel') }}</button>
+            </div>
+            <div style="color: #54546a; margin-top: 4px;">
+              <span v-for="(r, ri) in exchange.returned_names" :key="'exn-' + ri">{{ r.name }} × {{ r.quantity }}<span v-if="ri < exchange.returned_names.length - 1">، </span></span>
+            </div>
+            <div style="display: flex; justify-content: space-between; margin-top: 4px;">
+              <span>{{ $t('Exchange_returned_value') }}</span>
+              <span style="font-family: 'JetBrains Mono', monospace;">−{{ formatPriceWithCurrentCurrency(exchange.return_total, 2) }}</span>
+            </div>
+            <div style="display: flex; justify-content: space-between; font-weight: 700;">
+              <span>{{ exchangeDifference > 0 ? $t('Exchange_customer_pays') : (exchangeDifference < 0 ? $t('Exchange_shop_refunds') : $t('Exchange_even')) }}</span>
+              <span style="font-family: 'JetBrains Mono', monospace;">{{ formatPriceWithCurrentCurrency(Math.abs(exchangeDifference), 2) }}</span>
             </div>
           </div>
 
@@ -1125,6 +1154,9 @@
     :client-credit-limit="selectedClientCreditLimit"
     :client-net-balance="selectedClientNetBalance"
     :is-online="isOnline"
+    :create-pos-url="exchange ? 'pos/exchange' : 'pos/create_pos'"
+    :extra-payload="exchange ? exchangeRequestFields() : null"
+    :online-only="!!exchange"
     @payment-success="onModernPaymentSuccess"
     @invoice-ready="onModalInvoiceReady"
   />
@@ -1136,6 +1168,16 @@
     :payment-methods="payment_methods"
     :currency="currentUser.currency"
     @return-success="onReturnSuccess"
+  />
+
+  <!-- Phase 4 – W2-A: POS exchange modal -->
+  <pos-exchange-modal
+    ref="posExchangeModal"
+    :warehouse-id="sale.warehouse_id"
+    :payment-methods="payment_methods"
+    :currency="currentUser.currency"
+    @start="onExchangeStart"
+    @done="onExchangeDone"
   />
 
   <!-- POS receipt DOM: always mounted but never displayed. print_pos() clones
@@ -1313,6 +1355,30 @@
               </table>
 
               <div id="legalcopy" class="ml-2">
+                <!-- Phase 4 – W2-A: exchange receipt (what came back + the difference) -->
+                <div v-if="invoice_pos.exchange" class="receipt-exchange" style="border-top:1px dashed #000;margin:6px 0 4px;padding-top:4px;font-size:10px;">
+                  <div style="font-weight:700;">{{ $t('Exchange_receipt_title') }} {{ invoice_pos.exchange.original_ref }}</div>
+                  <table style="width:100%;font-size:10px;">
+                    <tbody>
+                      <tr v-for="(ex, exi) in invoice_pos.exchange.returned" :key="'exr-' + exi">
+                        <td>{{ ex.name }} × {{ formatNumber(ex.quantity, 2) }}</td>
+                        <td style="text-align:right">−{{ formatPriceDisplay(ex.total, 2) }}</td>
+                      </tr>
+                      <tr>
+                        <td>{{ $t('Exchange_returned_value') }}</td>
+                        <td style="text-align:right">−{{ formatPriceWithSymbol(invoice_pos.symbol, invoice_pos.exchange.return_total, 2) }}</td>
+                      </tr>
+                      <tr>
+                        <td>{{ $t('Exchange_new_items_value') }}</td>
+                        <td style="text-align:right">{{ formatPriceWithSymbol(invoice_pos.symbol, invoice_pos.exchange.sale_total, 2) }}</td>
+                      </tr>
+                      <tr style="font-weight:700;">
+                        <td>{{ Number(invoice_pos.exchange.difference) > 0 ? $t('Exchange_customer_paid') : (Number(invoice_pos.exchange.difference) < 0 ? (invoice_pos.exchange.settlement === 'credit' ? $t('Exchange_credit_left') : $t('Exchange_refunded')) : $t('Exchange_even')) }}</td>
+                        <td style="text-align:right">{{ formatPriceWithSymbol(invoice_pos.symbol, Math.abs(Number(invoice_pos.exchange.difference)), 2) }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
                 <p v-if="invoice_pos.sale && invoice_pos.sale.notes" style="font-size:9px;font-style:italic;padding-bottom:4px;white-space:pre-line;margin:0;">
                   {{$t('sale_note')}}: {{invoice_pos.sale.notes}}
                 </p>
@@ -1528,6 +1594,30 @@
               </table>
 
               <div id="legalcopy" class="ml-2">
+                <!-- Phase 4 – W2-A: exchange receipt (what came back + the difference) -->
+                <div v-if="invoice_pos.exchange" class="receipt-exchange" style="border-top:1px dashed #000;margin:6px 0 4px;padding-top:4px;font-size:10px;">
+                  <div style="font-weight:700;">{{ $t('Exchange_receipt_title') }} {{ invoice_pos.exchange.original_ref }}</div>
+                  <table style="width:100%;font-size:10px;">
+                    <tbody>
+                      <tr v-for="(ex, exi) in invoice_pos.exchange.returned" :key="'exr-' + exi">
+                        <td>{{ ex.name }} × {{ formatNumber(ex.quantity, 2) }}</td>
+                        <td style="text-align:right">−{{ formatPriceDisplay(ex.total, 2) }}</td>
+                      </tr>
+                      <tr>
+                        <td>{{ $t('Exchange_returned_value') }}</td>
+                        <td style="text-align:right">−{{ formatPriceWithSymbol(invoice_pos.symbol, invoice_pos.exchange.return_total, 2) }}</td>
+                      </tr>
+                      <tr>
+                        <td>{{ $t('Exchange_new_items_value') }}</td>
+                        <td style="text-align:right">{{ formatPriceWithSymbol(invoice_pos.symbol, invoice_pos.exchange.sale_total, 2) }}</td>
+                      </tr>
+                      <tr style="font-weight:700;">
+                        <td>{{ Number(invoice_pos.exchange.difference) > 0 ? $t('Exchange_customer_paid') : (Number(invoice_pos.exchange.difference) < 0 ? (invoice_pos.exchange.settlement === 'credit' ? $t('Exchange_credit_left') : $t('Exchange_refunded')) : $t('Exchange_even')) }}</td>
+                        <td style="text-align:right">{{ formatPriceWithSymbol(invoice_pos.symbol, Math.abs(Number(invoice_pos.exchange.difference)), 2) }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
                 <p v-if="invoice_pos.sale && invoice_pos.sale.notes" style="font-size:9px;font-style:italic;padding-bottom:4px;white-space:pre-line;margin:0;">
                   {{$t('sale_note')}}: {{invoice_pos.sale.notes}}
                 </p>
@@ -1725,6 +1815,30 @@
               </table>
 
               <div id="legalcopy" class="ml-2">
+                <!-- Phase 4 – W2-A: exchange receipt (what came back + the difference) -->
+                <div v-if="invoice_pos.exchange" class="receipt-exchange" style="border-top:1px dashed #000;margin:6px 0 4px;padding-top:4px;font-size:10px;">
+                  <div style="font-weight:700;">{{ $t('Exchange_receipt_title') }} {{ invoice_pos.exchange.original_ref }}</div>
+                  <table style="width:100%;font-size:10px;">
+                    <tbody>
+                      <tr v-for="(ex, exi) in invoice_pos.exchange.returned" :key="'exr-' + exi">
+                        <td>{{ ex.name }} × {{ formatNumber(ex.quantity, 2) }}</td>
+                        <td style="text-align:right">−{{ formatPriceDisplay(ex.total, 2) }}</td>
+                      </tr>
+                      <tr>
+                        <td>{{ $t('Exchange_returned_value') }}</td>
+                        <td style="text-align:right">−{{ formatPriceWithSymbol(invoice_pos.symbol, invoice_pos.exchange.return_total, 2) }}</td>
+                      </tr>
+                      <tr>
+                        <td>{{ $t('Exchange_new_items_value') }}</td>
+                        <td style="text-align:right">{{ formatPriceWithSymbol(invoice_pos.symbol, invoice_pos.exchange.sale_total, 2) }}</td>
+                      </tr>
+                      <tr style="font-weight:700;">
+                        <td>{{ Number(invoice_pos.exchange.difference) > 0 ? $t('Exchange_customer_paid') : (Number(invoice_pos.exchange.difference) < 0 ? (invoice_pos.exchange.settlement === 'credit' ? $t('Exchange_credit_left') : $t('Exchange_refunded')) : $t('Exchange_even')) }}</td>
+                        <td style="text-align:right">{{ formatPriceWithSymbol(invoice_pos.symbol, Math.abs(Number(invoice_pos.exchange.difference)), 2) }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
                 <p v-if="invoice_pos.sale && invoice_pos.sale.notes" style="font-size:9px;font-style:italic;padding-bottom:4px;white-space:pre-line;margin:0;">
                   {{$t('sale_note')}}: {{invoice_pos.sale.notes}}
                 </p>
@@ -1954,6 +2068,30 @@
               </table>
 
               <div id="legalcopy" class="ml-2">
+                <!-- Phase 4 – W2-A: exchange receipt (what came back + the difference) -->
+                <div v-if="invoice_pos.exchange" class="receipt-exchange" style="border-top:1px dashed #000;margin:6px 0 4px;padding-top:4px;font-size:10px;">
+                  <div style="font-weight:700;">{{ $t('Exchange_receipt_title') }} {{ invoice_pos.exchange.original_ref }}</div>
+                  <table style="width:100%;font-size:10px;">
+                    <tbody>
+                      <tr v-for="(ex, exi) in invoice_pos.exchange.returned" :key="'exr-' + exi">
+                        <td>{{ ex.name }} × {{ formatNumber(ex.quantity, 2) }}</td>
+                        <td style="text-align:right">−{{ formatPriceDisplay(ex.total, 2) }}</td>
+                      </tr>
+                      <tr>
+                        <td>{{ $t('Exchange_returned_value') }}</td>
+                        <td style="text-align:right">−{{ formatPriceWithSymbol(invoice_pos.symbol, invoice_pos.exchange.return_total, 2) }}</td>
+                      </tr>
+                      <tr>
+                        <td>{{ $t('Exchange_new_items_value') }}</td>
+                        <td style="text-align:right">{{ formatPriceWithSymbol(invoice_pos.symbol, invoice_pos.exchange.sale_total, 2) }}</td>
+                      </tr>
+                      <tr style="font-weight:700;">
+                        <td>{{ Number(invoice_pos.exchange.difference) > 0 ? $t('Exchange_customer_paid') : (Number(invoice_pos.exchange.difference) < 0 ? (invoice_pos.exchange.settlement === 'credit' ? $t('Exchange_credit_left') : $t('Exchange_refunded')) : $t('Exchange_even')) }}</td>
+                        <td style="text-align:right">{{ formatPriceWithSymbol(invoice_pos.symbol, Math.abs(Number(invoice_pos.exchange.difference)), 2) }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
                 <div v-if="invoice_pos.sale && invoice_pos.sale.notes" style="font-size:9px;font-style:italic;padding-bottom:4px;white-space:pre-line;">
                   {{$t('sale_note')}} / ملاحظة البيع: {{invoice_pos.sale.notes}}
                 </div>
@@ -3429,6 +3567,7 @@ import { posCompatComponents } from "../../pos-compat/components";
 import { ValidationObserver, ValidationProvider } from "../../pos-compat/vee";
 import ModernPaymentModal from "../../pos-compat/ModernPaymentModal.vue";
 import PosReturnModal from "../../pos-compat/PosReturnModal.vue";
+import PosExchangeModal from "../../pos-compat/PosExchangeModal.vue";
 import CustomFieldsForm from "../../pos-compat/CustomFieldsForm.vue";
 import SerialNumbersField from "../../pos-compat/SerialNumbersField.vue";
 import QrcodeScanner from "../../pos-compat/QrcodeScanner";
@@ -3452,6 +3591,7 @@ export default {
     LucideIcon,
     ModernPaymentModal,
     PosReturnModal,
+    PosExchangeModal,
     CustomFieldsForm,
   },
   mixins: [posCompatMixin, posKeyboardShortcutsMixin],
@@ -3639,6 +3779,7 @@ export default {
           promotions: []
         },
         details: [],
+        exchange: null,
         setting: {
           logo: "",
           CompanyName: "",
@@ -3745,6 +3886,8 @@ export default {
       registerEnabled: true,
       currentRegister: null,
       selectedClientId: "",
+      // Phase 4 – W2-A: exchange in progress (see PosExchangeModal), null for a normal sale.
+      exchange: null,
       productsReady: false,
       uiLoadingProductId: null,
       detailLoading: false,
@@ -3828,6 +3971,12 @@ export default {
 
     // Batch validation: when any cart line has a batch problem, Pay Now is blocked.
     // Returns { blocked: bool, reason: string | null } so the button can show a tooltip.
+    // Phase 4 – W2-A: new cart total − value of the pieces coming back.
+    exchangeDifference() {
+      if (!this.exchange) return 0;
+      const d = (Number(this.GrandTotal) || 0) - (Number(this.exchange.return_total) || 0);
+      return Math.round(d * 100) / 100;
+    },
     payNowBatchGate() {
       const details = Array.isArray(this.details) ? this.details : [];
       for (const d of details) {
@@ -6000,6 +6149,7 @@ export default {
       // so the cleared filter matches what is shown.
       const hadFilter = !!(this.category_id || this.brand_id);
 
+      this.exchange = null;
       this.details = [];
       this.product = {};
       this.draft_sale_id = '';
@@ -7463,6 +7613,7 @@ export default {
           this.invoice_pos.sale.discount_Method = '2';
         }
         this.invoice_pos.details = response.data.details;
+        this.invoice_pos.exchange = response.data.exchange || null;
         this.invoice_pos.setting = response.data.setting;
         this.invoice_pos.symbol = response.data.symbol;
         this.invoice_pos.zatca_qr = response.data.zatca_qr;
@@ -9359,6 +9510,74 @@ export default {
     openReturnModal() {
       this.$refs.posReturnModal.open();
     },
+    // ===== Phase 4 – W2-A: exchange (استبدال) =====
+    openExchangeModal() {
+      if (!this.sale || !this.sale.warehouse_id) {
+        this.makeToast('warning', this.$t('SelectWarehouse'), this.$t('Warning'));
+        return;
+      }
+      this.$refs.posExchangeModal.open();
+    },
+    // Returned pieces chosen: the cart now collects the new items for that customer.
+    onExchangeStart(exchange) {
+      this.exchange = exchange;
+      if (exchange.client_id && String(this.selectedClientId) !== String(exchange.client_id)) {
+        if ((this.clients || []).some(c => String(c.id) === String(exchange.client_id))) {
+          this.selectCustomer(exchange.client_id);
+        } else {
+          this.selectedClientId = exchange.client_id;
+          this.client_name = exchange.client_name || '';
+        }
+      }
+    },
+    cancelExchange() {
+      this.exchange = null;
+    },
+    // Fields the exchange endpoint needs on top of a normal POS sale payload.
+    exchangeRequestFields() {
+      if (!this.exchange) return null;
+      return {
+        request_uuid: this.exchange.request_uuid,
+        original_sale_id: this.exchange.original_sale_id,
+        reason: this.exchange.reason,
+        returned: this.exchange.returned,
+        expected_difference: this.exchangeDifference,
+      };
+    },
+    openExchangeSettle() {
+      const diff = this.exchangeDifference;
+      if (diff > 0.005) {
+        this.$refs.modernPaymentModal.openModal({ amountDue: diff, reference: this.exchange.sale_ref, notes: '' });
+        return;
+      }
+      const payload = {
+        ...this.exchangeRequestFields(),
+        warehouse_id: this.sale.warehouse_id,
+        client_id: this.selectedClientId,
+        details: this.buildSubmitDetails(),
+        GrandTotal: this.GrandTotal,
+        discount: this.sale.discount ? this.sale.discount : 0,
+        discount_Method: String(this.sale.discount_Method || '2'),
+        tax_rate: this.sale.tax_rate ? this.sale.tax_rate : 0,
+        shipping: this.sale.shipping ? this.sale.shipping : 0,
+        notes: this.sale.notes || '',
+        discount_from_points: this.discount_from_points || 0,
+        used_points: this.used_points || 0,
+        promotion_code: (this.promotionCode || '').trim() || null,
+      };
+      this.$refs.posExchangeModal.openSettle({
+        returnTotal: Number(this.exchange.return_total) || 0,
+        saleTotal: Number(this.GrandTotal) || 0,
+        difference: diff,
+        payload,
+      });
+    },
+    // Even exchange or money back to the customer: saved; print and reset like a paid sale.
+    async onExchangeDone({ response, payload }) {
+      this.makeToast('success', this.$t('Exchange_success'), this.$t('Success'));
+      try { await this.Invoice_POS(response.id); } catch (e) {}
+      this.onModernPaymentSuccess({ id: response.id, payload });
+    },
     // ===== Calculator =====
     openCalculator() {
       this.calcClear();
@@ -9470,6 +9689,10 @@ export default {
         const msg = this.$t ? `${this.$t('pos.Total_Payable')} cannot be negative` : 'Total Payable cannot be negative';
         this.makeToast('warning', msg, this.$t ? this.$t('Warning') : 'Warning');
         return;
+      }
+      // Phase 4 – W2-A: an exchange settles only the difference.
+      if (this.exchange) {
+        return this.openExchangeSettle();
       }
       // Open modern payment modal with current sale data
       this.$refs.modernPaymentModal.openModal({

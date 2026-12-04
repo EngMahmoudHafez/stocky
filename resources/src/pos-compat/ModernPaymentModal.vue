@@ -351,6 +351,11 @@ export default {
     clientNetBalance: { type: Number, default: 0 },
     // API endpoints
     createPosUrl: { type: String, default: 'pos/create_pos' },
+    // Phase 4 – W2-A: extra fields merged into the sale payload (exchange: request_uuid,
+    // original_sale_id, returned lines, reason, expected_difference; discount approval token).
+    extraPayload: { type: Object, default: null },
+    // Exchanges need the server (no offline queue).
+    onlineOnly: { type: Boolean, default: false },
     // Optional Stripe publishable key (to mirror old POS behavior)
     stripeKey: { type: String, default: '' },
     // Optional: when paying from a loaded draft sale
@@ -963,7 +968,8 @@ export default {
           used_points: this.usedPoints || 0,
           draft_sale_id: this.draftSaleId || null,
           sale_uuid: saleUuid || null,
-          promotion_code: this.promotionCode || null
+          promotion_code: this.promotionCode || null,
+          ...(this.extraPayload || {})
         };
 
         const response = await axios.post(this.createPosUrl, payload);
@@ -1099,7 +1105,8 @@ export default {
           promotion_code: this.promotionCode || null,
           // Kitchen routing: only 'send' creates a kitchen ticket on the server (and only
           // when the feature is enabled). 'none' / 'later' leave the sales flow untouched.
-          kitchen_action: this.kitchenEnabled ? this.kitchenAction : 'none'
+          kitchen_action: this.kitchenEnabled ? this.kitchenAction : 'none',
+          ...(this.extraPayload || {})
         };
       };
 
@@ -1110,6 +1117,12 @@ export default {
             ? true
             : window.navigator.onLine !== false);
       const usingCard = this.anyCreditCardUsed;
+
+      if (!isOnline && this.onlineOnly) {
+        if (typeof NProgress !== 'undefined') NProgress.done();
+        this.makeToast('warning', this.$t ? this.$t('Exchange_offline') : 'An exchange needs an internet connection.', this.$t ? this.$t('Warning') : 'Warning');
+        return;
+      }
 
       // If we are offline and no credit card is involved, queue sale locally instead of calling API
       if (!isOnline && !usingCard) {
