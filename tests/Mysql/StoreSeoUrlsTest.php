@@ -78,6 +78,8 @@ class StoreSeoUrlsTest extends MysqlTestCase
         $this->assertNotContains($otherItem['product'], $ids);
         $this->assertStringContainsString('<link rel="canonical" href="'.$catUrl.'"', $res->getContent());
         $this->assertStringContainsString('<title>تيشيرتات', $res->getContent());
+        // The switcher keeps the category URL clean (no internal ?category=).
+        $this->assertStringContainsString('href="'.$catUrl.'?lang=en" hreflang="en"', $res->getContent());
     }
 
     public function test_hreflang_alternates_and_canonical_follow_the_page_language(): void

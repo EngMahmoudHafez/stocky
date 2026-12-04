@@ -94,6 +94,45 @@ class StoreShipmentTrackingTest extends MysqlTestCase
         Mail::assertSent(StoreOrderShipped::class, fn ($m) => $m->hasTo('c@example.test') && $m->order->tracking_url === 'https://bosta.example/track/777');
     }
 
+    public function test_shipped_email_renders_carrier_number_and_link_in_arabic(): void
+    {
+        $order = $this->order('shipped', ['carrier_name' => 'Bosta', 'tracking_number' => 'AB-77', 'tracking_url' => 'https://bosta.example/track/AB-77']);
+
+        $html = (new StoreOrderShipped($order, 'ELERAKY', 'http://shop.test/online_store/order-lookup'))->locale('ar')->render();
+
+        $this->assertStringContainsString('dir="rtl"', $html);
+        $this->assertStringContainsString(__('storefront.shipped_mail_title', [], 'ar'), $html);
+        $this->assertStringContainsString('AB-77', $html);
+        $this->assertStringContainsString('https://bosta.example/track/AB-77', $html);
+        $this->assertStringContainsString($order->ref, $html);
+    }
+
+    public function test_customer_order_page_has_the_tracking_block(): void
+    {
+        $customer = $this->storeCustomer();
+        $order = $this->order('shipped', [], $customer->client_id);
+
+        $this->actingAs($customer, 'store')->get("/online_store/account/orders/{$order->id}")
+            ->assertOk()
+            ->assertSee('id="o-tracking"', false)
+            ->assertSee('o-tracking-link', false);
+    }
+
+    public function test_settings_page_payload_with_carriers_as_json_string_is_accepted(): void
+    {
+        $this->signIn($this->owner());
+
+        // StoreSettings.vue posts list fields JSON-encoded inside multipart.
+        $this->post('/api/admin/store/settings', ['shipping_carriers' => json_encode([
+            ['name' => 'J&T', 'tracking_url' => 'https://jtexpress.example/track?billcode={number}&lang=ar'],
+        ])], ['Accept' => 'application/json'])->assertOk();
+
+        $this->assertSame(
+            [['name' => 'J&T', 'tracking_url' => 'https://jtexpress.example/track?billcode={number}&lang=ar']],
+            json_decode((string) DB::table('store_settings')->value('shipping_carriers'), true)
+        );
+    }
+
     public function test_ship_flag_is_refused_for_pending_and_tracking_for_cancelled_orders(): void
     {
         $pending = $this->order('pending');

@@ -117,10 +117,14 @@ class StoreUrls
     public static function switchLanguageUrl(string $locale): string
     {
         $req = request();
+        if (! $req->isMethod('GET')) {
+            return self::withQueryParam($req->url(), 'lang', $locale);
+        }
+        // A category page carries its id in the path; the internal ?category= is not part of its URL.
+        $query = \Illuminate\Support\Arr::except($req->query(), $req->routeIs('store.category.show') ? ['category', 'lang'] : ['lang']);
+        $query['lang'] = $locale;
 
-        return $req->isMethod('GET')
-            ? $req->fullUrlWithQuery(['lang' => $locale])
-            : self::withQueryParam($req->url(), 'lang', $locale);
+        return $req->url().'?'.http_build_query($query);
     }
 
     public static function withQueryParam(string $url, string $key, string $value): string

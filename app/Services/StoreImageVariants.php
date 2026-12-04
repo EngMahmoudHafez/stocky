@@ -15,8 +15,8 @@ class StoreImageVariants
 {
     public const WIDTHS = [400, 800, 1200];
 
-    /** Skip images too big to decode safely within a shared-hosting memory limit. */
-    private const MAX_PIXELS = 24_000_000;
+    /** Skip images too big to decode safely within a shared-hosting memory limit (~5 bytes/pixel in GD). */
+    private const MAX_PIXELS = 12_000_000;
 
     public function __construct(private ?string $dir = null)
     {
@@ -38,7 +38,10 @@ class StoreImageVariants
     }
 
     /**
-     * "url 400w, url 800w" for the copies on disk, or null (use the original only).
+     * "copy 400w, copy 800w, original 1000w" for the copies on disk, or null
+     * (use the original only). The original is listed with its real width so
+     * large / high-density screens can still pick it (with width descriptors
+     * the plain src is not a candidate).
      */
     public function srcset(?string $filename): ?string
     {
@@ -52,8 +55,16 @@ class StoreImageVariants
                 $parts[] = asset('images/products/'.$name).' '.$w.'w';
             }
         }
+        if (! $parts) {
+            return null;
+        }
+        $size = @getimagesize($this->dir.'/'.$filename);
+        if (! $size || (int) $size[0] < 1) {
+            return null;
+        }
+        $parts[] = asset('images/products/'.$filename).' '.(int) $size[0].'w';
 
-        return $parts ? implode(', ', $parts) : null;
+        return implode(', ', $parts);
     }
 
     /**
@@ -74,7 +85,7 @@ class StoreImageVariants
             return 0;
         }
         [$w0, $h0] = $info;
-        if ($w0 < 1 || $h0 < 1 || $w0 * $h0 > self::MAX_PIXELS) {
+        if ($w0 < 1 || $h0 < 1 || $w0 * $h0 > self::MAX_PIXELS || ! self::fitsInMemory($w0 * $h0)) {
             return 0;
         }
         $todo = [];
@@ -119,6 +130,20 @@ class StoreImageVariants
         imagedestroy($img);
 
         return $made;
+    }
+
+    /** Decoding needs roughly 5 bytes per pixel (+ the scaled copy); keep a margin under memory_limit. */
+    private static function fitsInMemory(int $pixels): bool
+    {
+        $limit = trim((string) ini_get('memory_limit'));
+        if ($limit === '' || $limit === '-1') {
+            return true;
+        }
+        $bytes = (int) $limit;
+        $unit = strtolower(substr($limit, -1));
+        $bytes *= ['g' => 1 << 30, 'm' => 1 << 20, 'k' => 1 << 10][$unit] ?? 1;
+
+        return memory_get_usage(true) + $pixels * 7 < $bytes * 0.8;
     }
 
     private static function eligible(?string $filename): bool

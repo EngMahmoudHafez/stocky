@@ -52,6 +52,8 @@ class StoreImageVariantsTest extends MysqlTestCase
         $srcset = $v->srcset('shirt.jpg');
         $this->assertStringContainsString('images/products/variants/shirt-400.webp 400w', $srcset);
         $this->assertStringContainsString('images/products/variants/shirt-800.webp 800w', $srcset);
+        // The original stays a candidate (with its real width) for big / retina screens.
+        $this->assertStringEndsWith('images/products/shirt.jpg 1000w', $srcset);
     }
 
     public function test_placeholders_missing_files_and_odd_names_are_ignored(): void
