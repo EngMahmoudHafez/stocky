@@ -1407,6 +1407,9 @@ class SalesController extends BaseController
     // (window.print / PDF popup) is untouched and remains the default.
     public function Direct_Network_Print_POS(Request $request, $id)
     {
+        // Fired by the POS right after a sale; sends bytes to the shop printer.
+        $this->authorizeForUser($request->user('api'), 'Sales_pos', Sale::class);
+
         $pos_settings = PosSetting::where('deleted_at', '=', null)->first();
 
         if (!$pos_settings || !$pos_settings->direct_network_printing) {
@@ -3306,6 +3309,8 @@ if ((int) $user_auth->is_all_warehouses === 1) {
     // sales_send_whatsapp
     public function sales_send_whatsapp(Request $request)
     {
+        // Returns the customer's phone and a signed invoice link.
+        $this->authorizeForUser($request->user('api'), 'view', Sale::class);
 
         // sale
         $sale = Sale::with('client')->where('deleted_at', '=', null)->findOrFail($request->id);

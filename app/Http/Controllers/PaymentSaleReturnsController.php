@@ -469,6 +469,8 @@ class PaymentSaleReturnsController extends BaseController
     // -------------------Sms Notifications -----------------\\
     public function Send_SMS(Request $request)
     {
+        $this->authorizeForUser($request->user('api'), 'view', PaymentSaleReturns::class);
+
         $payment = PaymentSaleReturns::with('SaleReturn', 'SaleReturn.client')->findOrFail($request->id);
         $settings = Setting::where('deleted_at', '=', null)->first();
         $gateway = sms_gateway::where('id', $settings->sms_gateway)

@@ -159,6 +159,9 @@ class WooCommerceSyncController extends BaseController
 
     public function getSettings(Request $request)
     {
+        // Contains the consumer secret and WordPress app password.
+        $this->authorizeForUser($request->user('api'), 'view', WooCommerceSetting::class);
+
         $settings = WooCommerceSetting::first();
 
         return response()->json(['settings' => $settings]);

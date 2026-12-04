@@ -380,18 +380,19 @@ class UserController extends BaseController
 
     public function updateProfile(Request $request, $id)
     {
+        // Own profile only (other users are edited from Users with its permission).
+        $id = Auth::user()->id;
+        abort_unless((int) $request->route('id') === (int) $id, 403);
 
         $this->validate($request, [
             'firstname' => 'required',
             'lastname' => 'required',
             'username' => 'required',
-            'email' => 'required|email|unique:users',
-            'email' => Rule::unique('users')->ignore($id),
+            'email' => ['required', 'email', Rule::unique('users')->ignore($id)],
             'phone' => 'required',
         ]
         );
 
-        $id = Auth::user()->id;
         $user = User::findOrFail($id);
 
         $currentAvatar = $user->avatar;

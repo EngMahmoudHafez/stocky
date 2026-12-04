@@ -1700,6 +1700,7 @@ class PurchasesController extends BaseController
     // purchase_send_whatsapp
     public function purchase_send_whatsapp(Request $request)
     {
+        $this->authorizeForUser($request->user('api'), 'view', Purchase::class);
 
         // purchase
         $purchase = Purchase::with('provider')->where('deleted_at', '=', null)->findOrFail($request->id);

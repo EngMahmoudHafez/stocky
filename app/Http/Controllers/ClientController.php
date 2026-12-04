@@ -404,6 +404,8 @@ class ClientController extends BaseController
 
     public function get_client_store_data($id)
     {
+        $this->authorizeForUser(request()->user('api'), 'view', Client::class);
+
         $client = EcommerceClient::where('client_id', $id)->first();
 
         $data['id'] = $client->id;

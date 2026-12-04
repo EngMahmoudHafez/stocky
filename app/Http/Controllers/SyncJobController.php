@@ -108,6 +108,8 @@ class SyncJobController extends BaseController
      */
     public function status(Request $request, int $id)
     {
+        $this->authorizeForUser($request->user('api'), 'view', \App\Models\WooCommerceSetting::class);
+
         $job = SyncJob::query()->findOrFail($id);
 
         // If this sync is waiting on the next batch and no worker exists, run one batch inline.
@@ -186,6 +188,8 @@ class SyncJobController extends BaseController
      */
     public function cancel(Request $request, int $id)
     {
+        $this->authorizeForUser($request->user('api'), 'view', \App\Models\WooCommerceSetting::class);
+
         $job = SyncJob::query()->findOrFail($id);
 
         // Signal cancel; worker will stop at next product boundary.
