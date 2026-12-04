@@ -1,10 +1,7 @@
 import { createApp, defineAsyncComponent } from 'vue';
 import { createPinia } from 'pinia';
-import Antd from 'ant-design-vue';
 
 import 'ant-design-vue/dist/reset.css';
-// Icon font only (.bi-* classes) — category icons are stored as these classes.
-import 'bootstrap-icons/font/bootstrap-icons.css';
 import './assets/theme.css';
 
 import App from './App.vue';
@@ -57,7 +54,8 @@ app.config.errorHandler = (err, instance, info) => {
 app.use(createPinia());
 app.use(i18n);
 app.use(router);
-app.use(Antd);
+// No app.use(Antd): each SFC imports the Ant components its template uses
+// (resources/build/antdComponents.js), so they ship with the page chunks.
 // Same global <apexchart> tag the plugin would register, but async: apexcharts
 // (~550 kB min) stays out of the entry and loads as its own cached chunk only
 // when a chart page renders.
