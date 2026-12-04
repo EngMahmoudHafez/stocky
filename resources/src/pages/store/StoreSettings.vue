@@ -157,7 +157,7 @@
         <a-divider orientation="left">{{ $t('Stock_behavior') }}</a-divider>
         <a-row :gutter="[16, 8]">
           <a-col :xs="24" :md="6">
-            <a-form-item :label="$t('Stock_behavior')" :extra="$t('Allow_overselling_help')">
+            <a-form-item :label="$t('Stock_behavior')" :extra="$t('Store_allow_overselling_help')">
               <a-switch v-model:checked="form.allow_overselling" />
               <span style="margin-left: 8px">{{ form.allow_overselling ? $t('Allow_overselling') : $t('Prevent_overselling') }}</span>
             </a-form-item>
