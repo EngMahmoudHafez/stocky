@@ -150,7 +150,9 @@ function isActive(entry) {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 9px 20px;
+  margin: 1px 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
   cursor: pointer;
   font-size: 13px;
   color: inherit;
@@ -168,12 +170,14 @@ function isActive(entry) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* Primary tints follow the customizer colour (--admin-primary is set by
+   AdminLayout; the fallback is the default brand purple). */
 .flat-item:hover {
-  background: rgba(109, 40, 217, 0.08);
+  background: color-mix(in srgb, var(--admin-primary, #6d28d9) 8%, transparent);
 }
 .flat-item.active {
-  background: rgba(109, 40, 217, 0.14);
-  color: #6d28d9;
+  background: color-mix(in srgb, var(--admin-primary, #6d28d9) 13%, transparent);
+  color: var(--admin-primary, #6d28d9);
   font-weight: 600;
 }
 
@@ -186,7 +190,7 @@ function isActive(entry) {
   color: #fff;
 }
 .flat.dark .flat-item.active {
-  background: rgba(109, 40, 217, 0.28);
+  background: color-mix(in srgb, var(--admin-primary, #6d28d9) 30%, transparent);
   color: #fff;
 }
 </style>
