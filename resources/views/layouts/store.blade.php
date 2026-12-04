@@ -824,6 +824,16 @@
               : @js(__('messages.CreateStoreAccountFaster'))"></p>
           </div>
 
+          {{-- Phase 4 – W2-C: guest checkout (COD) when the store allows it --}}
+          @if(($s->guest_checkout_enabled ?? false) && ! $client)
+            <div class="px-6 pt-4">
+              <a href="{{ route('store.checkout.guest') }}" class="btn btn-outline btn-block">
+                <x-store.icon name="bag" class="w-4 h-4" />{{ __('storefront.guest_continue') }}
+              </a>
+              <p class="text-xs text-fg-muted text-center mt-2">{{ __('storefront.guest_continue_hint') }}</p>
+            </div>
+          @endif
+
           {{-- Tabs --}}
           @if($modalRegEnabled)
             <div class="auth-tabs" role="tablist">

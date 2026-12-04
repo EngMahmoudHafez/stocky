@@ -22,4 +22,27 @@ return [
     'notify_mail_body' => ':product is available again at :store. Quantities are limited.',
     'notify_mail_button' => 'Order now',
     'notify_mail_footer' => 'You asked us to tell you when this item is back. We will not email you again for this request.',
+
+    // Guest checkout
+    'guest_continue' => 'Continue as guest',
+    'guest_continue_hint' => 'Cash on delivery only. Follow your order with its number and your phone.',
+    'guest_notice' => 'Ordering as a guest: cash on delivery.',
+    'guest_login_instead' => 'Have an account? Sign in',
+    'email_optional' => 'Email (optional, for the order confirmation)',
+    'guest_cod_only' => 'Guest orders are cash on delivery only.',
+    'guest_phone_invalid' => 'Enter a valid Egyptian mobile number (11 digits starting with 010, 011, 012 or 015).',
+    'guest_daily_cap' => 'This phone number reached today\'s order limit. Contact us if you need another order.',
+    'coupon_needs_login' => 'This coupon needs you to sign in.',
+
+    // Order lookup
+    'lookup_title' => 'Track your order',
+    'lookup_hint' => 'Enter the order number and the mobile number you ordered with.',
+    'lookup_button' => 'Find order',
+    'lookup_not_found' => 'No order matches this number and phone. Check them and try again.',
+    'order_number' => 'Order number',
+    'status_pending' => 'Awaiting confirmation',
+    'status_confirmed' => 'Confirmed',
+    'status_shipped' => 'Shipped',
+    'status_delivered' => 'Delivered',
+    'status_cancelled' => 'Cancelled',
 ];

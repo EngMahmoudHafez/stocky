@@ -46,6 +46,8 @@ class OnlineOrder extends Model
         'status', 'delivered_at',
         'has_preorder_items',
         'is_flagged', 'flag_reason',
+        // Phase 4 – W2-C (storefront)
+        'is_guest',
     ];
 
     protected $casts = [
@@ -62,6 +64,7 @@ class OnlineOrder extends Model
         'has_preorder_items' => 'boolean',
         'is_flagged' => 'boolean',
         'delivered_at' => 'datetime',
+        'is_guest' => 'boolean',
     ];
 
     // Relationships

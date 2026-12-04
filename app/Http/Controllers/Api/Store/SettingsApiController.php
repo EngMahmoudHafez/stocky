@@ -135,7 +135,7 @@ class SettingsApiController extends Controller
                 'enabled' => (int) filter_var($request->input('enabled'), FILTER_VALIDATE_BOOLEAN),
             ]);
         }
-        foreach (['registration_enabled', 'require_invite_code', 'require_admin_approval', 'require_email_verification', 'allow_cancellations', 'auto_approve_reviews', 'cookie_consent_enabled', 'wallet_enabled', 'wallet_allow_negative', 'wallet_withdrawal_enabled', 'payment_cod_enabled', 'payment_mobile_money_enabled', 'paypal_enabled', 'paypal_test_mode', 'paystack_enabled', 'flutterwave_enabled', 'razorpay_enabled'] as $regField) {
+        foreach (['registration_enabled', 'require_invite_code', 'require_admin_approval', 'require_email_verification', 'allow_cancellations', 'auto_approve_reviews', 'cookie_consent_enabled', 'wallet_enabled', 'wallet_allow_negative', 'wallet_withdrawal_enabled', 'payment_cod_enabled', 'payment_mobile_money_enabled', 'paypal_enabled', 'paypal_test_mode', 'paystack_enabled', 'flutterwave_enabled', 'razorpay_enabled', 'guest_checkout_enabled'] as $regField) {
             if ($request->has($regField)) {
                 $request->merge([
                     $regField => (int) filter_var($request->input($regField), FILTER_VALIDATE_BOOLEAN),
@@ -262,6 +262,8 @@ class SettingsApiController extends Controller
 
             // Phase 4 – W2-C (storefront)
             'color_swatches' => 'nullable',
+            'guest_checkout_enabled' => 'nullable|in:0,1',
+            'guest_daily_order_cap' => 'nullable|integer|min:1|max:50',
         ]);
 
         // Phase 4 – W2-C: colour name → hex map, only valid #rrggbb values kept.

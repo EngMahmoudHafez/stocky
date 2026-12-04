@@ -119,6 +119,10 @@ if ($installed === true) {
 
             // Phase 4 – W2-C (storefront)
             Route::post('/stock-notify', [\App\Http\Controllers\Api\Store\StockNotifyController::class, 'store'])->middleware('throttle:6,1')->name('store.stock_notify');
+            Route::get('/guest-checkout', [\App\Http\Controllers\Api\Store\GuestOrderController::class, 'checkout'])->name('store.checkout.guest');
+            Route::get('/order-placed', [\App\Http\Controllers\Api\Store\GuestOrderController::class, 'placed'])->name('store.order_placed');
+            Route::get('/order-lookup', [\App\Http\Controllers\Api\Store\GuestOrderController::class, 'lookupForm'])->name('store.order_lookup');
+            Route::post('/order-lookup', [\App\Http\Controllers\Api\Store\GuestOrderController::class, 'lookup'])->middleware('throttle:5,1')->name('store.order_lookup.find');
 
             Route::middleware(['web', 'auth:store'])->group(function () {
                 Route::view('/checkout', 'store.checkout')->name('checkout');

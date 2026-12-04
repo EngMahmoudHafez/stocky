@@ -22,4 +22,27 @@ return [
     'notify_mail_body' => 'الصنف :product رجع متوفر في :store. الكميات محدودة، الحق اطلبه.',
     'notify_mail_button' => 'اطلب دلوقتي',
     'notify_mail_footer' => 'بعتنالك الإيميل ده عشان طلبت ننبّهك. مش هنبعت تاني على نفس الطلب.',
+
+    // Guest checkout
+    'guest_continue' => 'كمّل من غير حساب',
+    'guest_continue_hint' => 'الدفع عند الاستلام بس، وتقدر تتابع طلبك برقمه ورقم موبايلك.',
+    'guest_notice' => 'بتطلب من غير حساب: الدفع عند الاستلام.',
+    'guest_login_instead' => 'عندك حساب؟ سجّل دخول',
+    'email_optional' => 'الإيميل (اختياري، عشان يوصلك تأكيد الطلب)',
+    'guest_cod_only' => 'الطلب من غير حساب بالدفع عند الاستلام بس.',
+    'guest_phone_invalid' => 'اكتب رقم موبايل مصري صحيح (11 رقم يبدأ بـ 010 أو 011 أو 012 أو 015).',
+    'guest_daily_cap' => 'وصلت لأقصى عدد طلبات النهارده من الرقم ده. كلّمنا لو محتاج طلب تاني.',
+    'coupon_needs_login' => 'الكوبون ده محتاج تسجيل دخول.',
+
+    // Order lookup
+    'lookup_title' => 'تابع طلبك',
+    'lookup_hint' => 'اكتب رقم الطلب ورقم الموبايل اللي طلبت بيه.',
+    'lookup_button' => 'دوّر على الطلب',
+    'lookup_not_found' => 'مش لاقيين طلب بالرقم ده والموبايل ده. راجع البيانات وجرّب تاني.',
+    'order_number' => 'رقم الطلب',
+    'status_pending' => 'مستني التأكيد',
+    'status_confirmed' => 'اتأكد',
+    'status_shipped' => 'اتشحن',
+    'status_delivered' => 'اتسلّم',
+    'status_cancelled' => 'اتلغى',
 ];
