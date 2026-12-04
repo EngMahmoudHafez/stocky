@@ -171,6 +171,12 @@ class PosController extends BaseController
         $guard->assertGrandTotal($request->GrandTotal, $calc['GrandTotal']);
         $grandTotal = $calc['GrandTotal'];
 
+        // Phase 4 – W2-A: role discount limit; above it a manager's approval token.
+        $discountApprovals = app(\App\Services\DiscountApproval::class);
+        $discountPercents = $guard->discountPercents($lines, $orderInputs);
+        $discountApproval = $discountApprovals->check($request->user('api'), $discountPercents,
+            $request->input('discount_approval_token'), (int) $request->warehouse_id, 'pos');
+
         $payments = collect($request->payments);
         $paymentMethodNames = PaymentMethod::whereIn('id', $payments->pluck('payment_method_id'))
             ->pluck('name', 'id')
@@ -209,7 +215,7 @@ class PosController extends BaseController
         }
 
         try {
-            $sale = \DB::transaction(function () use ($request, $totalPaid, $saleUuid, $promotionDiscount, $promotionCodeApplied, $appliedPromotions, $paymentMethodNames, $guard, $lines, $calc, $grandTotal, $saleDate) {
+            $sale = \DB::transaction(function () use ($request, $totalPaid, $saleUuid, $promotionDiscount, $promotionCodeApplied, $appliedPromotions, $paymentMethodNames, $guard, $lines, $calc, $grandTotal, $saleDate, $discountApprovals, $discountApproval, $discountPercents) {
                 $helpers = new helpers;
                 $user = Auth::user();
 
@@ -247,6 +253,7 @@ class PosController extends BaseController
                     $order->sale_uuid = $saleUuid;
                 }
                 $order->save();
+                $discountApprovals->consume($discountApproval, $order, $discountPercents, 'pos');
 
                 // Record one promotion_usages row per applied promotion so future
                 // checkouts can enforce total + per-customer caps and feed reports.
@@ -2001,6 +2008,7 @@ class PosController extends BaseController
             'payments.*.account_id' => 'nullable|integer|exists:accounts,id',
             'refund_mode' => 'nullable|in:cash,credit',
             'refund_payment_method_id' => 'nullable|integer',
+            'discount_approval_token' => 'nullable|string|max:100',
         ], [
             'reason.required' => __('sales_features.exchange_reason_required'),
             'returned.required' => __('sales_features.exchange_no_returned'),

@@ -21,6 +21,7 @@ class SalesPermissionMigrationsTest extends MysqlTestCase
         return [
             'exchange_credit' => ['2026_12_08_100002_add_exchange_credit_permission.php', 'exchange_credit', 'payment_returns_add'],
             'audit_log_view' => ['2026_12_08_100004_add_audit_log_view_permission.php', 'audit_log_view', 'permissions_edit'],
+            'discount_approve' => ['2026_12_08_100006_add_discount_approve_permission.php', 'discount_approve', 'permissions_edit'],
         ];
     }
 

@@ -299,4 +299,29 @@ class SalesExchangeTest extends MysqlTestCase
         $this->assertSame(100.0, (float) $receipt['exchange']['difference']);
         $this->assertCount(1, $receipt['exchange']['returned']);
     }
+
+    public function test_new_pieces_above_the_role_discount_limit_need_a_manager(): void
+    {
+        $this->setUpSale(fn () => $this->userWith(['Pos_view', 'Sale_Returns_add', 'edit_product_sale']), 449);
+        DB::table('roles')->where('id', $this->user->role_id)->update(['max_line_discount_pct' => 10]);
+        $manager = $this->userWith(['discount_approve'], ['is_all_warehouses' => 1, 'approval_pin' => \Illuminate\Support\Facades\Hash::make('2468')]);
+        $payload = $this->exchangePayload(1, 1, 380, 31, [ // 449 sold at 380: 15.37 % off
+            'payments' => [['amount' => 31, 'payment_method_id' => $this->b['cash'], 'account_id' => null]],
+        ]);
+
+        $this->postJson('/api/pos/exchange', $payload)->assertStatus(422)->assertJsonValidationErrors('discount_approval');
+        $this->assertSame(0, DB::table('sale_exchanges')->count());
+        $this->assertSame('exchange', json_decode(DB::table('audit_logs')->where('action', 'discount.over_limit_refused')->value('meta'), true)['context']);
+
+        $token = $this->postJson('/api/discount-approvals', ['approver_id' => $manager->id, 'pin' => '2468', 'line_pct' => 15.37, 'warehouse_id' => $this->b['warehouse']])
+            ->assertOk()->json('token');
+        $this->postJson('/api/pos/exchange', $payload + ['discount_approval_token' => $token])->assertOk();
+
+        $exchange = DB::table('sale_exchanges')->where('request_uuid', $payload['request_uuid'])->first();
+        $this->assertSame((int) $manager->id, (int) $exchange->approved_by);
+        $this->assertSame((int) $manager->id, (int) DB::table('sales')->where('id', $exchange->new_sale_id)->value('discount_approved_by'));
+
+        // Retry with the (now used) token: the same exchange, not a refusal.
+        $this->postJson('/api/pos/exchange', $payload + ['discount_approval_token' => $token])->assertOk()->assertJsonPath('exchange_id', (int) $exchange->id);
+    }
 }

@@ -1635,6 +1635,9 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     Route::post('pos/exchange/preview', 'PosController@exchangePreview');
     Route::post('pos/exchange', 'PosController@exchange');
     Route::get('audit-logs', 'AuditLogController@index');
+    Route::get('discount-approvals/context', 'DiscountApprovalController@context');
+    Route::post('discount-approvals', 'DiscountApprovalController@store');
+    Route::post('approval-pin', 'DiscountApprovalController@setPin');
 
 });
 

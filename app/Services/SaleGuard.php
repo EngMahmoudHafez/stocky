@@ -318,6 +318,87 @@ final class SaleGuard
         return $out;
     }
 
+    /**
+     * Phase 4 – W2-A: the discount the cashier is giving, in %, for the role
+     * limits — `line` = the largest line discount, `invoice` = the order
+     * discount as % of the lines total. Points and promotions are not the
+     * cashier's discount and are left out; on an edited sale, unchanged lines
+     * and an unchanged order discount count as 0.
+     *
+     * @param  array<int, array>  $existing  previous lines of the sale being edited
+     * @return array{line: float, invoice: float}
+     */
+    public function discountPercents(array $lines, array $order, array $existing = [], ?Sale $existingSale = null): array
+    {
+        $line = 0.0;
+        $total = 0.0;
+        foreach ($lines as $row) {
+            $total += self::line($row)['subtotal'];
+            if (! $this->matchesExisting($row, $existing)) {
+                $line = max($line, $this->lineDiscountPct($row));
+            }
+        }
+
+        $value = max(0.0, (float) ($order['discount'] ?? 0));
+        $method = (string) ($order['discount_Method'] ?? '2');
+        $unchanged = $existingSale !== null && abs((float) $existingSale->discount - $value) < 0.001
+            && (string) ($existingSale->discount_Method ?? '2') === $method;
+        $invoice = 0.0;
+        if ($value > 0 && ! $unchanged) {
+            $invoice = $method === '1' ? $value : ($total > 0 ? $value / $total * 100 : 100.0);
+        }
+
+        return ['line' => round($line, 2), 'invoice' => round(min($invoice, 100.0), 2)];
+    }
+
+    /**
+     * Discount on one line in %: the cut below the line's price baseline plus
+     * the line discount. The product's own catalogue discount (set on the
+     * product, applied automatically) is not the cashier's.
+     */
+    public function lineDiscountPct(array $line): float
+    {
+        $product = Product::find((int) ($line['product_id'] ?? 0));
+        if (! $product) {
+            return 0.0;
+        }
+        $variantId = SaleStock::variantId($line['product_variant_id'] ?? null);
+        $variant = $variantId ? ProductVariant::where('product_id', $product->id)->find($variantId) : null;
+        $baseline = $this->priceBaseline($line, $product, $variant);
+        if ($baseline <= 0) {
+            return 0.0;
+        }
+        $cut = max(0.0, $baseline - (float) ($line['Unit_price'] ?? 0));
+        $discountNet = self::line($line)['DiscountNet'];
+        $catalogueDiscount = (float) $product->discount > 0
+            && abs((float) ($line['discount'] ?? 0) - (float) $product->discount) <= 0.001
+            && (string) ($line['discount_Method'] ?? '2') === (string) ($product->discount_method ?? '2');
+        if ($catalogueDiscount) {
+            $discountNet = 0.0;
+        }
+
+        return max(0.0, ($cut + $discountNet) / $baseline * 100);
+    }
+
+    /**
+     * The lowest price the line may carry without it being a discount: the
+     * cheapest catalogue price (retail / wholesale for the line's unit, or the
+     * selected pack). Feature "customer tiers" adds the tier price here.
+     */
+    public function priceBaseline(array $line, Product $product, ?ProductVariant $variant): float
+    {
+        [$retailUnit, $wholesaleUnit] = array_slice($this->cataloguePrices($line, $product, $variant), 0, 2);
+        $candidates = array_filter([$retailUnit, $wholesaleUnit], fn ($p) => $p > 0);
+        if (! empty($line['product_pack_id'])) {
+            $pack = ProductPack::where('product_id', $product->id)->find((int) $line['product_pack_id']);
+            if ($pack && (float) $pack->price > 0) {
+                $candidates[] = (float) $pack->price;
+            }
+        }
+
+        return $candidates ? (float) min($candidates) : 0.0;
+    }
+
     // ----------------------------------------------------------------- helpers
 
     /** Retail, wholesale and selected-pack prices for the line's unit. */

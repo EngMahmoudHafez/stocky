@@ -270,7 +270,13 @@ class SalesController extends BaseController
         ]);
         $guard->assertGrandTotal($request->GrandTotal, $calc['GrandTotal']);
 
-        $sale = \DB::transaction(function () use ($request, $guard, $lines, $calc) {
+        // Phase 4 – W2-A: role discount limit; above it a manager's approval token.
+        $discountApprovals = app(\App\Services\DiscountApproval::class);
+        $discountPercents = $guard->discountPercents($lines, $request->only(['discount', 'discount_Method']));
+        $discountApproval = $discountApprovals->check($request->user('api'), $discountPercents,
+            $request->input('discount_approval_token'), (int) $request->warehouse_id, 'sale');
+
+        $sale = \DB::transaction(function () use ($request, $guard, $lines, $calc, $discountApprovals, $discountApproval, $discountPercents) {
             $helpers = new helpers;
 
             // Converting a quotation: lock it so a double click / two users
@@ -304,6 +310,7 @@ class SalesController extends BaseController
             $order->user_id = Auth::user()->id;
             $order->sales_agent_id = $request->sales_agent_id ?? null;
             $order->save();
+            $discountApprovals->consume($discountApproval, $order, $discountPercents, 'sale');
 
             // Sale created from a quotation: remember the link so the
             // quotations list can flag it and hide "Convert to Invoice".
@@ -602,7 +609,13 @@ class SalesController extends BaseController
         ]);
         $guard->assertGrandTotal($request->GrandTotal, $calc['GrandTotal']);
 
-        $sale = \DB::transaction(function () use ($request, $id, $guard, $lines, $calc) {
+        // Phase 4 – W2-A: unchanged lines / order discount need no new approval.
+        $discountApprovals = app(\App\Services\DiscountApproval::class);
+        $discountPercents = $guard->discountPercents($lines, $request->only(['discount', 'discount_Method']), $savedLines, $saved);
+        $discountApproval = $discountApprovals->check($request->user('api'), $discountPercents,
+            $request->input('discount_approval_token'), (int) $request->warehouse_id, 'sale_edit');
+
+        $sale = \DB::transaction(function () use ($request, $id, $guard, $lines, $calc, $discountApprovals, $discountApproval, $discountPercents) {
 
             $user = Auth::user();
             // New way: Check user's record_view field (user-level boolean)
@@ -804,6 +817,8 @@ class SalesController extends BaseController
                 $applied = $loyalty->applyToSale($current_Sale, (float) ($request->used_points ?? 0), (float) $total_points_earned);
                 $current_Sale->update(['discount_from_points' => $applied['used'] > 0 ? (float) ($request['discount_from_points'] ?? 0) : 0]);
             }
+
+            $discountApprovals->consume($discountApproval, $current_Sale, $discountPercents, 'sale_edit');
 
             return $current_Sale;
 

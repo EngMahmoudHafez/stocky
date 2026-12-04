@@ -24,4 +24,11 @@ return [
     'exchange_failed' => 'The exchange could not be saved. Please try again.',
     'exchange_note' => 'Exchange from sale :ref — reason: :reason',
     'audit_forbidden' => 'You are not allowed to view the activity log.',
+    'discount_needs_approval' => 'This discount is above your limit (line :line% / invoice :invoice%). A manager must approve it.',
+    'discount_approval_invalid' => 'The manager approval is invalid, expired or already used. Ask for a new approval.',
+    'discount_approver_invalid' => 'This manager cannot approve discounts (inactive, no permission, not in this branch, or no PIN set).',
+    'discount_pin_wrong' => 'Wrong PIN. :left attempts left.',
+    'discount_pin_locked' => 'The PIN is locked after too many wrong attempts. Try again in :minutes minutes.',
+    'discount_pin_format' => 'The PIN must be 4 to 6 digits.',
+    'discount_pin_password' => 'Wrong password.',
 ];

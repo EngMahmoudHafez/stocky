@@ -119,6 +119,10 @@ final class SaleExchangeService
         $promotionDiscount = (float) ($promotionResult['total_discount'] ?? 0);
         $calc = SaleGuard::totals($newLines, $orderInputs + ['promotion_discount' => $promotionDiscount], $decimals);
         $this->guard->assertGrandTotal($input['GrandTotal'] ?? null, $calc['GrandTotal']);
+        // Phase 4 – W2-A: the new pieces follow the same role discount limit.
+        $discountPercents = $this->guard->discountPercents($newLines, $orderInputs);
+        $discountApproval = app(DiscountApproval::class)->check($user, $discountPercents,
+            $input['discount_approval_token'] ?? null, $warehouseId, 'exchange');
         $this->assertNotTracked(array_merge($newLines, $this->returnLines($sale0, (array) ($input['returned'] ?? []))[0]));
 
         $payments = collect((array) ($input['payments'] ?? []))->filter(fn ($p) => (float) ($p['amount'] ?? 0) > 0)->values();
@@ -131,7 +135,7 @@ final class SaleExchangeService
         }
 
         try {
-            $exchange = DB::transaction(function () use ($user, $input, $warehouseId, $reason, $newLines, $calc, $promotionResult, $payments, $methods) {
+            $exchange = DB::transaction(function () use ($user, $input, $warehouseId, $reason, $newLines, $calc, $promotionResult, $payments, $methods, $discountPercents, $discountApproval) {
                 // Lock order: original sale, customer, then stock rows (in SaleStock order).
                 $sale = $this->originalSale($user, (int) $input['original_sale_id'], $warehouseId, true);
                 $client = $this->guard->lockClient((int) $sale->client_id);
@@ -201,6 +205,7 @@ final class SaleExchangeService
 
                 // 2) The new sale.
                 $newSale = $this->createSale($user, $sale, $warehouseId, $newLines, $calc, $promotionResult, $input, $reason);
+                app(DiscountApproval::class)->consume($discountApproval, $newSale, $discountPercents, 'exchange');
 
                 // 3) Money.
                 foreach ($paymentLines as $line) {
@@ -248,7 +253,7 @@ final class SaleExchangeService
                     'return_total' => $returnTotal, 'sale_total' => $saleTotal, 'offset_amount' => $offset,
                     'difference' => $difference, 'paid_now' => $paid, 'refunded_now' => $settlement === 'refund_cash' ? $refund : 0,
                     'settlement' => $settlement, 'reason' => $reason,
-                    'approved_by' => $input['approved_by'] ?? null,
+                    'approved_by' => $discountApproval['approver_id'] ?? null,
                 ]);
             }, 5);
         } catch (QueryException $e) {
