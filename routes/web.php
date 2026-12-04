@@ -117,6 +117,9 @@ if ($installed === true) {
             Route::post('/contact/send', [MessageController::class, 'store'])->name('store.contact.send');
             Route::get('/search/suggestions', [StoreFrontController::class, 'searchSuggestions'])->name('store.search.suggestions');
 
+            // Phase 4 – W2-C (storefront)
+            Route::post('/stock-notify', [\App\Http\Controllers\Api\Store\StockNotifyController::class, 'store'])->middleware('throttle:6,1')->name('store.stock_notify');
+
             Route::middleware(['web', 'auth:store'])->group(function () {
                 Route::view('/checkout', 'store.checkout')->name('checkout');
                 Route::view('/thank-you', 'store.thank-you')->name('store.thankyou');
