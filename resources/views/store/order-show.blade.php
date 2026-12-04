@@ -57,6 +57,16 @@
       </div>
     </div>
 
+    {{-- Phase 4 – W2-C: shipment tracking (filled from the order JSON) --}}
+    <div class="card hidden" id="o-tracking">
+      <div class="card-body text-sm space-y-1">
+        <div class="font-semibold">{{ __('storefront.shipment_title') }}</div>
+        <div class="flex justify-between gap-3 hidden" id="o-carrier-row"><span class="text-fg-muted">{{ __('storefront.carrier') }}</span><span id="o-carrier"></span></div>
+        <div class="flex justify-between gap-3 hidden" id="o-tracking-row"><span class="text-fg-muted">{{ __('storefront.tracking_number') }}</span><span id="o-tracking-number" dir="ltr"></span></div>
+        <a class="btn btn-outline btn-sm mt-2 hidden" id="o-tracking-link" target="_blank" rel="noopener nofollow">{{ __('storefront.track_shipment') }}</a>
+      </div>
+    </div>
+
     {{-- Items + Summary --}}
     <div class="grid lg:grid-cols-[1.4fr_1fr] gap-4">
       <div>
@@ -181,6 +191,7 @@
     empty:     document.getElementById('o-empty'),
   };
 
+  const STATUS_LABELS = @json(collect(\App\Models\OnlineOrder::STATUSES)->mapWithKeys(fn ($st) => [$st => __('storefront.status_'.$st)]));
   function money(n){ return cur + Number(n||0).toLocaleString('en-US', { minimumFractionDigits: PRICE_DECIMALS, maximumFractionDigits: PRICE_DECIMALS }); }
   function badgeClass(status){
     status = String(status||'').toLowerCase();
@@ -204,7 +215,25 @@
       el.wh.textContent   = o.warehouse_name || '—';
 
       el.badge.className  = badgeClass(o.status);
-      el.badge.textContent= o.status || '—';
+      el.badge.textContent= STATUS_LABELS[o.status] || o.status || '—';
+
+      // Phase 4 – W2-C: carrier + tracking number (textContent only).
+      if (o.carrier_name || o.tracking_number) {
+        document.getElementById('o-tracking')?.classList.remove('hidden');
+        if (o.carrier_name) {
+          document.getElementById('o-carrier').textContent = o.carrier_name;
+          document.getElementById('o-carrier-row').classList.remove('hidden');
+        }
+        if (o.tracking_number) {
+          document.getElementById('o-tracking-number').textContent = o.tracking_number;
+          document.getElementById('o-tracking-row').classList.remove('hidden');
+        }
+        if (o.tracking_url && /^https?:\/\//i.test(o.tracking_url)) {
+          const a = document.getElementById('o-tracking-link');
+          a.href = o.tracking_url;
+          a.classList.remove('hidden');
+        }
+      }
 
       el.items.innerHTML = '';
       if (Array.isArray(o.items) && o.items.length){

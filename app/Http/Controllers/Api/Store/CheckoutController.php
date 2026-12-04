@@ -17,7 +17,9 @@ use App\Services\OnlineOrderInvoiceService;
 use App\Services\OnlineOrderService;
 use App\Services\StockReservationService;
 use App\Services\StoreCouponService;
+use App\Services\EgyptianPhone;
 use App\Services\FlutterwaveService;
+use App\Services\GuestCheckout;
 use App\Services\PayPalService;
 use App\Services\PaystackService;
 use App\Services\RazorpayService;
@@ -58,7 +60,9 @@ class CheckoutController extends BaseController
     public function quote(Request $req)
     {
         $user = Auth::guard('store')->user();
-        if (! $user) {
+        // Phase 4 – W2-C: guests may get a quote when guest checkout is on.
+        $guests = app(GuestCheckout::class);
+        if (! $user && ! $guests->enabled()) {
             return response()->json(['error' => 'Unauthenticated'], 401);
         }
 
@@ -72,7 +76,7 @@ class CheckoutController extends BaseController
             'coupon_code' => ['nullable', 'string', 'max:60'],
         ]);
 
-        $client = $user->client_id ? Client::find($user->client_id) : null;
+        $client = $user?->client_id ? Client::find($user->client_id) : null;
         $country = $req->input('country') ?: ($client->country ?? null);
         $state = $req->input('state') ?: ($client->state ?? null);
 
@@ -87,9 +91,11 @@ class CheckoutController extends BaseController
             $discount = 0.0;
             $couponCode = null;
             $couponError = null;
-            if ($req->filled('coupon_code')) {
+            if ($req->filled('coupon_code') && ! $user && $guests->couponNeedsLogin($req->input('coupon_code'))) {
+                $couponError = __('storefront.coupon_needs_login');
+            } elseif ($req->filled('coupon_code')) {
                 try {
-                    $c = $this->checkout->resolveCoupon($req->input('coupon_code'), $subtotal, $user->client_id);
+                    $c = $this->checkout->resolveCoupon($req->input('coupon_code'), $subtotal, $user?->client_id);
                     $discount = $c['discount'];
                     $couponCode = $c['coupon']->code;
                 } catch (CheckoutException $e) {
@@ -212,7 +218,10 @@ class CheckoutController extends BaseController
     public function store(Request $req)
     {
         $user = Auth::guard('store')->user();
-        if (! $user) {
+        // Phase 4 – W2-C: guest checkout (COD only) when the store allows it.
+        $guests = app(GuestCheckout::class);
+        $isGuest = ! $user;
+        if ($isGuest && ! $guests->enabled()) {
             return response()->json(['error' => 'Unauthenticated'], 401);
         }
 
@@ -235,9 +244,14 @@ class CheckoutController extends BaseController
             'shipping_state' => ['nullable', 'string', 'max:100'],
             'shipping_zip' => ['nullable', 'string', 'max:30'],
             'shipping_country' => ['nullable', 'string', 'max:100'],
+            // Guests only (account orders use the account email).
+            'customer_email' => ['nullable', 'string', 'email', 'max:190'],
         ]);
 
         $paymentMethod = $data['payment_method'];
+        if ($isGuest && $paymentMethod !== 'cod') {
+            return response()->json(['error' => __('storefront.guest_cod_only')], 422);
+        }
 
         // ---- (5b) Payment method validation ---------------------------------
         if (! in_array($paymentMethod, self::ALLOWED_PAYMENT_METHODS, true)) {
@@ -271,36 +285,45 @@ class CheckoutController extends BaseController
         }
 
         // ---- (5a) Customer information: gather + validate completeness -------
-        $client = $user->client_id ? Client::find($user->client_id) : null;
-        if (! $client) {
-            return response()->json(['error' => __('messages.CustomerProfileMissing')], 422);
-        }
-
-        $customer = [
-            'name' => trim((string) ($data['customer_name'] ?? $client->name)),
-            'email' => trim((string) $client->email),
-            'phone' => trim((string) ($data['customer_phone'] ?? $client->phone)),
-            'address' => trim((string) ($data['shipping_address'] ?? $client->adresse)),
-            'city' => trim((string) ($data['shipping_city'] ?? $client->city)),
-            'state' => trim((string) ($data['shipping_state'] ?? $client->state)),
-            'zip' => trim((string) ($data['shipping_zip'] ?? $client->zip)),
-            'country' => trim((string) ($data['shipping_country'] ?? $client->country)),
-        ];
-
-        $missing = [];
-        foreach (['name', 'email', 'phone', 'address', 'country'] as $field) {
-            if ($customer[$field] === '') {
-                $missing[] = $field;
+        if ($isGuest) {
+            $guestCheck = $this->guestCustomer($data, $guests);
+            if ($guestCheck instanceof \Illuminate\Http\JsonResponse) {
+                return $guestCheck;
             }
-        }
-        if (! filter_var($customer['email'], FILTER_VALIDATE_EMAIL)) {
-            $missing[] = 'email';
-        }
-        if ($missing) {
-            return response()->json([
-                'error' => __('messages.CustomerInfoIncomplete'),
-                'missing' => array_values(array_unique($missing)),
-            ], 422);
+            $customer = $guestCheck;
+            $client = null; // resolved inside the order transaction
+        } else {
+            $client = $user->client_id ? Client::find($user->client_id) : null;
+            if (! $client) {
+                return response()->json(['error' => __('messages.CustomerProfileMissing')], 422);
+            }
+
+            $customer = [
+                'name' => trim((string) ($data['customer_name'] ?? $client->name)),
+                'email' => trim((string) $client->email),
+                'phone' => trim((string) ($data['customer_phone'] ?? $client->phone)),
+                'address' => trim((string) ($data['shipping_address'] ?? $client->adresse)),
+                'city' => trim((string) ($data['shipping_city'] ?? $client->city)),
+                'state' => trim((string) ($data['shipping_state'] ?? $client->state)),
+                'zip' => trim((string) ($data['shipping_zip'] ?? $client->zip)),
+                'country' => trim((string) ($data['shipping_country'] ?? $client->country)),
+            ];
+
+            $missing = [];
+            foreach (['name', 'email', 'phone', 'address', 'country'] as $field) {
+                if ($customer[$field] === '') {
+                    $missing[] = $field;
+                }
+            }
+            if (! filter_var($customer['email'], FILTER_VALIDATE_EMAIL)) {
+                $missing[] = 'email';
+            }
+            if ($missing) {
+                return response()->json([
+                    'error' => __('messages.CustomerInfoIncomplete'),
+                    'missing' => array_values(array_unique($missing)),
+                ], 422);
+            }
         }
 
         // ---- Server-side recomputation (5c, 5d, 5e) -------------------------
@@ -308,7 +331,7 @@ class CheckoutController extends BaseController
             $warehouseIds = $this->checkout->activeWarehouseIds();
             $breakdown = $this->checkout->calculate(
                 $data['items'], $warehouseIds, $customer['country'], $customer['state'], $data['shipping_method_id'] ?? null,
-                $data['coupon_code'] ?? null, $user->client_id
+                $data['coupon_code'] ?? null, $user?->client_id
             );
             // The order is booked under one warehouse: the requested one when
             // it is enabled for the store, else the enabled warehouse holding
@@ -375,18 +398,24 @@ class CheckoutController extends BaseController
         [$isFlagged, $flagReason] = $this->fraudFlags($user, $breakdown, $customer);
 
         // Persist the address back to the customer profile for next time.
-        $client->fill([
-            'name' => $customer['name'] ?: $client->name,
-            'phone' => $customer['phone'] ?: $client->phone,
-            'adresse' => $customer['address'] ?: $client->adresse,
-            'city' => $customer['city'] ?: $client->city,
-            'state' => $customer['state'] ?: $client->state,
-            'zip' => $customer['zip'] ?: $client->zip,
-            'country' => $customer['country'] ?: $client->country,
-        ])->save();
+        // Never for guests: the phone they typed may belong to someone else.
+        if (! $isGuest) {
+            $client->fill([
+                'name' => $customer['name'] ?: $client->name,
+                'phone' => $customer['phone'] ?: $client->phone,
+                'adresse' => $customer['address'] ?: $client->adresse,
+                'city' => $customer['city'] ?: $client->city,
+                'state' => $customer['state'] ?: $client->state,
+                'zip' => $customer['zip'] ?: $client->zip,
+                'country' => $customer['country'] ?: $client->country,
+            ])->save();
+        }
 
         try {
-            $order = DB::transaction(function () use ($breakdown, $warehouseId, $warehouseIds, $client, $paymentMethod, $paymentStatus, $piId, $customer, $isFlagged, $flagReason) {
+            $order = DB::transaction(function () use ($breakdown, $warehouseId, $warehouseIds, &$client, $paymentMethod, $paymentStatus, $piId, $customer, $isFlagged, $flagReason, $isGuest, $guests) {
+                if ($isGuest) {
+                    $client = $guests->resolveClient($customer);
+                }
 
                 $order = OnlineOrder::create([
                     'status' => 'pending',
@@ -415,6 +444,7 @@ class CheckoutController extends BaseController
                     'stripe_payment_intent_id' => $piId,
                     'is_flagged' => $isFlagged,
                     'flag_reason' => $flagReason,
+                    'is_guest' => $isGuest,
                 ]);
 
                 $rows = array_map(function ($i) use ($order) {
@@ -599,6 +629,7 @@ class CheckoutController extends BaseController
             'payment_method' => $order->payment_method,
             'payment_status' => $order->payment_status,
             'approve_url' => $approveUrl,
+            'is_guest' => $isGuest,
         ], 201);
     }
 
@@ -809,6 +840,42 @@ class CheckoutController extends BaseController
         return redirect()->route('store.thankyou', ['razorpay' => 'paid']);
     }
 
+    /**
+     * Phase 4 – W2-C: guest details (name, Egyptian mobile, address, optional
+     * email) + the guest-only limits. Returns the normalized customer array
+     * or the JSON error response.
+     */
+    private function guestCustomer(array $data, GuestCheckout $guests): array|\Illuminate\Http\JsonResponse
+    {
+        $phone = EgyptianPhone::normalize($data['customer_phone'] ?? null);
+        $customer = [
+            'name' => trim((string) ($data['customer_name'] ?? '')),
+            'email' => mb_strtolower(trim((string) ($data['customer_email'] ?? ''))),
+            'phone' => (string) $phone,
+            'address' => trim((string) ($data['shipping_address'] ?? '')),
+            'city' => trim((string) ($data['shipping_city'] ?? '')),
+            'state' => trim((string) ($data['shipping_state'] ?? '')),
+            'zip' => trim((string) ($data['shipping_zip'] ?? '')),
+            'country' => trim((string) ($data['shipping_country'] ?? '')) ?: 'Egypt',
+        ];
+
+        $missing = array_keys(array_filter(['name' => $customer['name'], 'phone' => $phone, 'address' => $customer['address']], fn ($v) => ! $v));
+        if ($missing) {
+            return response()->json([
+                'error' => ! $phone && ($data['customer_phone'] ?? '') !== '' ? __('storefront.guest_phone_invalid') : __('messages.CustomerInfoIncomplete'),
+                'missing' => $missing,
+            ], 422);
+        }
+        if ($guests->couponNeedsLogin($data['coupon_code'] ?? null)) {
+            return response()->json(['error' => __('storefront.coupon_needs_login')], 422);
+        }
+        if ($guests->ordersToday($phone) >= $guests->dailyCap()) {
+            return response()->json(['error' => __('storefront.guest_daily_cap')], 429);
+        }
+
+        return $customer;
+    }
+
     private function storeCurrencyCode(): string
     {
         return \App\Models\Currency::RETAIL_CODE;
@@ -870,8 +937,8 @@ class CheckoutController extends BaseController
     {
         $reasons = [];
 
-        // Velocity: several orders from this customer in a short window.
-        $recentOrders = OnlineOrder::where('client_id', $user->client_id)
+        // Velocity: several orders from this customer (guests: this phone) in a short window.
+        $recentOrders = OnlineOrder::when($user, fn ($q) => $q->where('client_id', $user->client_id), fn ($q) => $q->where('customer_phone', $customer['phone']))
             ->where('created_at', '>=', now()->subMinutes(10))
             ->count();
         if ($recentOrders >= 3) {
@@ -885,7 +952,7 @@ class CheckoutController extends BaseController
         }
 
         // Brand-new account placing a high-value order.
-        $accountAgeMin = $user->created_at ? $user->created_at->diffInMinutes(now()) : null;
+        $accountAgeMin = $user?->created_at ? $user->created_at->diffInMinutes(now()) : null;
         if ($accountAgeMin !== null && $accountAgeMin < 30 && $breakdown['total'] >= 1000) {
             $reasons[] = 'new_account_high_value';
         }

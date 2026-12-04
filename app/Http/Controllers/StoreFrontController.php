@@ -13,6 +13,7 @@ use App\Models\StorePage;
 use App\Models\StoreSetting;
 use App\Services\FlashSaleService;
 use App\Services\StockReservationService;
+use App\Services\StoreUrls;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use DB;
@@ -262,8 +263,15 @@ class StoreFrontController extends Controller
     {
         $s = StoreSetting::firstOrFail();
 
+        // Phase 4 – W2-C: shop?category=ID → /category/{id}-{slug} (301), one URL per category.
+        $catModel = $request->attributes->get('store_category');
+        if (! $catModel && $request->isMethod('GET') && ctype_digit((string) $request->query('category'))
+            && ($legacyCat = Category::find((int) $request->query('category')))) {
+            return $this->redirectKeepingQuery(route('store.category.show', StoreUrls::categoryParam($legacyCat)), $request, ['category']);
+        }
+
         $q = trim((string) $request->get('q', ''));
-        $cat = $request->get('category');
+        $cat = $catModel ? (string) $catModel->id : $request->get('category');
         $subCat = $request->get('sub_category');
         $minPrice = $request->get('min');
         $maxPrice = $request->get('max');
@@ -389,6 +397,13 @@ class StoreFrontController extends Controller
             'description' => $s->seo_meta_description ?: (($s->store_name ?? '').' — '.__('messages.Shop')),
             'canonical' => $s->storeUrl('online_store/shop'),
         ];
+        if ($catModel) {
+            $seo['title'] = $q !== '' ? $q : $catModel->name;
+            $seo['description'] = $catModel->name.' — '.($s->store_name ?? '');
+            $seo['canonical'] = StoreUrls::categoryUrl($catModel, $s);
+            // Forms on the page (sort, filters) carry the category on to shop?category=… (→ 301 back here).
+            $request->query->set('category', (string) $catModel->id);
+        }
 
         return view('store.shop', [
             's' => $s,
@@ -408,6 +423,34 @@ class StoreFrontController extends Controller
         ]);
     }
  
+
+    /**
+     * GET /category/{id}-{slug} — Phase 4 – W2-C. The shop listing for one
+     * category at a readable, indexable URL; a missing or outdated slug 301s
+     * to the current one.
+     */
+    public function category(Request $request, string $id)
+    {
+        $category = Category::find((int) $id);
+        if (! $category) {
+            abort(404);
+        }
+        $expected = StoreUrls::categoryParam($category);
+        if ($id !== $expected) {
+            return $this->redirectKeepingQuery(route('store.category.show', $expected), $request);
+        }
+        $request->attributes->set('store_category', $category);
+
+        return $this->shop($request);
+    }
+
+    /** 301 to $url with the current query string (minus $drop keys). */
+    private function redirectKeepingQuery(string $url, Request $request, array $drop = [])
+    {
+        $query = \Illuminate\Support\Arr::except($request->query(), $drop);
+
+        return redirect()->to($query ? $url.'?'.http_build_query($query) : $url, 301);
+    }
 
     public function contact()
     {
@@ -495,6 +538,12 @@ class StoreFrontController extends Controller
             abort(404);
         }
 
+        // Phase 4 – W2-C: /product/{id} or an outdated slug → /product/{id}-{slug} (301).
+        $expectedParam = StoreUrls::productParam($product);
+        if ((string) $id !== $expectedParam) {
+            return $this->redirectKeepingQuery(route('store.product.show', $expectedParam), $request);
+        }
+
         $sizeGuide = $product->sizeGuide?->status ? $product->sizeGuide : $product->category?->sizeGuide;
 
         $bundle = collect([$product]);
@@ -544,7 +593,7 @@ class StoreFrontController extends Controller
         }
 
         // ===== SEO: canonical, Open Graph, Product JSON-LD =====
-        $canonical = $s->canonicalForAppUrl(route('store.product.show', $product->id));
+        $canonical = StoreUrls::productUrl($product, $s);
         $imageUrls = collect($product->productGalleryFilenames())
             ->map(fn ($f) => $f ? asset('images/products/'.$f) : null)
             ->filter()->values()->all();
@@ -1150,7 +1199,7 @@ class StoreFrontController extends Controller
             $fn = $p->primaryProductImageFilename();
             $p->image_url = $fn ? asset('images/products/'.$fn) : asset('images/products/no-image.png');
             $p->display_price = $checkout->unitPrice($p, (float) ($minVariant[$p->id] ?? $p->price))['final'];
-            $p->url = route('store.product.show', $p->id);
+            $p->url = route('store.product.show', StoreUrls::productParam($p));
         }
 
         return response()->json($products);

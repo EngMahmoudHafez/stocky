@@ -79,6 +79,9 @@
   }
   $seoDesc      = $seo['description'] ?? ($s->seo_meta_description ?? '');
   $seoCanonical = $seo['canonical'] ?? $s->storeUrl(ltrim(request()->getPathInfo(), '/'));
+  // Phase 4 – W2-C: one URL per language (default language plain, the other ?lang=xx).
+  $seoAlternates = \App\Services\StoreUrls::languageAlternates($seoCanonical, $s);
+  $seoCanonical = $seoAlternates[app()->getLocale()] ?? $seoCanonical;
   $seoType      = $seo['type'] ?? 'website';
   $ogImgRaw     = $seo['image'] ?? ($s->logo_path ?: ($s->hero_image_path ?: null));
   $seoImage     = $ogImgRaw ? (Str::startsWith($ogImgRaw, ['http://','https://']) ? $ogImgRaw : asset($ogImgRaw)) : null;
@@ -130,7 +133,11 @@
   <meta name="description" content="{{ $seoDesc }}" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="canonical" href="{{ $seoCanonical }}" />
-  @if($seoNoindex)<meta name="robots" content="noindex, nofollow" />@endif
+  @if($seoNoindex)<meta name="robots" content="noindex, nofollow" />@else
+  @foreach($seoAlternates as $hl => $hlUrl)
+  <link rel="alternate" hreflang="{{ $hl }}" href="{{ $hlUrl }}" />
+  @endforeach
+  @endif
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="currency" content="{{ $s->currency_code ?? '$' }}">
   <meta name="price-decimals" content="{{ \App\utils\helpers::price_decimals() }}">
@@ -348,8 +355,8 @@
             </button>
             <div x-show="open" x-cloak x-transition
                  class="absolute end-0 mt-1 w-36 bg-bg-elevated border border-line-subtle rounded-md shadow-lg py-1 z-50">
-              <a class="block px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted" href="{{ route('lang.switch', 'en') }}">English</a>
-              <a class="block px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted" href="{{ route('lang.switch', 'ar') }}">العربية</a>
+              <a class="block px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted" href="{{ \App\Services\StoreUrls::switchLanguageUrl('en') }}" hreflang="en">English</a>
+              <a class="block px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted" href="{{ \App\Services\StoreUrls::switchLanguageUrl('ar') }}" hreflang="ar">العربية</a>
             </div>
           </div>
 
@@ -423,7 +430,7 @@
           <ul class="flex flex-wrap items-center gap-1 py-2">
             @foreach($categories as $category)
               <li class="relative group shrink-0">
-                <a href="{{ route('store.shop', ['category' => $category->id]) }}"
+                <a href="{{ route('store.category.show', \App\Services\StoreUrls::categoryParam($category)) }}"
                    class="px-3 h-9 inline-flex items-center gap-1 text-sm rounded-md transition-colors {{ request('category') == $category->id ? 'text-accent-500 bg-accent-500/10' : 'text-fg-secondary hover:text-fg-primary hover:bg-bg-muted' }}">
                   {{ $category->name }}
                   @if(($category->subcategories ?? collect())->count())
@@ -506,7 +513,7 @@
               @foreach($categories as $category)
                 <li>
                   <div class="flex items-center">
-                    <a href="{{ route('store.shop', ['category' => $category->id]) }}"
+                    <a href="{{ route('store.category.show', \App\Services\StoreUrls::categoryParam($category)) }}"
                        class="flex-1 px-4 py-3 text-sm font-medium text-fg-primary hover:bg-bg-muted">
                       {{ $category->name }}
                     </a>
@@ -824,6 +831,16 @@
               : @js(__('messages.CreateStoreAccountFaster'))"></p>
           </div>
 
+          {{-- Phase 4 – W2-C: guest checkout (COD) when the store allows it --}}
+          @if(($s->guest_checkout_enabled ?? false) && ! $client)
+            <div class="px-6 pt-4">
+              <a href="{{ route('store.checkout.guest') }}" class="btn btn-outline btn-block">
+                <x-store.icon name="bag" class="w-4 h-4" />{{ __('storefront.guest_continue') }}
+              </a>
+              <p class="text-xs text-fg-muted text-center mt-2">{{ __('storefront.guest_continue_hint') }}</p>
+            </div>
+          @endif
+
           {{-- Tabs --}}
           @if($modalRegEnabled)
             <div class="auth-tabs" role="tablist">
@@ -1006,6 +1023,21 @@
   <div id="store-stock-toast"
        class="hidden fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[90%] bg-warning/15 border border-warning/40 text-warning px-4 py-3 rounded-md shadow-md text-sm pointer-events-none transition-opacity duration-300"
        role="alert"></div>
+
+  {{-- Phase 4 – W2-C: WhatsApp click-to-chat (store setting "WhatsApp number") --}}
+  @php $waChatUrl = app(\App\Services\StoreWhatsApp::class)->chatUrl($s, $waProduct['name'] ?? null, $waProduct['url'] ?? null); @endphp
+  @if($waChatUrl)
+    <style>
+      .store-wa-float{position:fixed;bottom:5.5rem;inset-inline-end:1rem;z-index:40;width:3.25rem;height:3.25rem;border-radius:9999px;background:#25D366;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.18);transition:transform .15s}
+      .store-wa-float:hover{transform:scale(1.06)}
+      .store-wa-float svg{width:1.75rem;height:1.75rem}
+      @media (min-width:1024px){.store-wa-float{bottom:1.5rem}}
+      @media print{.store-wa-float{display:none}}
+    </style>
+    <a href="{{ $waChatUrl }}" class="store-wa-float" id="store-wa-float" target="_blank" rel="noopener" aria-label="{{ __('storefront.wa_button') }}" title="{{ __('storefront.wa_button') }}">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.7.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35M12.05 21.5h-.01a9.4 9.4 0 0 1-4.8-1.31l-.34-.2-3.57.93.95-3.48-.22-.36a9.4 9.4 0 0 1-1.44-5.02c0-5.2 4.24-9.43 9.44-9.43 2.52 0 4.89.98 6.67 2.77a9.37 9.37 0 0 1 2.76 6.67c0 5.2-4.23 9.43-9.44 9.43m8.03-17.46A11.27 11.27 0 0 0 12.05.72C5.8.72.7 5.8.7 12.07c0 2 .52 3.95 1.52 5.67L.6 23.28l5.68-1.49a11.33 11.33 0 0 0 5.77 1.47h.01c6.26 0 11.35-5.09 11.35-11.35 0-3.03-1.18-5.88-3.33-8.02"/></svg>
+    </a>
+  @endif
 
   {{-- Storefront bundle (Alpine + theme + cart + UI components) --}}
   <script src="{{ $jsStore }}" defer></script>

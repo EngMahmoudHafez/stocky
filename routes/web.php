@@ -75,7 +75,7 @@ $installed = Storage::disk('public')->exists('installed');
 // ------------------------------------------------------------------\\
 // ONLINE STORE ROUTES
 if ($installed === true) {
-    Route::middleware(['web', 'request.safety', 'store.enabled'])->group(function () {
+    Route::middleware(['web', 'request.safety', 'store.enabled', \App\Http\Middleware\StoreLocaleFromQuery::class])->group(function () {
         Route::prefix('online_store')->group(function () {
 
             Route::get('/lang/{locale}', function ($locale) {
@@ -99,7 +99,7 @@ if ($installed === true) {
             Route::get('/store/flutterwave/return', [CheckoutController::class, 'flutterwaveReturn'])->name('store.flutterwave.return');
             Route::get('/store/razorpay/return', [CheckoutController::class, 'razorpayReturn'])->name('store.razorpay.return');
             Route::get('/collections/{slug}', [StoreFrontController::class, 'collection'])->name('store.collection.show');
-            Route::get('/product/{id}', [StoreFrontController::class, 'productShow'])->whereNumber('id')->name('store.product.show');
+            Route::get('/product/{id}', [StoreFrontController::class, 'productShow'])->where('id', '[0-9]+(?:-[^/]*)?')->name('store.product.show');
             Route::get('/compare', [StoreFrontController::class, 'compare'])->name('store.compare');
             Route::get('/pages/{slug}', [StoreFrontController::class, 'page'])->name('store.page');
             Route::get('/vehicle/options', [\App\Http\Controllers\StoreVehicleController::class, 'options'])->name('store.vehicle.options');
@@ -116,6 +116,14 @@ if ($installed === true) {
             Route::post('/newsletter/subscribe', [NewsletterController::class, 'subscribe'])->name('newsletter.subscribe');
             Route::post('/contact/send', [MessageController::class, 'store'])->name('store.contact.send');
             Route::get('/search/suggestions', [StoreFrontController::class, 'searchSuggestions'])->name('store.search.suggestions');
+
+            // Phase 4 – W2-C (storefront)
+            Route::post('/stock-notify', [\App\Http\Controllers\Api\Store\StockNotifyController::class, 'store'])->middleware('throttle:6,1')->name('store.stock_notify');
+            Route::get('/guest-checkout', [\App\Http\Controllers\Api\Store\GuestOrderController::class, 'checkout'])->name('store.checkout.guest');
+            Route::get('/order-placed', [\App\Http\Controllers\Api\Store\GuestOrderController::class, 'placed'])->name('store.order_placed');
+            Route::get('/order-lookup', [\App\Http\Controllers\Api\Store\GuestOrderController::class, 'lookupForm'])->name('store.order_lookup');
+            Route::post('/order-lookup', [\App\Http\Controllers\Api\Store\GuestOrderController::class, 'lookup'])->middleware('throttle:5,1')->name('store.order_lookup.find');
+            Route::get('/category/{id}', [StoreFrontController::class, 'category'])->where('id', '[0-9]+(?:-[^/]*)?')->name('store.category.show');
 
             Route::middleware(['web', 'auth:store'])->group(function () {
                 Route::view('/checkout', 'store.checkout')->name('checkout');

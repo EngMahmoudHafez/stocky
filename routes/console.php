@@ -17,3 +17,8 @@ use Illuminate\Support\Facades\Artisan;
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->describe('Display an inspiring quote');
+
+// Phase 4 – W2-C (storefront): runs from the existing every-minute
+// `php artisan schedule:run` cron; no queue worker needed.
+\Illuminate\Support\Facades\Schedule::command('store:notify-back-in-stock --limit=100')->hourly()->withoutOverlapping();
+\Illuminate\Support\Facades\Schedule::command('store:image-variants --limit=150')->everyThirtyMinutes()->withoutOverlapping();

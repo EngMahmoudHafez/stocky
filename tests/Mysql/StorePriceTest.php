@@ -33,7 +33,7 @@ class StorePriceTest extends MysqlTestCase
 
     private function productPage()
     {
-        return $this->get("/online_store/product/{$this->item['product']}")->assertOk();
+        return $this->followingRedirects()->get("/online_store/product/{$this->item['product']}")->assertOk();
     }
 
     public function test_product_page_variant_and_json_ld_show_one_price(): void

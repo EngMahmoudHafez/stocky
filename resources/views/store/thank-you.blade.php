@@ -74,6 +74,10 @@
             <button class="btn btn-outline" id="ty-print">
               <x-store.icon name="printer" class="w-4 h-4" />{{ __('messages.Print') }}
             </button>
+            {{-- Phase 4 – W2-C: guests follow their order with order number + phone --}}
+            <a href="{{ route('store.order_lookup') }}" class="btn btn-outline">
+              <x-store.icon name="search" class="w-4 h-4" />{{ __('storefront.lookup_title') }}
+            </a>
           </div>
         </div>
       </div>

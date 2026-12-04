@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Collection;
 use App\Models\Product;
 use App\Models\StoreSetting;
+use App\Services\StoreUrls;
 use Illuminate\Support\Facades\Schema;
 
 class SitemapController extends Controller
@@ -40,9 +41,20 @@ class SitemapController extends Controller
                 ->where('is_active', 1)
                 ->where('hide_from_online_store', 0)
                 ->orderBy('id')
-                ->get(['id', 'updated_at'])
+                ->get(['id', 'name', 'updated_at'])
                 ->each(function ($p) use ($add) {
-                    $add('online_store/product/'.$p->id, $p->updated_at, 'weekly', '0.8');
+                    // Phase 4 – W2-C: readable /product/{id}-{slug} URLs.
+                    $add(StoreUrls::productPath($p), $p->updated_at, 'weekly', '0.8');
+                });
+        }
+
+        // Categories (Phase 4 – W2-C: /category/{id}-{slug})
+        if (Schema::hasTable('categories')) {
+            \App\Models\Category::query()
+                ->orderBy('id')
+                ->get(['id', 'name', 'updated_at'])
+                ->each(function ($c) use ($add) {
+                    $add(StoreUrls::categoryPath($c), $c->updated_at, 'weekly', '0.6');
                 });
         }
 
@@ -72,10 +84,14 @@ class SitemapController extends Controller
         }
 
         $xml = '<?xml version="1.0" encoding="UTF-8"?>'."\n";
-        $xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'."\n";
+        $xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">'."\n";
         foreach ($urls as $u) {
             $xml .= '  <url>'."\n";
             $xml .= '    <loc>'.htmlspecialchars($u['loc'], ENT_XML1).'</loc>'."\n";
+            // Phase 4 – W2-C: each page in Arabic and English (hreflang alternates).
+            foreach (StoreUrls::languageAlternates($u['loc'], $s) as $hl => $href) {
+                $xml .= '    <xhtml:link rel="alternate" hreflang="'.$hl.'" href="'.htmlspecialchars($href, ENT_XML1).'"/>'."\n";
+            }
             if ($u['lastmod']) {
                 $xml .= '    <lastmod>'.$u['lastmod'].'</lastmod>'."\n";
             }
