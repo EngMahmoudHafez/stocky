@@ -96,6 +96,13 @@ class SalesExchangeTest extends MysqlTestCase
         // Drawer: only the original 698 came in.
         $this->assertSame(798.0, $this->drawerBalance());
         $this->assertSame(798.0, (float) $this->summary()['expected_cash']);
+
+        // «سجل العمليات»: one exchange row on the new sale's reference.
+        $audit = DB::table('audit_logs')->where('action', 'exchange.create')->get();
+        $this->assertCount(1, $audit);
+        $this->assertSame((int) $exchange->id, (int) $audit[0]->subject_id);
+        $this->assertSame(DB::table('sales')->where('id', $exchange->new_sale_id)->value('Ref'), $audit[0]->ref);
+        $this->assertSame('المقاس صغير', json_decode($audit[0]->after, true)['reason']);
     }
 
     public function test_customer_pays_the_difference_in_cash(): void
