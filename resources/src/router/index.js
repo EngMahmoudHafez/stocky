@@ -552,6 +552,8 @@ const routes = [
             { path: 'store/shipping-methods', name: 'store-shipping-methods', component: StoreShippingMethods, meta: { title: 'Shipping Methods', permission: 'Store_settings_view' } },
             { path: 'store/banners', name: 'store-banners', component: StoreBanners, meta: { title: 'Banners', permission: 'Banners_view' } },
             { path: 'store/banners/edit/:id', name: 'store-banner-edit', component: StoreBannerForm, meta: { title: 'Banner', permission: 'Banners_view' } },
+            // Phase 4 – W2-C (storefront): back-in-stock requests (linked from Store Settings)
+            { path: 'store/stock-notify-requests', name: 'store-stock-notify-requests', component: lazy('StoreStockNotifyRequests', () => import('../pages/store/StockNotifyRequests.vue')), meta: { title: 'Back in stock requests', permission: 'Store_settings_view' } },
             { path: 'realestate/properties', name: 'realestate-properties', component: Properties, meta: { title: 'Properties', permission: 'realestate_properties' } },
             { path: 'realestate/properties/create', name: 'realestate-property-create', component: PropertyForm, meta: { title: 'Add Property', permission: 'realestate_properties' } },
             { path: 'realestate/properties/edit/:id(\\d+)', name: 'realestate-property-edit', component: PropertyForm, meta: { title: 'Edit Property', permission: 'realestate_properties' } },

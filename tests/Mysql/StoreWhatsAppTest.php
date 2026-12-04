@@ -42,6 +42,10 @@ class StoreWhatsAppTest extends MysqlTestCase
         $this->postJson('/api/admin/store/settings', ['whatsapp_number' => '+966 50 123 4567'])->assertOk();
         $this->assertSame('966501234567', DB::table('store_settings')->value('whatsapp_number'));
 
+        // Re-saving the stored digits (the settings page shows them back) keeps them.
+        $this->postJson('/api/admin/store/settings', ['whatsapp_number' => '966501234567'])->assertOk();
+        $this->assertSame('966501234567', DB::table('store_settings')->value('whatsapp_number'));
+
         $this->postJson('/api/admin/store/settings', ['whatsapp_number' => '12345'])->assertStatus(422)->assertJsonValidationErrors('whatsapp_number');
         $this->assertSame('966501234567', DB::table('store_settings')->value('whatsapp_number'));
 

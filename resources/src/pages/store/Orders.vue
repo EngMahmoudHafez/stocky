@@ -32,6 +32,8 @@
             <a-select-option value="">{{ $t('All_Status') }}</a-select-option>
             <a-select-option value="pending">{{ $t('pending') }}</a-select-option>
             <a-select-option value="confirmed">{{ $t('confirmed') }}</a-select-option>
+            <a-select-option value="shipped">{{ $t('Shipped') }}</a-select-option>
+            <a-select-option value="delivered">{{ $t('Delivered') }}</a-select-option>
             <a-select-option value="cancelled">{{ $t('cancelled') }}</a-select-option>
           </a-select>
         </a-col>
@@ -63,6 +65,7 @@
           <template v-if="column.key === 'status'">
             <a-tag :color="statusColor(record.status)">{{ record.status }}</a-tag>
             <a-tag v-if="record.has_preorder_items" color="warning">{{ $t('PreOrder') }}</a-tag>
+            <a-tag v-if="record.is_guest" color="purple">{{ $t('Store_guest_order') }}</a-tag>
             <a-tooltip v-if="record.is_flagged" :title="record.flag_reason">
               <a-tag color="error"><FlagOutlined /> {{ $t('Flagged') }}</a-tag>
             </a-tooltip>

@@ -278,7 +278,10 @@ class SettingsApiController extends Controller
         }
         // WhatsApp: stored as wa.me digits; Egyptian mobiles in any common form.
         if (array_key_exists('whatsapp_number', $data) && trim((string) $data['whatsapp_number']) !== '') {
-            $wa = \App\Services\EgyptianPhone::whatsappAny($data['whatsapp_number']);
+            $raw = trim((string) $data['whatsapp_number']);
+            // Bare international digits (e.g. the stored 9665…) are taken as +9665….
+            $wa = \App\Services\EgyptianPhone::whatsappAny($raw)
+                ?: (preg_match('/^[1-9]\d{7,14}$/', $raw) ? \App\Services\EgyptianPhone::whatsappAny('+'.$raw) : null);
             if (! $wa) {
                 throw \Illuminate\Validation\ValidationException::withMessages(['whatsapp_number' => __('storefront.whatsapp_invalid')]);
             }
