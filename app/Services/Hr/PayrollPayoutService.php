@@ -7,6 +7,7 @@ namespace App\Services\Hr;
 use App\Models\Account;
 use App\Models\Employee;
 use App\Models\Payroll;
+use App\Services\DocumentSequence;
 use App\Services\PayoutExpenseService;
 use Illuminate\Support\Facades\DB;
 
@@ -65,14 +66,27 @@ class PayrollPayoutService
         ]);
     }
 
-    /** PS_n, continuing the legacy numbering of payrolls. */
+    /**
+     * PS_n, continuing the legacy numbering of payrolls. Taken through
+     * DocumentSequence (row lock), so two payments at the same moment never
+     * get the same number; a GET to getNumberOrder only previews it.
+     */
     public function nextRef(): string
     {
-        $last = DB::table('payrolls')->latest('id')->value('Ref');
-        if ($last && preg_match('/^(.*)_(\d+)$/', $last, $m)) {
-            return $m[1].'_'.((int) $m[2] + 1);
+        $last = (string) (DB::table('payrolls')->latest('id')->value('Ref') ?? '');
+        $head = 'PS';
+        $lastNumber = 0;
+        if ($last !== '' && preg_match('/^(.*)_(\d+)$/', $last, $m)) {
+            $head = $m[1];
+            $lastNumber = (int) $m[2];
         }
+        $format = fn (int $n) => $head.'_'.$n;
+        $taken = fn (int $n) => DB::table('payrolls')->where('Ref', $format($n))->exists();
+        $sequence = app(DocumentSequence::class);
+        $series = 'payroll:'.$head.'_';
 
-        return 'PS_1';
+        return $format(DocumentSequence::displayOnly()
+            ? $sequence->peek($series, fn () => $lastNumber, $taken)
+            : $sequence->next($series, fn () => $lastNumber, $taken));
     }
 }
