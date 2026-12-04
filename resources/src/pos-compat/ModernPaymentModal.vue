@@ -141,7 +141,12 @@
                         </div>
                         <div class="input-field">
                           <label class="field-label">{{$t('Account')}}</label>
-                          <select v-model="p.accountId" class="form-select" :disabled="isCashLine(p) && !!cashAccountId">
+                          <!-- Cash always lands in the open shift's drawer (the server forces
+                               it and refuses any other account), so there is nothing to pick. -->
+                          <div v-if="isCashLine(p)" class="form-select cash-drawer-note" :class="{ 'is-warning': !cashAccountId }">
+                            {{ cashAccountId ? (cashAccountName || $t('POS_cash_goes_to_drawer')) : $t('POS_open_shift_for_cash') }}
+                          </div>
+                          <select v-else v-model="p.accountId" class="form-select">
                             <option value="">{{$t('Select_Account')}}</option>
                             <option v-for="a in resolvedAccounts" :key="a.id" :value="a.id">{{ a.account_name || a.name }}</option>
                           </select>
@@ -436,6 +441,11 @@ export default {
     },
     resolvedAccounts() {
       return this.accounts || [];
+    },
+    cashAccountName() {
+      if (!this.cashAccountId) return '';
+      const a = this.resolvedAccounts.find(acc => String(acc.id) === String(this.cashAccountId));
+      return a ? (a.account_name || a.name || '') : '';
     },
     anyCreditCardUsed() {
       return (this.paymentLines || []).some(line => {
@@ -939,7 +949,8 @@ export default {
           payments: (this.paymentLines || []).map((l) => ({
             amount: Number(l.amount) || 0,
             payment_method_id: l.paymentMethodId,
-            account_id: l.accountId || this.paymentForm.accountId || null
+            // Cash: the server books it to the open drawer itself.
+            account_id: this.isCashLine(l) ? null : (l.accountId || this.paymentForm.accountId || null)
           })),
           send_email: this.sendEmail,
           send_sms: this.sendSMS,
@@ -1074,7 +1085,8 @@ export default {
           payments: (this.paymentLines || []).map((l) => ({
             amount: Number(l.amount) || 0,
             payment_method_id: l.paymentMethodId,
-            account_id: l.accountId || null
+            // Cash: the server books it to the open drawer itself.
+            account_id: this.isCashLine(l) ? null : (l.accountId || null)
           })),
           send_email: this.sendEmail,
           send_sms: this.sendSMS,
@@ -1983,6 +1995,18 @@ export default {
 
   @media (max-width: 1024px) {
     grid-template-columns: 1fr;
+  }
+}
+
+.form-select.cash-drawer-note {
+  cursor: default;
+  background: #f9fafb;
+  color: #374151;
+
+  &.is-warning {
+    border-color: #f59e0b;
+    background: #fffbeb;
+    color: #92400e;
   }
 }
 

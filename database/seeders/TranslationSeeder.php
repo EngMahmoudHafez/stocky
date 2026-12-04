@@ -76,6 +76,7 @@ class TranslationSeeder extends Seeder
         foreach ([
             '2026_12_05_500001_eleraky_arabic_wording_and_missing_translations.php',
             '2026_12_06_000001_translate_store_permissions.php',
+            '2026_12_06_000002_translate_pos_cash_drawer.php',
         ] as $wording) {
             $path = database_path('migrations/'.$wording);
             if (is_file($path)) {
