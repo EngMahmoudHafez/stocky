@@ -305,6 +305,8 @@ export const MIGRATED_ROUTES = {
     // Phase 4 – W2-B (HR)
     '/app/hrm/settings': '/hrm/settings',
     '/app/my-account': '/my-account',
+    '/app/hrm/advances': '/hrm/advances',
+    '/app/hrm/adjustments': '/hrm/adjustments',
     // End Phase 4 – W2-B
 };
 
@@ -532,6 +534,8 @@ export const MENU = [
             { label: 'Payroll', to: '/app/hrm/payrolls', permissions: ['payroll'] },
             // Phase 4 – W2-B (HR)
             { label: 'HR_Settings', to: '/app/hrm/settings', permissions: ['hr_settings'] },
+            { label: 'Employee_Advances', to: '/app/hrm/advances', permissions: ['hr_advances'] },
+            { label: 'Bonuses_Deductions', to: '/app/hrm/adjustments', permissions: ['hr_adjustments'] },
             // End Phase 4 – W2-B
             { label: 'Contracts', to: '/app/contracts', permissions: ['contracts'] },
             { label: 'Knowledge_Base', to: '/app/knowledge-base', permissions: ['knowledge_base_view'] },

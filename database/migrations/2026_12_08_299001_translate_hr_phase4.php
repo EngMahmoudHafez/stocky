@@ -68,6 +68,32 @@ return new class extends Migration
         'Clock_GPS_Note' => ['ar' => 'لازم تكون جوه الفرع والـGPS شغال.', 'en' => 'You must be inside the branch with GPS on.'],
         'Clocked_In_Done' => ['ar' => 'اتسجل حضورك', 'en' => 'Clock-in saved'],
         'Clocked_Out_Done' => ['ar' => 'اتسجل انصرافك', 'en' => 'Clock-out saved'],
+
+        // Advances, bonuses and deductions
+        'Employee_Advances' => ['ar' => 'سلف الموظفين', 'en' => 'Employee advances'],
+        'New_Advance' => ['ar' => 'سلفة جديدة', 'en' => 'New advance'],
+        'Advances_Hint' => ['ar' => 'السلفة بتتصرف من الحساب اللي تختاره، ومش بتتسجل مصروف. بتتخصم أقساط من مسير المرتبات كل شهر، والقسط بيدخل في مصروف المرتبات بتاع الشهر ده.', 'en' => 'An advance is paid from the chosen account and is not an expense. Installments are deducted in each monthly payroll run and become part of that month\'s salary expense.'],
+        'Advance_Status_active' => ['ar' => 'شغالة', 'en' => 'Active'],
+        'Advance_Status_settled' => ['ar' => 'اتسددت', 'en' => 'Settled'],
+        'Advance_Status_cancelled' => ['ar' => 'اتلغت', 'en' => 'Cancelled'],
+        'Cancel_Advance' => ['ar' => 'إلغاء السلفة', 'en' => 'Cancel advance'],
+        'Cancel_Advance_Confirm' => ['ar' => 'إلغاء السلفة {ref}؟ المبلغ هيرجع للحساب اللي اتصرف منه.', 'en' => 'Cancel advance {ref}? The amount returns to the account it was paid from.'],
+        'Advance_Plan' => ['ar' => 'طريقة السداد', 'en' => 'Repayment'],
+        'Installments_Count' => ['ar' => 'عدد الأقساط', 'en' => 'Installments'],
+        'Installment_Amount' => ['ar' => 'قيمة القسط', 'en' => 'Installment amount'],
+        'First_Deduction_Month' => ['ar' => 'أول شهر خصم', 'en' => 'First deduction month'],
+        'Next_Month' => ['ar' => 'الشهر الجاي', 'en' => 'Next month'],
+        'Advance_Plan_Preview' => ['ar' => '{n} قسط × {amount}', 'en' => '{n} installments × {amount}'],
+        'Paid_From_Account' => ['ar' => 'اتصرفت من حساب', 'en' => 'Paid from account'],
+        'Advance_Account_Hint' => ['ar' => 'اصرف من الخزنة، مش من درج كاشير وورديته مفتوحة.', 'en' => 'Pay from the treasury, not from an open cashier drawer.'],
+        'Recovered' => ['ar' => 'اتخصم', 'en' => 'Recovered'],
+        'Remaining' => ['ar' => 'الباقي', 'en' => 'Remaining'],
+        'Approved_By' => ['ar' => 'وافق عليها', 'en' => 'Approved by'],
+        'Bonuses_Deductions' => ['ar' => 'المكافآت والخصومات', 'en' => 'Bonuses and deductions'],
+        'Bonus' => ['ar' => 'مكافأة', 'en' => 'Bonus'],
+        'Deduction' => ['ar' => 'خصم', 'en' => 'Deduction'],
+        'In_Payroll' => ['ar' => 'دخلت المسير', 'en' => 'In payroll'],
+        'Payroll_Month' => ['ar' => 'شهر المرتب', 'en' => 'Payroll month'],
     ];
 
     public function up(): void

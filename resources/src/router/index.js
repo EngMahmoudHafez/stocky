@@ -363,6 +363,8 @@ const Payrolls = lazy('Payrolls', () => import('../pages/hrm/Payrolls.vue'));
 // Phase 4 – W2-B (HR)
 const HrSettings = lazy('HrSettings', () => import('../pages/hrm/HrSettings.vue'));
 const MyAccount = lazy('MyAccount', () => import('../pages/hrm/MyAccount.vue'));
+const HrAdvances = lazy('HrAdvances', () => import('../pages/hrm/HrAdvances.vue'));
+const HrAdjustments = lazy('HrAdjustments', () => import('../pages/hrm/HrAdjustments.vue'));
 // End Phase 4 – W2-B
 const MarketingDashboard = lazy('MarketingDashboard', () => import('../pages/marketing/MarketingDashboard.vue'));
 const Campaigns = lazy('Campaigns', () => import('../pages/marketing/Campaigns.vue'));
@@ -674,6 +676,8 @@ const routes = [
             // Phase 4 – W2-B (HR)
             { path: 'hrm/settings', name: 'hr-settings', component: HrSettings, meta: { title: 'HR_Settings', permission: 'hr_settings' } },
             { path: 'my-account', name: 'my-account', component: MyAccount, meta: { title: 'My_Account', permission: 'hr_self_service' } },
+            { path: 'hrm/advances', name: 'hr-advances', component: HrAdvances, meta: { title: 'Employee_Advances', permission: 'hr_advances' } },
+            { path: 'hrm/adjustments', name: 'hr-adjustments', component: HrAdjustments, meta: { title: 'Bonuses_Deductions', permission: 'hr_adjustments' } },
             // End Phase 4 – W2-B
             { path: 'marketing/dashboard', name: 'marketing-dashboard', component: MarketingDashboard, meta: { title: 'Marketing Dashboard', permission: 'marketing_dashboard' } },
             { path: 'marketing/campaigns', name: 'marketing-campaigns', component: Campaigns, meta: { title: 'Campaigns', permission: 'marketing_campaigns' } },
