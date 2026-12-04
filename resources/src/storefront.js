@@ -22,7 +22,7 @@ import '../css/storefront.css';
   const KEY  = 'store.theme';
   const root = document.documentElement;
   const stored = localStorage.getItem(KEY);
-  const mode = stored || 'dark';
+  const mode = stored || 'light';
   root.classList.toggle('dark', mode === 'dark');
 })();
 

@@ -12,6 +12,7 @@ module.exports = {
     './resources/views/store/**/*.blade.php',
     './resources/views/layouts/store.blade.php',
     './resources/src/storefront.js',
+    './resources/views/components/store/**/*.blade.php',
   ],
 
   theme: {
@@ -72,7 +73,8 @@ module.exports = {
 
       fontFamily: {
         sans: ['"Inter"', ...defaultTheme.fontFamily.sans],
-        mono: ['"JetBrains Mono"', ...defaultTheme.fontFamily.mono],
+        // Prices/codes use the page font with tabular digits (no separate mono font download).
+        mono: ['inherit'],
       },
 
       fontSize: {
@@ -92,12 +94,14 @@ module.exports = {
         md: '8px',
         lg: '12px',
         xl: '16px',
+        '2xl': '20px',
+        '3xl': '28px',
       },
 
       boxShadow: {
-        sm:   '0 1px 2px rgba(0,0,0,0.4)',
-        md:   '0 4px 12px rgba(0,0,0,0.45)',
-        lg:   '0 12px 32px rgba(0,0,0,0.55)',
+        sm:   'var(--shadow-sm)',
+        md:   'var(--shadow-md)',
+        lg:   'var(--shadow-lg)',
         glow: '0 0 0 3px var(--color-accent-glow)',
         edge: '0 0 0 1px rgba(255,255,255,0.04)',
       },

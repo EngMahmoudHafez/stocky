@@ -15,31 +15,37 @@
  * ------------------------------------------------------------------------ */
 @layer base {
   :root {
-    --color-bg-base:     255 255 255;
-    --color-bg-surface:  249 250 251;
+    /* Light & clean (Phase 6): warm off-white page, white cards, soft borders. */
+    --color-bg-base:     250 249 247;
+    --color-bg-surface:  255 255 255;
     --color-bg-elevated: 255 255 255;
-    --color-bg-muted:    243 244 246;
+    --color-bg-muted:    242 240 236;
 
-    --color-border-subtle: 229 231 235;
-    --color-border-strong: 209 213 219;
+    --color-border-subtle: 234 231 226;
+    --color-border-strong: 214 210 203;
 
-    --color-fg-primary:   17 24 39;
-    --color-fg-secondary: 75 85 99;
-    --color-fg-muted:     107 114 128;
+    --color-fg-primary:   23 23 26;
+    --color-fg-secondary: 82 82 91;
+    --color-fg-muted:     125 125 134;
 
     --color-accent-400: 96 165 250;
     --color-accent-500: 59 130 246;
     --color-accent-600: 37 99 235;
     --color-accent-glow: rgba(59, 130, 246, 0.35);
 
-    --color-success: 34 197 94;
-    --color-warning: 234 179 8;
-    --color-danger:  239 68 68;
-    --color-info:    14 165 233;
+    --color-success: 22 163 74;
+    --color-warning: 202 138 4;
+    --color-danger:  220 38 38;
+    --color-info:    2 132 199;
 
-    --color-badge-deal:   239 68 68;
-    --color-badge-new:    34 197 94;
-    --color-badge-refurb: 168 85 247;
+    --color-badge-deal:   220 38 38;
+    --color-badge-new:    22 163 74;
+    --color-badge-refurb: 147 51 234;
+
+    --shadow-sm: 0 1px 2px rgb(23 23 26 / 0.05);
+    --shadow-md: 0 6px 20px -6px rgb(23 23 26 / 0.12);
+    --shadow-lg: 0 18px 40px -12px rgb(23 23 26 / 0.18);
+    --shadow-card-hover: 0 14px 32px -14px rgb(23 23 26 / 0.22);
 
     color-scheme: light;
   }
@@ -66,6 +72,11 @@
     --color-warning: 250 204 21;
     --color-danger:  248 113 113;
     --color-info:    56 189 248;
+
+    --shadow-sm: 0 1px 2px rgba(0,0,0,0.4);
+    --shadow-md: 0 4px 12px rgba(0,0,0,0.45);
+    --shadow-lg: 0 12px 32px rgba(0,0,0,0.55);
+    --shadow-card-hover: 0 10px 30px -10px rgb(0 0 0 / 0.5);
 
     color-scheme: dark;
   }
@@ -116,8 +127,8 @@
 
   /* ===== Buttons ===== */
   .btn {
-    @apply inline-flex items-center justify-center gap-2 h-10 px-4
-           rounded-md text-sm font-medium select-none whitespace-nowrap
+    @apply inline-flex items-center justify-center gap-2 h-11 px-5
+           rounded-full text-sm font-semibold select-none whitespace-nowrap
            transition-all duration-fast ease-smooth
            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2
            focus-visible:ring-accent-500 focus-visible:ring-offset-bg-base
@@ -129,7 +140,7 @@
   .btn-primary {
     background: rgb(var(--color-accent-500));
     color: #fff;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.15), 0 0 0 1px rgb(var(--color-accent-600) / 0.35) inset;
+    box-shadow: 0 6px 16px -6px rgb(var(--color-accent-500) / 0.55);
   }
   .btn-primary:hover:not(:disabled) { background: rgb(var(--color-accent-600)); }
   .btn-primary:active:not(:disabled) { transform: translateY(1px); }
@@ -179,9 +190,9 @@
     border-color: rgb(var(--color-danger));
   }
 
-  .btn-sm   { @apply h-8 px-3 text-xs rounded-sm; }
-  .btn-lg   { @apply h-12 px-6 text-base rounded-lg; }
-  .btn-xl   { @apply h-14 px-8 text-base rounded-lg; }
+  .btn-sm   { @apply h-9 px-4 text-xs; }
+  .btn-lg   { @apply h-12 px-7 text-base; }
+  .btn-xl   { @apply h-14 px-9 text-base; }
   .btn-icon { @apply w-10 h-10 p-0; }
   .btn-icon.btn-sm { @apply w-8 h-8; }
   .btn-icon.btn-lg { @apply w-12 h-12; }
@@ -191,7 +202,7 @@
   .input,
   .select,
   .textarea {
-    @apply block w-full h-10 px-3 text-sm rounded-md
+    @apply block w-full h-11 px-4 text-sm rounded-xl
            transition-colors duration-fast ease-smooth
            focus:outline-none disabled:opacity-60;
     background: rgb(var(--color-bg-elevated));
@@ -264,9 +275,10 @@
 
   /* ===== Card ===== */
   .card {
-    @apply rounded-lg overflow-hidden transition-shadow duration-base ease-smooth;
+    @apply rounded-2xl overflow-hidden transition-shadow duration-base ease-smooth;
     background: rgb(var(--color-bg-elevated));
     border: 1px solid rgb(var(--color-border-subtle));
+    box-shadow: var(--shadow-sm);
   }
   .card-hover {
     transition: transform .18s cubic-bezier(.2,.8,.2,1),
@@ -275,8 +287,8 @@
   }
   .card-hover:hover {
     border-color: rgb(var(--color-border-strong));
-    box-shadow: 0 10px 30px -10px rgb(0 0 0 / 0.25);
-    transform: translateY(-2px);
+    box-shadow: var(--shadow-card-hover);
+    transform: translateY(-3px);
   }
   .card-header {
     @apply px-4 py-3 border-b flex items-center justify-between gap-2;
@@ -318,7 +330,7 @@
   .alert-danger  { color: rgb(var(--color-danger));  border-color: rgb(var(--color-danger)  / 0.4);  background: rgb(var(--color-danger)  / 0.08); }
 
   /* ===== Price ===== */
-  .price     { @apply font-mono font-semibold; color: rgb(var(--color-fg-primary)); font-variant-numeric: tabular-nums; }
+  .price     { @apply font-bold; color: rgb(var(--color-fg-primary)); font-variant-numeric: tabular-nums; }
   .price-lg  { @apply text-2xl; }
   .price-xl  { @apply text-3xl; }
   .price-sm  { @apply text-sm; }
@@ -331,11 +343,11 @@
 
   /* ===== Section labels ===== */
   .section-kicker {
-    @apply inline-block text-xs font-semibold uppercase tracking-widest mb-1.5;
+    @apply inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest mb-1.5;
     color: rgb(var(--color-accent-500));
   }
   .section-title {
-    @apply text-2xl md:text-3xl font-bold tracking-tight;
+    @apply text-2xl md:text-[2rem] font-extrabold tracking-tight;
     color: rgb(var(--color-fg-primary));
     line-height: 1.15;
   }
@@ -641,24 +653,24 @@
   .spinner-lg { width: 1.5rem; height: 1.5rem; border-width: 3px; }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  /* ===== Product card ===== */
+  /* ===== Product card (Phase 6: image-first, no box) ===== */
   .product-card {
-    @apply relative flex flex-col card card-hover rounded-xl;
+    @apply relative flex flex-col;
   }
   .product-media {
-    @apply relative block overflow-hidden;
-    aspect-ratio: 1 / 1;
+    @apply relative block overflow-hidden rounded-2xl;
+    aspect-ratio: 4 / 5;
     background: rgb(var(--color-bg-muted));
   }
   .product-media img {
     @apply absolute inset-0 w-full h-full object-cover transition-transform duration-slow ease-smooth;
   }
-  .product-card:hover .product-media img { transform: scale(1.05); }
+  .product-card:hover .product-media img { transform: scale(1.04); }
   .product-body {
-    @apply p-4 flex flex-col flex-1 gap-2;
+    @apply pt-3 pb-1 px-0.5 flex flex-col flex-1 gap-1.5;
   }
   .product-title {
-    @apply text-sm font-medium line-clamp-2 leading-snug;
+    @apply text-sm font-semibold line-clamp-2 leading-snug;
     color: rgb(var(--color-fg-primary));
     min-height: 2.5rem;
   }
@@ -667,8 +679,19 @@
   .product-body > .js-add-to-cart,
   .product-body > .js-request-quote { margin-top: auto; }
   .product-body .price { @apply text-base; }
+  .product-body .js-add-to-cart.btn-primary {
+    background: rgb(var(--color-bg-elevated));
+    color: rgb(var(--color-fg-primary));
+    border: 1px solid rgb(var(--color-border-strong));
+    box-shadow: none;
+  }
+  .product-body .js-add-to-cart.btn-primary:hover:not(:disabled) {
+    background: rgb(var(--color-accent-500));
+    border-color: rgb(var(--color-accent-500));
+    color: #fff;
+  }
   .product-meta {
-    @apply text-[11px] uppercase tracking-wider;
+    @apply text-xs flex items-center;
     color: rgb(var(--color-fg-muted));
   }
 
@@ -682,7 +705,7 @@
 
   /* Hover action stack (quick view, etc.) */
   .product-actions {
-    @apply absolute top-2 end-2 flex flex-col gap-1
+    @apply absolute top-3 end-3 flex flex-col gap-1.5
            opacity-0 translate-x-1 transition-all duration-base ease-smooth;
   }
   .product-card:hover .product-actions,
@@ -694,8 +717,8 @@
     .product-actions { opacity: 1; transform: none; }
   }
   .product-action-btn {
-    @apply inline-flex items-center justify-center w-8 h-8 rounded-full
-           shadow-md backdrop-blur-sm
+    @apply inline-flex items-center justify-center w-9 h-9 rounded-full
+           shadow-sm backdrop-blur-sm
            transition-all duration-fast ease-smooth;
     background: rgb(var(--color-bg-elevated) / 0.9);
     color: rgb(var(--color-fg-primary));
@@ -709,8 +732,8 @@
 
   /* Product badge (top-left overlay on card) */
   .product-badge {
-    @apply absolute top-2 start-2 inline-flex items-center gap-1
-           px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider z-10;
+    @apply absolute top-3 start-3 inline-flex items-center gap-1
+           px-2.5 py-1 rounded-full text-[11px] font-bold z-10;
   }
   .product-badge-deal   { background: rgb(var(--color-badge-deal));   color: #fff; }
   .product-badge-new    { background: rgb(var(--color-badge-new));    color: #fff; }

@@ -59,6 +59,8 @@
       return hexdec(substr($hex,0,2)) . ' ' . hexdec(substr($hex,2,2)) . ' ' . hexdec(substr($hex,4,2));
   };
   $accent500Rgb = $hexToRgbTriplet($primary);
+  // Hover/pressed shade: the store colour ~15% darker (was the same colour, so hovers were flat).
+  $accent600Rgb = implode(' ', array_map(fn ($c) => (int) round($c * 0.85), explode(' ', $accent500Rgb)));
   $accent400Rgb = $hexToRgbTriplet($secondary);
 
   $modalRegEnabled = $s->registration_enabled ?? true;
@@ -180,9 +182,9 @@
     (function () {
       try {
         var stored = localStorage.getItem('store.theme');
-        var mode = stored || 'dark';
+        var mode = stored || 'light';
         if (mode === 'dark') document.documentElement.classList.add('dark');
-      } catch (e) { document.documentElement.classList.add('dark'); }
+      } catch (e) {}
     })();
   </script>
 
@@ -198,11 +200,11 @@
   <meta name="apple-mobile-web-app-title" content="{{ $s->store_name ?? 'Store' }}">
   <link rel="apple-touch-icon" href="/pwa_images/pwa-icon-192.png?v={{ hash_file('sha256', public_path('pwa_images/pwa-icon-192.png')) }}">
 
-  {{-- Fonts — Inter (body) + JetBrains Mono (specs/prices); Cairo for Arabic (RTL) --}}
+  {{-- Fonts — one family per language: Cairo for Arabic (it has Latin too), Inter otherwise --}}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700{{ $isRtl ? '&family=Cairo:wght@400;500;600;700' : '' }}&display=swap">
+        href="https://fonts.googleapis.com/css2?family={{ $isRtl ? 'Cairo:wght@400;500;600;700;800' : 'Inter:wght@400;500;600;700;800' }}&display=swap">
 
   {{-- Storefront bundle --}}
   <link rel="stylesheet" href="{{ $cssStore }}">
@@ -211,7 +213,7 @@
     :root {
       --color-accent-500: {{ $accent500Rgb }};
       --color-accent-400: {{ $accent400Rgb }};
-      --color-accent-600: {{ $accent500Rgb }};
+      --color-accent-600: {{ $accent600Rgb }};
       --color-accent-glow: rgba({{ $accent500Rgb }}, 0.35);
     }
     .dark { --color-accent-glow: rgba({{ $accent500Rgb }}, 0.45); }
@@ -222,34 +224,28 @@
     body { font-family: 'Cairo', {{ $s->font_family ?? 'Inter, system-ui, sans-serif' }}; }
     @endif
 
-    .mega-panel { box-shadow: 0 24px 48px -12px rgba(0,0,0,0.5); }
+    .mega-panel { box-shadow: var(--shadow-lg); }
 
     {!! $s->custom_css ?? '' !!}
   </style>
 </head>
 <body x-data class="bg-bg-base text-fg-primary antialiased min-h-screen flex flex-col">
 
-  {{-- Page loader --}}
-  <div id="page-loader" x-data="pageLoader()"
-       class="fixed inset-0 z-[2000] flex items-center justify-center bg-bg-base transition-opacity duration-300">
-    <div class="w-10 h-10 border-2 border-line-subtle border-t-accent-500 rounded-full animate-spin"></div>
-  </div>
-
   {{-- Topbar --}}
-  <div class="bg-bg-elevated border-b border-line-subtle text-xs text-fg-secondary">
-    <div class="container flex items-center justify-between h-9">
+  <div class="bg-accent-500 text-white text-xs font-medium">
+    <div class="container flex items-center justify-center md:justify-between gap-3 h-9">
       <div class="truncate">{{ $s->topbar_text_left ?? __('messages.TopbarLeft') }}</div>
       <div class="hidden md:flex items-center gap-2">
-        <span class="chip chip-info">{{ __('messages.New') }}</span>
+        <span class="px-2 py-0.5 rounded-full bg-white/20 text-[11px] font-bold">{{ __('messages.New') }}</span>
         <span>{{ $s->topbar_text_right ?? __('messages.TopbarRight') }}</span>
       </div>
     </div>
   </div>
 
   {{-- Header --}}
-  <header class="sticky top-0 z-40 bg-bg-base/85 backdrop-blur-md border-b border-line-subtle">
+  <header class="sticky top-0 z-40 bg-bg-surface/90 backdrop-blur-md border-b border-line-subtle">
     <div class="container">
-      <div class="flex items-center gap-3 h-16">
+      <div class="flex items-center gap-3 h-[4.5rem]">
 
         {{-- Mobile menu trigger --}}
         <button type="button"
@@ -266,7 +262,7 @@
                  class="h-9 max-w-[160px] object-contain">
             <span class="font-bold text-lg">{{ $s->store_name }}</span>
           @else
-            <span class="font-bold text-lg tracking-tight">{{ $s->store_name ?? __('messages.Store') }}</span>
+            <span class="font-extrabold text-xl tracking-tight">{{ $s->store_name ?? __('messages.Store') }}</span>
           @endif
         </a>
 
@@ -275,21 +271,21 @@
           @if(!empty($headerMenu))
             @foreach($headerMenu as $mi)
               <a href="{{ $mi['url'] }}"
-                 class="px-3 h-10 inline-flex items-center text-sm font-medium text-fg-secondary hover:text-fg-primary rounded-md transition-colors">
+                 class="px-3.5 h-10 inline-flex items-center text-sm font-semibold text-fg-secondary hover:text-fg-primary hover:bg-bg-muted rounded-full transition-colors">
                 {{ $mi['label'] }}
               </a>
             @endforeach
           @else
             <a href="{{ route('store.index') }}"
-               class="px-3 h-10 inline-flex items-center text-sm font-medium text-fg-secondary hover:text-fg-primary rounded-md transition-colors">
+               class="px-3.5 h-10 inline-flex items-center text-sm font-semibold text-fg-secondary hover:text-fg-primary hover:bg-bg-muted rounded-full transition-colors">
               {{ __('messages.Home') }}
             </a>
             <a href="{{ route('store.shop') }}"
-               class="px-3 h-10 inline-flex items-center text-sm font-medium text-fg-secondary hover:text-fg-primary rounded-md transition-colors">
+               class="px-3.5 h-10 inline-flex items-center text-sm font-semibold text-fg-secondary hover:text-fg-primary hover:bg-bg-muted rounded-full transition-colors">
               {{ __('messages.Shop') }}
             </a>
             <a href="{{ route('store.contact') }}"
-               class="px-3 h-10 inline-flex items-center text-sm font-medium text-fg-secondary hover:text-fg-primary rounded-md transition-colors">
+               class="px-3.5 h-10 inline-flex items-center text-sm font-semibold text-fg-secondary hover:text-fg-primary hover:bg-bg-muted rounded-full transition-colors">
               {{ __('messages.Support') }}
             </a>
           @endif
@@ -425,13 +421,13 @@
 
     {{-- Horizontal category bar (home & shop only) --}}
     @if(!empty($showCategoryBar) && $categories->count())
-      <div class="hidden lg:block border-t border-line-subtle bg-bg-base">
+      <div class="hidden lg:block border-t border-line-subtle">
         <div class="container">
           <ul class="flex flex-wrap items-center gap-1 py-2">
             @foreach($categories as $category)
               <li class="relative group shrink-0">
                 <a href="{{ route('store.category.show', \App\Services\StoreUrls::categoryParam($category)) }}"
-                   class="px-3 h-9 inline-flex items-center gap-1 text-sm rounded-md transition-colors {{ request('category') == $category->id ? 'text-accent-500 bg-accent-500/10' : 'text-fg-secondary hover:text-fg-primary hover:bg-bg-muted' }}">
+                   class="px-3.5 h-8 inline-flex items-center gap-1 text-sm font-medium rounded-full transition-colors {{ request('category') == $category->id ? 'text-accent-500 bg-accent-500/10' : 'text-fg-secondary hover:text-fg-primary hover:bg-bg-muted' }}">
                   {{ $category->name }}
                   @if(($category->subcategories ?? collect())->count())
                     <x-store.icon name="chevron-down" class="w-3 h-3" />
@@ -439,10 +435,10 @@
                 </a>
                 @if(($category->subcategories ?? collect())->count())
                   <div class="hidden group-hover:block absolute top-full start-0 pt-1 z-30">
-                    <div class="min-w-[14rem] bg-bg-elevated border border-line-subtle rounded-md shadow-lg py-1">
+                    <div class="min-w-[14rem] bg-bg-elevated border border-line-subtle rounded-xl shadow-lg p-1.5">
                       @foreach($category->subcategories as $sub)
                         <a href="{{ route('store.shop', ['category' => $category->id, 'sub_category' => $sub->id]) }}"
-                           class="block px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted hover:text-accent-500">
+                           class="block px-3 py-2 text-sm rounded-lg text-fg-primary hover:bg-bg-muted hover:text-accent-500">
                           {{ $sub->name }}
                         </a>
                       @endforeach
@@ -591,7 +587,7 @@
   </main>
 
   {{-- Mobile bottom tab bar --}}
-  <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-bg-base/95 backdrop-blur-md border-t border-line-subtle pb-[env(safe-area-inset-bottom)]">
+  <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-bg-surface/95 backdrop-blur-md border-t border-line-subtle pb-[env(safe-area-inset-bottom)]">
     <div class="grid grid-cols-5 h-16">
       @php
         $isHome = request()->routeIs('store.index');
@@ -637,8 +633,8 @@
   </nav>
 
   {{-- Footer --}}
-  <footer class="mt-16 bg-bg-surface border-t border-line-subtle">
-    <div class="container py-10">
+  <footer class="mt-20 bg-bg-surface border-t border-line-subtle">
+    <div class="container py-14">
       <div class="grid grid-cols-2 md:grid-cols-4 gap-8">
         <div class="col-span-2 md:col-span-2">
           <div class="flex items-center gap-2 mb-3">
@@ -646,10 +642,10 @@
               <img src="{{ $assetPath($s->logo_path) }}" alt="" class="h-8 max-w-[140px] object-contain">
               <span class="font-bold text-lg">{{ $s->store_name }}</span>
             @else
-              <span class="font-bold text-lg tracking-tight">{{ $s->store_name ?? __('messages.Store') }}</span>
+              <span class="font-extrabold text-xl tracking-tight">{{ $s->store_name ?? __('messages.Store') }}</span>
             @endif
           </div>
-          <p class="text-sm text-fg-secondary max-w-md">{{ $s->footer_text ?? __('messages.FooterAbout') }}</p>
+          <p class="text-sm leading-7 text-fg-secondary max-w-md">{{ $s->footer_text ?? __('messages.FooterAbout') }}</p>
 
           @if(!empty($social))
             <div class="flex items-center gap-2 mt-5">
@@ -673,7 +669,7 @@
         </div>
 
         <div>
-          <h6 class="text-xs font-semibold uppercase tracking-widest text-fg-muted mb-3">{{ __('messages.Shop') }}</h6>
+          <h6 class="text-sm font-bold text-fg-primary mb-4">{{ __('messages.Shop') }}</h6>
           <ul class="space-y-2 text-sm">
             @if(!empty($footerShopMenu))
               @foreach($footerShopMenu as $mi)
@@ -687,7 +683,7 @@
         </div>
 
         <div>
-          <h6 class="text-xs font-semibold uppercase tracking-widest text-fg-muted mb-3">{{ __('messages.Support') }}</h6>
+          <h6 class="text-sm font-bold text-fg-primary mb-4">{{ __('messages.Support') }}</h6>
           <ul class="space-y-2 text-sm">
             @if(!empty($footerSupportMenu))
               @foreach($footerSupportMenu as $mi)

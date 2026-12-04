@@ -41,37 +41,68 @@
     @case('hero')
       @php
         $heroImg = $block['image'] ?? $s->hero_image_path;
-        $heroUrl = 'https://picsum.photos/seed/hero-store/960/520';
+        // No external placeholder: without a hero image the text panel spans the full width.
+        $heroUrl = null;
         if (!empty($heroImg) && is_string($heroImg) && !\Illuminate\Support\Str::startsWith($heroImg, ['http://', 'https://']) && file_exists(public_path($heroImg))) {
             $heroUrl = asset($heroImg);
+        } elseif (!empty($heroImg) && is_string($heroImg) && \Illuminate\Support\Str::startsWith($heroImg, ['https://'])) {
+            $heroUrl = $heroImg;
         } elseif (file_exists(public_path('store_files/hero_image.jpg'))) {
             $heroUrl = asset('store_files/hero_image.jpg');
         }
+        $heroCats = ($categories ?? collect())->take(6);
       @endphp
-      <section class="py-12 lg:py-16 relative overflow-hidden"
-               style="background:
-                 radial-gradient(1200px 360px at 15% 50%, rgb(var(--color-accent-500) / .10) 0%, transparent 55%),
-                 radial-gradient(900px 280px at 85% 50%, rgb(var(--color-accent-500) / .06) 0%, transparent 55%);">
+      <section class="pt-6 lg:pt-8 pb-4">
         <div class="container">
-          <div class="grid lg:grid-cols-2 gap-8 lg:gap-12 items-center">
-            <div>
-              <span class="section-kicker">{{ __('messages.Shop') }}</span>
-              <h1 class="mt-3 mb-4 text-4xl lg:text-5xl font-bold tracking-tight text-fg-primary">
-                {{ $block['title'] ?? $s->hero_title }}
-              </h1>
-              <p class="section-subtitle mb-6 max-w-xl">
-                {{ $block['subtitle'] ?? $s->hero_subtitle }}
-              </p>
-              <a href="{{ route('store.shop') }}" class="btn btn-primary btn-lg">
-                <x-store.icon name="lightning" class="w-5 h-5" />{{ __('messages.ShopNow') }}
-              </a>
-            </div>
-            <div class="relative">
-              <div class="rounded-xl overflow-hidden shadow-lg border border-line-subtle">
-                <img class="w-full h-auto object-cover max-h-[420px]" src="{{ $heroUrl }}" alt="{{ $s->store_name ?? __('messages.Store') }}">
+          <div class="relative overflow-hidden rounded-3xl border border-line-subtle"
+               style="background:
+                 radial-gradient(700px 380px at 0% 0%, rgb(var(--color-accent-500) / .16) 0%, transparent 60%),
+                 radial-gradient(600px 320px at 100% 100%, rgb(var(--color-accent-500) / .10) 0%, transparent 60%),
+                 rgb(var(--color-bg-surface));">
+            <div class="grid {{ $heroUrl ? 'lg:grid-cols-2' : '' }} gap-8 lg:gap-6 items-center p-7 sm:p-10 lg:p-14">
+              <div class="{{ $heroUrl ? '' : 'max-w-2xl' }}">
+                <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent-500/10 text-accent-500 text-xs font-bold">
+                  <span class="w-1.5 h-1.5 rounded-full bg-accent-500"></span>{{ $s->store_name ?? __('messages.Shop') }}
+                </span>
+                <h1 class="mt-5 mb-4 text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.15] text-fg-primary">
+                  {{ $block['title'] ?? $s->hero_title }}
+                </h1>
+                <p class="text-base lg:text-lg leading-8 text-fg-secondary mb-8 max-w-xl">
+                  {{ $block['subtitle'] ?? $s->hero_subtitle }}
+                </p>
+                <div class="flex flex-wrap items-center gap-3">
+                  <a href="{{ route('store.shop') }}" class="btn btn-primary btn-lg">
+                    {{ __('messages.ShopNow') }}
+                    <x-store.icon name="arrow-right" class="w-5 h-5 rtl:rotate-180" />
+                  </a>
+                  @if($heroCats->count())
+                    <a href="#home-categories" class="btn btn-secondary btn-lg">{{ __('messages.Categories') }}</a>
+                  @endif
+                </div>
               </div>
+              @if($heroUrl)
+                <div class="relative">
+                  <div class="rounded-2xl overflow-hidden shadow-lg bg-bg-muted">
+                    <img class="w-full h-auto object-cover max-h-[460px]" src="{{ $heroUrl }}" alt="{{ $s->store_name ?? __('messages.Store') }}" fetchpriority="high" decoding="async">
+                  </div>
+                </div>
+              @endif
             </div>
           </div>
+
+          @if($heroCats->count())
+            <div id="home-categories" class="scroll-mt-28 mt-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+              @foreach($heroCats as $cat)
+                <a href="{{ route('store.category.show', \App\Services\StoreUrls::categoryParam($cat)) }}"
+                   class="group flex items-center justify-between gap-2 h-16 px-5 rounded-2xl bg-bg-surface border border-line-subtle hover:border-accent-500 hover:shadow-md transition-all">
+                  <span class="font-bold text-fg-primary truncate">{{ $cat->name }}</span>
+                  <span class="shrink-0 w-8 h-8 rounded-full bg-bg-muted group-hover:bg-accent-500 group-hover:text-white inline-flex items-center justify-center transition-colors">
+                    <x-store.icon name="arrow-right" class="w-4 h-4 rtl:rotate-180" />
+                  </span>
+                </a>
+              @endforeach
+            </div>
+          @endif
         </div>
       </section>
 
@@ -99,19 +130,19 @@
       @if($prods->count())
       <section class="py-12 lg:py-16">
         <div class="container">
-          <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 mb-8">
+          <div class="flex items-end justify-between gap-3 mb-6 lg:mb-8">
             <div>
               <span class="section-kicker">{{ __('messages.Collection') }}</span>
               <h2 class="section-title mt-1">{{ $title }}</h2>
             </div>
-            <a class="text-sm font-medium text-accent-500 hover:underline inline-flex items-center gap-1"
+            <a class="btn btn-secondary btn-sm"
                href="{{ route('store.shop', ['collection' => $col->slug]) }}">
               {{ __('messages.ViewAll') }}
-              <x-store.icon name="arrow-right" class="w-4 h-4" />
+              <x-store.icon name="arrow-right" class="w-4 h-4 rtl:rotate-180" />
             </a>
           </div>
 
-          <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-6">
+          <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8 lg:gap-x-6">
             @foreach($prods as $p)
               @include('store.partials.product-card', ['p' => $p, 'currency' => $currency])
             @endforeach
@@ -133,14 +164,14 @@
       @if($prods->count())
       <section class="py-12 lg:py-16">
         <div class="container">
-          <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 mb-8">
+          <div class="flex items-end justify-between gap-3 mb-6 lg:mb-8">
             <div>
               <span class="section-kicker">{{ $kicker }}</span>
               <h2 class="section-title mt-1">{{ $secTitle }}</h2>
             </div>
           </div>
 
-          <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-6">
+          <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8 lg:gap-x-6">
             @foreach($prods as $p)
               @include('store.partials.product-card', ['p' => $p, 'currency' => $currency])
             @endforeach
@@ -157,9 +188,9 @@
         $endsAt = $block['ends_at'] ?? null;
       @endphp
       @if($prods->count())
-      <section class="py-12 lg:py-16" style="background: linear-gradient(135deg, rgb(var(--color-accent-500) / .07), rgb(var(--color-bg-surface)));">
+      <section class="py-12 lg:py-16 my-6" style="background: linear-gradient(135deg, rgb(var(--color-accent-500) / .08), rgb(var(--color-bg-surface)));">
         <div class="container">
-          <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-2 mb-8">
+          <div class="flex items-end justify-between gap-3 mb-6 lg:mb-8">
             <div>
               <span class="section-kicker inline-flex items-center gap-1"><x-store.icon name="lightning" class="w-4 h-4" />{{ __('messages.FlashSale') }}</span>
               <h2 class="section-title mt-1">{{ $fsTitle }}</h2>
@@ -169,14 +200,14 @@
                 </div>
               @endif
             </div>
-            <a class="text-sm font-medium text-accent-500 hover:underline inline-flex items-center gap-1"
+            <a class="btn btn-secondary btn-sm"
                href="{{ route('store.flash_sales') }}">
               {{ __('messages.ViewAll') }}
-              <x-store.icon name="arrow-right" class="w-4 h-4" />
+              <x-store.icon name="arrow-right" class="w-4 h-4 rtl:rotate-180" />
             </a>
           </div>
 
-          <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 lg:gap-6">
+          <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8 lg:gap-x-6">
             @foreach($prods as $p)
               @include('store.partials.product-card', ['p' => $p, 'currency' => $currency])
             @endforeach
@@ -194,7 +225,7 @@
       @endphp
       <section class="py-12 lg:py-16">
         <div class="container">
-          <div class="rounded-xl border border-line-subtle p-8 lg:p-10"
+          <div class="rounded-3xl border border-line-subtle p-8 lg:p-12"
                style="background: linear-gradient(135deg, rgb(var(--color-accent-500) / .06), rgb(var(--color-bg-surface)));">
             <div class="grid lg:grid-cols-5 gap-6 items-center">
               <div class="lg:col-span-2">
