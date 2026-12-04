@@ -429,7 +429,21 @@ final class SaleGuard
             }
         }
 
-        return $candidates ? (float) min($candidates) : 0.0;
+        if (! $candidates) {
+            return 0.0;
+        }
+        // Sold at one of the legitimate prices (retail, wholesale, tier, pack):
+        // that is the baseline, so 5 % off retail reads 5 %, not 5 % of retail
+        // measured against the lower wholesale price. A manual price below all
+        // of them is measured from the cheapest.
+        $price = (float) ($line['Unit_price'] ?? 0);
+        foreach ($candidates as $candidate) {
+            if (abs($candidate - $price) <= self::TOLERANCE) {
+                return (float) $candidate;
+            }
+        }
+
+        return (float) min($candidates);
     }
 
     // ----------------------------------------------------------------- helpers

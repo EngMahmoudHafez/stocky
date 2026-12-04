@@ -228,6 +228,29 @@ class SalesDiscountApprovalTest extends MysqlTestCase
             279.2, [$this->cardPayment($this->b, 279.2)]))->assertOk();
     }
 
+    public function test_line_discount_is_measured_from_the_price_actually_used(): void
+    {
+        // Wholesale 330 below retail 349: 5 % off the retail price is 5 %, not 17.45 / 330 = 5.29 %.
+        DB::table('product_variants')->where('id', $this->item['variant'])->update(['wholesale' => 330]);
+        $this->limits(5, 5);
+        $retail = fn (float $pct) => $this->line($this->item, $this->b['unit'], 1, 349, [
+            'discount' => $pct, 'discount_Method' => '1', 'DiscountNet' => round(349 * $pct / 100, 2),
+            'Net_price' => round(349 * (1 - $pct / 100), 2), 'subtotal' => round(349 * (1 - $pct / 100), 2),
+        ]);
+
+        $total = round(349 * 0.95, 2);
+        $this->postJson('/api/pos/create_pos', $this->posPayload($this->b, [$retail(5)], $total, [$this->cardPayment($this->b, $total)]))->assertOk();
+
+        $total = round(349 * 0.94, 2);
+        $res = $this->postJson('/api/pos/create_pos', $this->posPayload($this->b, [$retail(6)], $total, [$this->cardPayment($this->b, $total)]))
+            ->assertStatus(422);
+        $this->assertEquals(6.0, $res->json('approval_required.line_pct'));
+
+        // A manual price below every catalogue price is still measured from the cheapest (wholesale 330).
+        $res = $this->pos(310)->assertStatus(422);
+        $this->assertEquals(6.06, $res->json('approval_required.line_pct'));
+    }
+
     public function test_pin_is_set_with_the_password_and_never_shown(): void
     {
         $this->signIn($this->manager);

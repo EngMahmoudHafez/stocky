@@ -9566,8 +9566,8 @@ export default {
     },
     /**
      * The cart's discount against the cashier's role limit (same rule as the
-     * server, which stays the judge): line % = cut below the cheapest
-     * catalogue price + the line discount (minus the product's own); invoice %
+     * server, which stays the judge): line % = cut below the price used
+     * (or the cheapest catalogue price) + the line discount (minus the product's own); invoice %
      * = the order discount over the lines total. Points/promotions excluded.
      */
     discountGuard() {
@@ -9584,7 +9584,9 @@ export default {
         if (pack && !pack.is_default && Number(pack.price) > 0) candidates.push(Number(pack.price));
         const tierPrice = this.tierUnitPrice(d);
         if (tierPrice !== null && tierPrice > 0) candidates.push(tierPrice);
-        const base = candidates.length ? Math.min(...candidates) : price;
+        // Sold at a legitimate price -> that is the base; a manual price below all of them -> the cheapest.
+        const matched = candidates.find(v => Math.abs(v - price) <= 0.01);
+        const base = matched !== undefined ? matched : (candidates.length ? Math.min(...candidates) : price);
         if (base <= 0) continue;
         let discountNet = Number(d.DiscountNet) || 0;
         const own = Number(d.catalogue_discount) || 0;
