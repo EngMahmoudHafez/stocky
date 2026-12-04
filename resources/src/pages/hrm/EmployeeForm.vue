@@ -25,7 +25,7 @@
 
           <a-col :xs="24" :md="12">
             <a-form-item :label="$t('Gender')" name="gender">
-              <a-select v-model:value="form.gender" :placeholder="$t('Choose_Gender')" :options="GENDERS" />
+              <a-select v-model:value="form.gender" :placeholder="$t('Choose_Gender')" :options="GENDERS.map(g => ({ ...g, label: $t(g.label) }))" />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :md="12">

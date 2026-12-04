@@ -1,0 +1,57 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Phase 4 browser review: labels that showed in English (or a wrong Arabic)
+ * on the POS, employee form, exchange and back-in-stock screens.
+ * Upserts by (locale, key); rows the client edited (is_customized = 1) stay.
+ */
+return new class extends Migration
+{
+    private const ROWS = [
+        'Type' => ['ar' => 'النوع', 'en' => 'Type'],
+        'Back in stock requests' => ['ar' => 'طلبات «نبّهني لما يتوفر»', 'en' => 'Back in stock requests'],
+        'Sale_Ref' => ['ar' => 'رقم الفاتورة', 'en' => 'Sale reference'],
+        'FirstName' => ['ar' => 'الاسم الأول', 'en' => 'First name'],
+        'LastName' => ['ar' => 'اسم العائلة', 'en' => 'Last name'],
+        'Department' => ['ar' => 'القسم', 'en' => 'Department'],
+        'Office_Shift' => ['ar' => 'الوردية', 'en' => 'Office Shift'],
+        'Choose_Office_Shift' => ['ar' => 'اختار الوردية', 'en' => 'Choose office shift'],
+        'Designation' => ['ar' => 'الوظيفة', 'en' => 'Designation'],
+        'Choose_Designation' => ['ar' => 'اختار الوظيفة', 'en' => 'Choose designation'],
+        'items' => ['ar' => 'عناصر', 'en' => 'items'],
+        'Exclusive' => ['ar' => 'غير شاملة الضريبة', 'en' => 'Exclusive'],
+        'Inclusive' => ['ar' => 'شاملة الضريبة', 'en' => 'Inclusive'],
+        'Percent' => ['ar' => 'نسبة %', 'en' => 'Percent %'],
+    ];
+
+    public function up(): void
+    {
+        if (! Schema::hasTable('translations')) {
+            return;
+        }
+        $customized = Schema::hasColumn('translations', 'is_customized')
+            ? DB::table('translations')->where('is_customized', 1)->get(['locale', 'key'])->map(fn ($r) => $r->locale.'|'.$r->key)->all()
+            : [];
+
+        $rows = [];
+        foreach (self::ROWS as $key => $values) {
+            foreach ($values as $locale => $value) {
+                if (! in_array($locale.'|'.$key, $customized, true)) {
+                    $rows[] = ['locale' => $locale, 'key' => $key, 'value' => $value, 'created_at' => now(), 'updated_at' => now()];
+                }
+            }
+        }
+        if ($rows) {
+            DB::table('translations')->upsert($rows, ['locale', 'key'], ['value', 'updated_at']);
+        }
+    }
+
+    public function down(): void
+    {
+        // Labels only; nothing to undo.
+    }
+};

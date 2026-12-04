@@ -2415,8 +2415,8 @@
                   :placeholder="$t('Choose_Method')"
                   :options="
                  [
-                  {label: 'Exclusive', value: 1},
-                  {label: 'Inclusive', value: 2}
+                  {label: $t('Exclusive'), value: 1},
+                  {label: $t('Inclusive'), value: 2}
                  ]"
                 ></v-select>
                 <b-form-invalid-feedback>{{ errors[0] }}</b-form-invalid-feedback>
@@ -2457,8 +2457,8 @@
                   :state="errors[0] ? false : (valid ? true : null)"
                   :options="
                     [
-                      {label: 'Percent %', value: '1'},
-                      {label: 'Fixed', value: '2'}
+                      {label: $t('Percent'), value: '1'},
+                      {label: $t('Fixed'), value: '2'}
                     ]"
                 ></v-select>
                 <b-form-invalid-feedback>{{ errors[0] }}</b-form-invalid-feedback>
