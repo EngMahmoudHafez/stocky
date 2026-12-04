@@ -27,6 +27,16 @@ class HrPermissionsTest extends MysqlTestCase
         }
     }
 
+    public function test_arabic_labels_are_written_and_customised_ones_kept(): void
+    {
+        DB::table('translations')->updateOrInsert(['locale' => 'ar', 'key' => 'My_Account'], ['value' => 'صفحتي', 'is_customized' => 1]);
+
+        (require base_path('database/migrations/2026_12_08_299001_translate_hr_phase4.php'))->up();
+
+        $this->assertSame('سلف الموظفين', DB::table('translations')->where(['locale' => 'ar', 'key' => 'hr_advances'])->value('value'));
+        $this->assertSame('صفحتي', DB::table('translations')->where(['locale' => 'ar', 'key' => 'My_Account'])->value('value'));
+    }
+
     public function test_migration_grants_owner_and_the_roles_with_the_closest_permission(): void
     {
         $this->seed(PermissionsSeeder::class);

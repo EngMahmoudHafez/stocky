@@ -95,6 +95,7 @@ import DataTable from '../../components/DataTable.vue';
 import { useCrudTable } from '../../composables/useCrudTable';
 import { useFormat } from '../../composables/useFormat';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
 
 const { t } = useI18n();
 const { money } = useFormat();
@@ -180,7 +181,7 @@ async function save() {
     modalOpen.value = false;
     crud.fetchRows();
   } catch (e) {
-    message.error(e?.data?.message || t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     saving.value = false;
   }

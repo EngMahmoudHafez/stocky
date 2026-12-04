@@ -302,6 +302,10 @@ export const MIGRATED_ROUTES = {
     '/app/marketing/templates/email': '/marketing/templates/email',
     '/app/marketing/reports': '/marketing/reports',
     '/app/marketing/settings': '/marketing/settings',
+    // Phase 4 – W2-B (HR)
+    '/app/hrm/settings': '/hrm/settings',
+    '/app/my-account': '/my-account',
+    // End Phase 4 – W2-B
 };
 
 /**
@@ -327,6 +331,14 @@ export const MENU = [
         label: 'Cashier_Treasury',
         to: '/app/cashier-treasury',
         permissions: ['Pos_view', 'account', 'transfer_money', 'accounting_dashboard'],
+    },
+    // Phase 4 – W2-B: «حسابي» (own attendance with GPS clock-in, leave, payslips, advances)
+    {
+        key: 'my_account',
+        icon: 'map-pin',
+        label: 'My_Account',
+        to: '/app/my-account',
+        permissions: ['hr_self_service'],
     },
     {
         key: 'Store',
@@ -500,7 +512,7 @@ export const MENU = [
         key: 'hrm',
         icon: 'library',
         label: 'hrm',
-        permissions: ['company', 'department', 'designation', 'office_shift', 'view_employee', 'attendance', 'leave', 'holiday', 'payroll', 'contracts', 'knowledge_base_view'],
+        permissions: ['company', 'department', 'designation', 'office_shift', 'view_employee', 'attendance', 'leave', 'holiday', 'payroll', 'contracts', 'knowledge_base_view', 'hr_settings', 'hr_advances', 'hr_adjustments', 'hr_payroll_runs', 'hr_targets'],
         children: [
             { label: 'Company', to: '/app/hrm/company', permissions: ['company'] },
             { label: 'Departments', to: '/app/hrm/departments', permissions: ['department'] },
@@ -518,6 +530,9 @@ export const MENU = [
             },
             { label: 'Holidays', to: '/app/hrm/holidays', permissions: ['holiday'] },
             { label: 'Payroll', to: '/app/hrm/payrolls', permissions: ['payroll'] },
+            // Phase 4 – W2-B (HR)
+            { label: 'HR_Settings', to: '/app/hrm/settings', permissions: ['hr_settings'] },
+            // End Phase 4 – W2-B
             { label: 'Contracts', to: '/app/contracts', permissions: ['contracts'] },
             { label: 'Knowledge_Base', to: '/app/knowledge-base', permissions: ['knowledge_base_view'] },
             { label: 'Article Groups', to: '/app/knowledge-base/groups', permissions: ['knowledge_base_view'] },
