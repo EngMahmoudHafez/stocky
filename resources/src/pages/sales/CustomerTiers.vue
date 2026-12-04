@@ -136,7 +136,7 @@ async function remove(tier) {
   try {
     const data = await http.delete(`customer-tiers/${tier.id}`);
     tiers.value = data?.tiers || tiers.value.filter(x => x.id !== tier.id);
-    message.success(t('Deleted'));
+    message.success(t('Deleted_successfully'));
   } catch (e) {
     message.error(apiError(e));
   }

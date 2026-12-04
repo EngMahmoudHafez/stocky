@@ -126,7 +126,7 @@ return new class extends Migration
         'Customer_tier_order' => ['ar' => 'الترتيب', 'en' => 'Order'],
         'Customer_tier_clients' => ['ar' => 'عدد العملاء', 'en' => 'Customers'],
         'Customer_tier_delete_confirm' => ['ar' => 'حذف الشريحة؟ عملاءها هيرجعوا للأسعار العادية.', 'en' => 'Delete this tier? Its customers go back to normal prices.'],
-        'Tier_prices_applied' => ['ar' => 'اتطبقت أسعار شريحة :name', 'en' => 'Prices of tier :name applied'],
+        'Tier_prices_applied' => ['ar' => 'اتطبقت أسعار شريحة {name}', 'en' => 'Prices of tier {name} applied'],
         'Tier_price_locked' => ['ar' => 'سعر الشريحة مينفعش يتغيّر من غير صلاحية تعديل السعر.', 'en' => 'The tier price cannot be changed without the price-edit permission.'],
         'Audit_client_tier_change' => ['ar' => 'تغيير شريحة سعر عميل', 'en' => 'Customer price tier changed'],
         'Audit_customer_tier_create' => ['ar' => 'شريحة سعر جديدة', 'en' => 'Price tier created'],
