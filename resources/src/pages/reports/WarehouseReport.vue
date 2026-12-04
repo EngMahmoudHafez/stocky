@@ -67,6 +67,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Multi-endpoint page (user chose "one page with tabs"):
  * - Overview: report/warehouse_report?warehouse_id → { data: {sales, purchases}, warehouses }
@@ -164,7 +165,7 @@ async function loadOverview() {
     };
     warehouses.value = data?.warehouses || [];
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     overviewLoading.value = false;
   }

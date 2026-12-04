@@ -70,6 +70,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Banner create/edit — GET store/banners/{id} (edit); save MULTIPART: create
  * POST store/banners, edit POST store/banners/{id}?_method=PUT. Fields:
@@ -191,7 +192,7 @@ onMounted(async () => {
       preview.value = data.image_url || (data.image ? `/${data.image}` : null);
       if (preview.value) readImageDims(preview.value);
     } catch (e) {
-      message.error(t('InvalidData'));
+      message.error(apiError(e));
     }
   }
   loading.value = false;

@@ -51,6 +51,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * KPI page, not a table. Contract:
  * GET report/return_ratio_report?from&to&warehouse_id →
@@ -112,7 +113,7 @@ async function load() {
     data.value = res?.data || {};
     warehouses.value = res?.warehouses || [];
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }

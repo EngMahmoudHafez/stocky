@@ -55,6 +55,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 import { ref, computed, onMounted } from 'vue';
 import { message } from 'ant-design-vue';
 import { useI18n } from 'vue-i18n';
@@ -118,7 +119,7 @@ async function submit() {
     modalOpen.value = false;
     crud.fetchRows();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }

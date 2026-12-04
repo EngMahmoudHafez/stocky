@@ -126,6 +126,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Collection create/edit (legacy CollectionsCreate + CollectionsEdit merged
  * — identical logic). Data: GET admin/store/collections/{id} → collection
@@ -262,7 +263,7 @@ async function save(close) {
     message.success(isEdit ? t('Successfully_Updated') : t('Successfully_Created'));
     if (close || !isEdit) router.push('/store/collections');
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     saving.value = false;
   }

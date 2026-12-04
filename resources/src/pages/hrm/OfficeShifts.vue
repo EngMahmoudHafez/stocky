@@ -79,6 +79,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Office shifts: GET office_shift → {office_shifts, totalRows}; JSON payload
  * name + company_id + {day}_in/{day}_out strings ("HH:mm" or empty) for all
@@ -180,7 +181,7 @@ async function submit() {
     modalOpen.value = false;
     crud.fetchRows();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }

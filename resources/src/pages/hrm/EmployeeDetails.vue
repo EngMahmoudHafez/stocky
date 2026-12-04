@@ -333,6 +333,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Employee detail — legacy employee_details.vue. Despite the name it is an
  * EDIT page: two forms (basic info, social links) plus CRUD tables for work
@@ -664,7 +665,7 @@ onMounted(async () => {
   try {
     await loadEmployee();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }

@@ -241,6 +241,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Not a table — a financial statement + KPI page, so ReportPage doesn't apply. Contract:
  * GET report/profit_and_loss?from&to&warehouse_id →
@@ -301,7 +302,7 @@ async function load() {
     warehouses.value = data?.warehouses || [];
     timeseries.value = data?.timeseries || [];
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }
@@ -588,7 +589,7 @@ async function doExport() {
   try {
     await exportExcel(t('ProfitandLoss'), exportColumns(), buildExportRows());
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     exporting.value = false;
   }
@@ -600,7 +601,7 @@ async function doExportPdf() {
     const rows = [{ label: t('Period'), value: periodLine() }, ...buildExportRows()];
     await exportPdf(t('ProfitandLoss'), exportColumns(), rows, { landscape: false });
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     exportingPdf.value = false;
   }

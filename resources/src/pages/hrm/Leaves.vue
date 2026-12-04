@@ -127,6 +127,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * GET leave → {leaves, totalRows} (employee_name, company_name,
  * department_name, leave_type_title, start_date, end_date, days, status).
@@ -267,7 +268,7 @@ async function openEdit(record) {
     if (l.department_id) loadEmployees(l.department_id);
     modalOpen.value = true;
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 

@@ -58,6 +58,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Store menus — GET admin/store/menus → {menus{header, footer_shop,
  * footer_support}, pages, collections}; save POST admin/store/menus with
@@ -139,7 +140,7 @@ async function save() {
     message.success(t('Successfully_Updated'));
     fetch();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     saving.value = false;
   }

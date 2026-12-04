@@ -412,6 +412,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Online-store payment gateway — the storefront checkout uses the same global
  * Stripe keys as the admin (there is one Stripe integration). GET
@@ -682,7 +683,7 @@ onMounted(async () => {
       default_warehouse_id: s.default_warehouse_id ?? null,
     };
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     loading.value = false;
   }

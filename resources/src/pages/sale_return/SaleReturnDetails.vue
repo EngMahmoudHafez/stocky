@@ -139,6 +139,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * GET returns/sale/{id} → {sale_Return (odd casing), details, company}.
  * Same invoice layout as the sale detail; lines use price/unit_sale.
@@ -197,7 +198,7 @@ async function downloadPdf() {
   try {
     await http.download(`return_sale_pdf/${ret.value.id}`, `Sale_Return_${ret.value.Ref}.pdf`);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     downloadingPdf.value = false;
   }
@@ -217,7 +218,7 @@ function removeReturn() {
         message.success(t('Deleted_in_successfully'));
         router.push('/sale-returns');
       } catch (e) {
-        message.error(t('InvalidData'));
+        message.error(apiError(e));
       }
     },
   });
@@ -230,7 +231,7 @@ onMounted(async () => {
     details.value = data.details || [];
     company.value = data.company || {};
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
     router.push('/sale-returns');
   } finally {
     loading.value = false;

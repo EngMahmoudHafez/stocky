@@ -63,6 +63,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Accounts — GET accounts → {accounts, totalRows}; POST accounts
  * {account_num, account_name, initial_balance, note}; PUT accounts/{id}
@@ -168,7 +169,7 @@ async function submit() {
     modalOpen.value = false;
     crud.fetchRows();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }

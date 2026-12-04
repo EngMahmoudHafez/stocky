@@ -413,6 +413,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Sale create/edit — v1 of the multi-line document form.
  * Contracts (all verified against SalesController + legacy form):
@@ -746,7 +747,7 @@ async function loadProducts() {
     ) || [];
   } catch (e) {
     products.value = [];
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 
@@ -844,7 +845,7 @@ async function onProductPicked(idx) {
     }
     lines.value.push(line);
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   }
 }
 

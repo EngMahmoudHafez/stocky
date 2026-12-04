@@ -65,6 +65,7 @@
 </template>
 
 <script setup>
+import { apiError } from '../../lib/apiError';
 /**
  * Designations mirrors Departments with one payload trap: the API expects the
  * department id under the key `department` (not department_id). Cascade:
@@ -182,7 +183,7 @@ async function submit() {
     modalOpen.value = false;
     crud.fetchRows();
   } catch (e) {
-    message.error(t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     submitting.value = false;
   }
