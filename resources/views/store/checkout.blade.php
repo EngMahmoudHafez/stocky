@@ -1010,7 +1010,7 @@
         items: cart.items,
         payment_method: paymentMethod,
         payment_status: order.payment_status || 'pending',
-        totals: { subtotal: subtotal.toFixed(PRICE_DECIMALS), grand: Number(order.total||subtotal).toFixed(PRICE_DECIMALS) }
+        totals: { subtotal: subtotal.toFixed(PRICE_DECIMALS), discount: Number(quote.discount||0).toFixed(PRICE_DECIMALS), tax: Number(quote.tax||0).toFixed(PRICE_DECIMALS), shipping: Number(quote.shipping_cost||0).toFixed(PRICE_DECIMALS), grand: Number(order.total||subtotal).toFixed(PRICE_DECIMALS) }
       };
       try { localStorage.setItem('shop.last_order', JSON.stringify(receipt)); } catch(e){}
 

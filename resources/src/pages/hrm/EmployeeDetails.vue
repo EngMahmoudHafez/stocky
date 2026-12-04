@@ -33,7 +33,7 @@
                 <a-form-item :label="$t('Gender') + ' *'" name="gender">
                   <a-select
                     v-model:value="employee.gender" :placeholder="$t('Choose_Gender')"
-                    :options="[{ value: 'male', label: 'Male' }, { value: 'female', label: 'Female' }]"
+                    :options="[{ value: 'male', label: $t('Male') }, { value: 'female', label: $t('Female') }]"
                   />
                 </a-form-item>
               </a-col>
@@ -42,7 +42,7 @@
                 <a-form-item :label="$t('Family_status')">
                   <a-select
                     v-model:value="employee.marital_status" allow-clear
-                    :placeholder="$t('Choose_Family_status')" :options="MARITAL"
+                    :placeholder="$t('Choose_Family_status')" :options="MARITAL.map(o => ({ ...o, label: $t(o.label) }))"
                   />
                 </a-form-item>
               </a-col>
@@ -50,7 +50,7 @@
                 <a-form-item :label="$t('Employment_type')">
                   <a-select
                     v-model:value="employee.employment_type" allow-clear
-                    :placeholder="$t('Select_Employment_type')" :options="EMPLOYMENT_TYPES"
+                    :placeholder="$t('Select_Employment_type')" :options="EMPLOYMENT_TYPES.map(o => ({ ...o, label: $t(o.label) }))"
                   />
                 </a-form-item>
               </a-col>
@@ -276,7 +276,7 @@
             <a-form-item :label="$t('Employment_type') + ' *'" name="employment_type">
               <a-select
                 v-model:value="expForm.employment_type"
-                :placeholder="$t('Select_Employment_type')" :options="EMPLOYMENT_TYPES"
+                :placeholder="$t('Select_Employment_type')" :options="EMPLOYMENT_TYPES.map(o => ({ ...o, label: $t(o.label) }))"
               />
             </a-form-item>
           </a-col>

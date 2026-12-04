@@ -752,25 +752,31 @@ function search() {
     return;
   }
   if (barcode.value.warehouse_id !== '' && barcode.value.warehouse_id != null) {
-    timer = setTimeout(() => {
+    // Search on the server (ranked, max 30) instead of holding every product
+    // of the branch in the browser; an exact code / barcode scan adds directly.
+    timer = setTimeout(async () => {
+      const term = search_input.value.trim();
+      let rows = [];
+      try {
+        rows = await http.get('get_Products_by_warehouse/' + barcode.value.warehouse_id
+          + '?stock=0&product_service=1&product_combo=1&limit=30&search=' + encodeURIComponent(term));
+      } catch (e) {
+        return;
+      }
+      if (term !== search_input.value.trim()) return; // a newer search is on its way
+      products.value = Array.isArray(rows) ? rows : [];
       const exact = products.value.filter(
-        (product) => product.code === search_input.value || product.barcode.includes(search_input.value),
+        (product) => product.code === term || String(product.barcode || '') === term,
       );
       if (exact.length === 1) {
         SearchProduct(exact[0]);
       } else {
-        const tokens = search_input.value.toLowerCase().split(' ');
-        product_filter.value = products.value.filter((product) => tokens.every(
-          (token) => product.name.toLowerCase().includes(token)
-            || product.code.toLowerCase().includes(token)
-            || product.barcode.toLowerCase().includes(token)
-            || (product.note && product.note.toLowerCase().includes(token)),
-        ));
+        product_filter.value = products.value;
         if (product_filter.value.length <= 0) {
-          makeToast('warning', 'Product Not Found', 'Warning');
+          makeToast('warning', t('Product_Not_Found'), t('Warning'));
         }
       }
-    }, 800);
+    }, 400);
   } else {
     makeToast('warning', t('SelectWarehouse'), t('Warning'));
   }
@@ -798,20 +804,10 @@ function SearchProduct(result) {
   product_filter.value = [];
 }
 
-function Get_Products_By_Warehouse(id) {
-  startProgress();
-  http.get('get_Products_by_warehouse/' + id + '?stock=0&product_service=1&product_combo=1')
-    .then((data) => {
-      products.value = data;
-      doneProgress();
-    })
-    .catch(() => { doneProgress(); });
-}
-
 function Selected_Warehouse(value) {
   search_input.value = '';
   product_filter.value = [];
-  Get_Products_By_Warehouse(value);
+  products.value = [];
 }
 
 function onScan(decodedText) {

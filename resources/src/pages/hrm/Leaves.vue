@@ -12,7 +12,7 @@
     <DataTable :crud="crud" :columns="columns" selectable>
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'status'">
-          <a-tag :color="leaveStatusColor(record.status)">{{ leaveStatusLabel(record.status) }}</a-tag>
+          <a-tag :color="leaveStatusColor(record.status)">{{ $t(leaveStatusLabel(record.status)) }}</a-tag>
         </template>
         <template v-else-if="column.key === 'actions'">
           <a-space>
@@ -99,7 +99,7 @@
           </a-col>
           <a-col :xs="24" :md="12">
             <a-form-item :label="$t('Status')" name="status">
-              <a-select v-model:value="form.status" :placeholder="$t('Choose_status')" :options="LEAVE_STATUSES" />
+              <a-select v-model:value="form.status" :placeholder="$t('Choose_status')" :options="LEAVE_STATUSES.map(o => ({ ...o, label: $t(o.label) }))" />
             </a-form-item>
           </a-col>
           <a-col :xs="24" :md="12">

@@ -22,4 +22,12 @@ return [
 
     'hsts_include_subdomains' => (bool) env('SECURITY_HSTS_SUBDOMAINS', false),
 
+    /*
+    | Reverse proxy / CDN in front of the site: "*" or comma-separated proxy
+    | IPs whose X-Forwarded-* headers are trusted (App\Http\Middleware\TrustProxies).
+    | Leave empty when the server itself serves https.
+    */
+
+    'trusted_proxies' => env('TRUSTED_PROXIES', ''),
+
 ];

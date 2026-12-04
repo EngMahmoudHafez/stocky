@@ -136,6 +136,20 @@ class HrPayrollRunTest extends FinanceTestCase
         $this->assertEquals(14800, $this->balanceOf($this->account));
     }
 
+    public function test_payslip_numbers_are_never_handed_out_twice(): void
+    {
+        $row = fn (string $ref) => ['user_id' => DB::table('users')->value('id'), 'Ref' => $ref, 'date' => '2026-10-31',
+            'employee_id' => $this->staff()['employee'], 'amount' => 0, 'payment_status' => 'paid'];
+        // PS_8 was written first by an older path; the newest row is PS_7.
+        DB::table('payrolls')->insert($row('PS_8'));
+        DB::table('payrolls')->insert($row('PS_7'));
+
+        $service = app(\App\Services\Hr\PayrollPayoutService::class);
+
+        $this->assertSame('PS_9', $service->nextRef());  // PS_8 is taken, skipped
+        $this->assertSame('PS_10', $service->nextRef()); // a number taken once is not given again
+    }
+
     public function test_absence_is_not_deducted_while_the_setting_is_off(): void
     {
         $hr = $this->staff(); // no attendance at all
