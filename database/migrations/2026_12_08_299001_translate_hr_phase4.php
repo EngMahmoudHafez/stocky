@@ -158,6 +158,18 @@ return new class extends Migration
         'Percent_Of_Sales' => ['ar' => 'نسبة من المبيعات', 'en' => 'Percent of sales'],
         'Target_Rule_Percent' => ['ar' => 'لما يوصل {threshold}% ← {value}% من المبيعات', 'en' => 'At {threshold}% → {value}% of sales'],
         'Target_Rule_Fixed' => ['ar' => 'لما يوصل {threshold}% ← {value}', 'en' => 'At {threshold}% → {value}'],
+
+        // «حسابي»: leave, payslips, advances
+        'My_Target' => ['ar' => 'التارجت بتاعي', 'en' => 'My target'],
+        'Branch_Target' => ['ar' => 'تارجت الفرع', 'en' => 'Branch target'],
+        'Leave_Balance' => ['ar' => 'رصيد الإجازات: {n} يوم', 'en' => 'Leave balance: {n} days'],
+        'Pending_Leave_Days' => ['ar' => 'تحت المراجعة: {n} يوم', 'en' => 'Pending: {n} days'],
+        'Request_Leave' => ['ar' => 'طلب إجازة', 'en' => 'Request leave'],
+        'Cancel_Leave_Confirm' => ['ar' => 'تلغي طلب الإجازة ده؟', 'en' => 'Cancel this leave request?'],
+        'Payslips' => ['ar' => 'قسائم المرتب', 'en' => 'Payslips'],
+        'Advance_Outstanding' => ['ar' => 'الباقي عليك من السلف', 'en' => 'Advances left to repay'],
+        'Leave_Request_Note' => ['ar' => 'أيام الإجازة بتتحسب من أيام شغلك بس. الطلب بيروح لشؤون الموظفين يوافقوا عليه، والرصيد بيتخصم بعد الموافقة.', 'en' => 'Only your working days are counted. HR approves the request; the balance moves after approval.'],
+        'Leave_Requested' => ['ar' => 'الطلب اتبعت لشؤون الموظفين', 'en' => 'Request sent to HR'],
     ];
 
     public function up(): void

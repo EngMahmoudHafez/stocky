@@ -685,6 +685,7 @@ const routes = [
             { path: 'hrm/payroll-runs', name: 'hr-payroll-runs', component: HrPayrollRuns, meta: { title: 'Payroll_Runs', permission: 'hr_payroll_runs' } },
             { path: 'hrm/payroll-runs/:id(\\d+)', name: 'hr-payroll-run', component: HrPayrollRunDetails, meta: { title: 'Payroll_Run', permission: 'hr_payroll_runs' } },
             { path: 'hrm/payslips/:id(\\d+)', name: 'hr-payslip', component: HrPayslip, meta: { title: 'Payslip', permission: 'hr_payroll_runs' } },
+            { path: 'my-account/payslips/:id(\\d+)', name: 'my-payslip', component: HrPayslip, meta: { title: 'Payslip', permission: 'hr_self_service' } },
             { path: 'hrm/targets', name: 'hr-targets', component: HrTargets, meta: { title: 'Sales_Targets', permission: 'hr_targets' } },
             // End Phase 4 – W2-B
             { path: 'marketing/dashboard', name: 'marketing-dashboard', component: MarketingDashboard, meta: { title: 'Marketing Dashboard', permission: 'marketing_dashboard' } },
