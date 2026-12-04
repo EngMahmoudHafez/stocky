@@ -193,9 +193,11 @@ class EmployeesController extends Controller
         $this->validate($request, [
             'firstname' => 'required|string',
             'lastname' => 'required|string',
-            'country' => 'required|string',
+            // Same as create: an employee added without a phone or country
+            // must still be editable (and linkable to a branch / login).
+            'country' => 'nullable|string',
             'gender' => 'required',
-            'phone' => 'required',
+            'phone' => 'nullable',
             'total_leave' => 'sometimes|required|numeric|min:0',
             'company_id' => 'required',
             'department_id' => 'required',

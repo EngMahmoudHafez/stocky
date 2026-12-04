@@ -44,4 +44,17 @@ class HrEmployeeEditTest extends FinanceTestCase
 
         $this->assertEquals(19, DB::table('employees')->where('id', $hr['employee'])->value('remaining_leave'));
     }
+
+    public function test_an_employee_added_without_phone_or_country_can_be_edited(): void
+    {
+        $this->retailBasics();
+        $this->signIn($this->owner());
+        $hr = $this->employee([], ['phone' => null, 'country' => null, 'basic_salary' => 6000]);
+
+        $form = $this->shortForm($hr);
+        unset($form['phone'], $form['country']);
+        $this->putJson("/api/employees/{$hr['employee']}", $form)->assertOk();
+
+        $this->assertSame('محمود حسن', DB::table('employees')->where('id', $hr['employee'])->value('username'));
+    }
 }
