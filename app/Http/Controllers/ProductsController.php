@@ -29,6 +29,7 @@ use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
 use App\Models\ProductWarehouseLocation;
 use App\Services\ProductGalleryService;
+use App\Support\CountStockFiles;
 use App\utils\helpers;
 use Carbon\Carbon;
 use DB;
@@ -3927,8 +3928,13 @@ class ProductsController extends BaseController
         $dir = $request->SortType;
         $helpers = new helpers;
 
+        $user_auth = $request->user('api');
         $count_stock = CountStock::whereNull('deleted_at')
             ->with(['warehouse', 'user', 'category'])
+            // Branch users only see their own branches' sheets.
+            ->when(! $user_auth->is_all_warehouses, function ($query) use ($user_auth) {
+                $query->whereIn('warehouse_id', UserWarehouse::where('user_id', $user_auth->id)->pluck('warehouse_id'));
+            })
             ->where(function ($query) use ($request) {
                 $query->when($request->filled('search'), function ($query) use ($request) {
                     $search = $request->search;
@@ -3992,6 +3998,8 @@ class ProductsController extends BaseController
             'date' => 'required',
             'warehouse_id' => 'required',
         ]);
+        // The sheet lists every quantity in the branch.
+        WarehouseAccess::authorize($request->user('api'), $request->warehouse_id);
 
         $products = product_warehouse::join('products', 'product_warehouse.product_id', '=', 'products.id')
             ->leftJoin('categories', 'products.category_id', '=', 'categories.id')
@@ -4028,17 +4036,9 @@ class ProductsController extends BaseController
         // Create an instance of StockExport with the warehouse name
         $stockExport = new StockExport($stock);
 
-        $excelFileName = 'stock_export_'.now()->format('YmdHis').'.xlsx';
-        $excelFolderPath = public_path().'/images/count_stock/';
-        $excelFilePath = $excelFolderPath.$excelFileName;
-
-        // Check if the directory exists, if not, create it
-        if (! File::exists($excelFolderPath)) {
-            File::makeDirectory($excelFolderPath, 0755, true, true);
-        }
-
-        // Use File::put to store the file directly in the desired public directory
-        File::put($excelFilePath, Excel::raw($stockExport, \Maatwebsite\Excel\Excel::XLSX));
+        // Private folder + random name; served only by download_count_stock().
+        $excelFileName = CountStockFiles::newName();
+        CountStockFiles::write($excelFileName, Excel::raw($stockExport, \Maatwebsite\Excel\Excel::XLSX));
 
         // Save the file name in the count_stock table
         CountStock::create([
@@ -4051,6 +4051,24 @@ class ProductsController extends BaseController
 
         return response()->json(['success' => true]);
 
+    }
+
+    // ----------------- download_count_stock
+
+    public function download_count_stock(Request $request, $id)
+    {
+        $this->authorizeForUser($request->user('api'), 'count_stock', Product::class);
+
+        $sheet = CountStock::whereNull('deleted_at')->findOrFail($id);
+        $user = $request->user('api');
+        abort_unless($user->is_all_warehouses || WarehouseAccess::allows($user, $sheet->warehouse_id), 403, __('inventory.warehouse_denied'));
+
+        $path = CountStockFiles::resolve((string) $sheet->file_stock);
+        abort_unless($path, 404);
+
+        return response()->download($path, 'count_stock_'.$sheet->id.'_'.$sheet->date.'.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 
     // -------------- get_products_materiels ------------------\\

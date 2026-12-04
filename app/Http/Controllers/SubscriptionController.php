@@ -223,6 +223,8 @@ class SubscriptionController extends BaseController
 
     public function updateStatus(Request $request, $id)
     {
+        $this->authorizeForUser($request->user('api'), 'update', Subscription::class);
+
         $request->validate([
             'status' => 'required|in:active,canceled,completed',
         ]);

@@ -26,6 +26,8 @@ class Kernel extends HttpKernel
     ];
 
    protected $middleware = [
+    // First, so maintenance pages, redirects and errors are hardened too.
+    \App\Http\Middleware\SecurityHeaders::class,
     \App\Http\Middleware\CheckForMaintenanceMode::class,
     \App\Http\Middleware\CheckInstalled::class,
     \Illuminate\Foundation\Http\Middleware\ValidatePostSize::class,
@@ -67,6 +69,8 @@ class Kernel extends HttpKernel
 
         'api' => [
             \App\Http\Middleware\SetApiLocale::class,
+            // 403 for the API of modules switched off in System Settings (config/module_gate.php).
+            \App\Http\Middleware\EnsureModuleEnabled::class,
             // 'throttle:api',
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
             \App\Http\Middleware\SetPdfLocale::class,

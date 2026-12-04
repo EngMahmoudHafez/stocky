@@ -1322,6 +1322,7 @@ class QuotationsController extends BaseController
     // quotation_send_whatsapp
     public function quotation_send_whatsapp(Request $request)
     {
+        $this->authorizeForUser($request->user('api'), 'view', Quotation::class);
 
         // Quotation
         $quotation = Quotation::with('client')->where('deleted_at', '=', null)->findOrFail($request->id);

@@ -1338,6 +1338,9 @@ class SettingsController extends Controller
             $item['backup_s3_access_key'] = $settings->backup_s3_access_key ?? null;
             // Only include secret key if include_secrets is true (for security)
             $includeSecrets = $request->has('include_secrets') && ($request->input('include_secrets') == '1' || $request->input('include_secrets') == 'true' || $request->input('include_secrets') === 1 || $request->input('include_secrets') === true);
+            // This endpoint serves every signed-in user; the cloud-backup secrets
+            // are only for the Backup / System Settings screens.
+            $includeSecrets = $includeSecrets && \Illuminate\Support\Facades\Gate::forUser($request->user('api'))->allows('backup', \App\Models\User::class);
             if ($includeSecrets) {
                 $item['backup_s3_secret_key'] = $settings->backup_s3_secret_key ?? null;
             } else {
@@ -1418,6 +1421,10 @@ class SettingsController extends Controller
 
     public function Clear_Cache(Request $request)
     {
+        // Called from System Settings and the QuickBooks screen.
+        $gate = \Illuminate\Support\Facades\Gate::forUser($request->user('api'));
+        abort_unless($gate->allows('update', Setting::class) || $gate->allows('quickbooks_settings', \App\Models\Sale::class), 403);
+
         Artisan::call('cache:clear');
         Artisan::call('view:clear');
         Artisan::call('route:clear');
