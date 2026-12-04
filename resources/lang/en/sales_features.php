@@ -31,4 +31,6 @@ return [
     'discount_pin_locked' => 'The PIN is locked after too many wrong attempts. Try again in :minutes minutes.',
     'discount_pin_format' => 'The PIN must be 4 to 6 digits.',
     'discount_pin_password' => 'Wrong password.',
+    'tier_forbidden' => 'Editing price tiers needs the system settings permission.',
+    'tier_not_found' => 'This price tier does not exist.',
 ];

@@ -142,6 +142,7 @@ class PosController extends BaseController
         $guard = app(SaleGuard::class);
         $guard->assertWarehouse($request->user('api'), (int) $request->warehouse_id);
         $lines = array_values((array) $request->details);
+        $guard->forClient((int) $request->client_id); // Phase 4 – W2-A: customer price tier
         $guard->assertLinePrices($request->user('api'), $lines);
         $auditOverrides = $guard->priceOverrides($lines);
         $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']));

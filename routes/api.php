@@ -1638,6 +1638,11 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     Route::get('discount-approvals/context', 'DiscountApprovalController@context');
     Route::post('discount-approvals', 'DiscountApprovalController@store');
     Route::post('approval-pin', 'DiscountApprovalController@setPin');
+    Route::get('customer-tiers', 'CustomerTierController@index');
+    Route::get('customer-tiers/client/{id}', 'CustomerTierController@forClient')->whereNumber('id');
+    Route::post('customer-tiers', 'CustomerTierController@store');
+    Route::put('customer-tiers/{id}', 'CustomerTierController@update')->whereNumber('id');
+    Route::delete('customer-tiers/{id}', 'CustomerTierController@destroy')->whereNumber('id');
 
 });
 

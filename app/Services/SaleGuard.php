@@ -30,7 +30,40 @@ final class SaleGuard
     /** Client total may differ from the server's by at most this (JS vs PHP rounding). */
     public const TOLERANCE = 0.01;
 
+    /** Phase 4 – W2-A: the customer whose price tier applies to the lines checked next. */
+    private ?int $tierClientId = null;
+
+    private ?CustomerTierPricing $tierPricing = null;
+
     public function __construct(private SaleStock $saleStock, private CashRegisterAccess $access) {}
+
+    /**
+     * Phase 4 – W2-A: price lines for this customer — a customer with a price
+     * tier may be sold at the tier price (accepted like a catalogue price and
+     * not counted as the cashier's discount). Null = no tier (today's rules).
+     */
+    public function forClient(?int $clientId): static
+    {
+        $this->tierClientId = $clientId ?: null;
+
+        return $this;
+    }
+
+    /** The tier price of the line for the current customer, or null when they have no tier. */
+    public function tierPrice(array $line, Product $product, ?ProductVariant $variant): ?float
+    {
+        $this->tierPricing ??= app(CustomerTierPricing::class);
+        $tier = $this->tierPricing->tierForClient($this->tierClientId);
+        if (! $tier) {
+            return null;
+        }
+        $factor = app(StockService::class)->toBaseUnits(1.0, $this->saleStock->unitFor($line));
+        $retail = $variant ? (float) $variant->price : (float) $product->price;
+        $wholesale = $variant && (float) $variant->wholesale > 0 ? (float) $variant->wholesale : (float) ($product->wholesale_price ?? 0);
+        $min = $variant && (float) $variant->min_price > 0 ? (float) $variant->min_price : (float) ($product->min_price ?? 0);
+
+        return $this->tierPricing->price($tier, $retail * $factor, $wholesale * $factor, $min * $factor);
+    }
 
     // ------------------------------------------------------------------ totals
 
@@ -388,7 +421,7 @@ final class SaleGuard
     public function priceBaseline(array $line, Product $product, ?ProductVariant $variant): float
     {
         [$retailUnit, $wholesaleUnit] = array_slice($this->cataloguePrices($line, $product, $variant), 0, 2);
-        $candidates = array_filter([$retailUnit, $wholesaleUnit], fn ($p) => $p > 0);
+        $candidates = array_filter([$retailUnit, $wholesaleUnit, $this->tierPrice($line, $product, $variant)], fn ($p) => $p !== null && $p > 0);
         if (! empty($line['product_pack_id'])) {
             $pack = ProductPack::where('product_id', $product->id)->find((int) $line['product_pack_id']);
             if ($pack && (float) $pack->price > 0) {
@@ -409,6 +442,10 @@ final class SaleGuard
             : ((float) ($product->wholesale_price ?? 0) > 0 ? (float) $product->wholesale_price : $retail);
         $factor = app(StockService::class)->toBaseUnits(1.0, $this->saleStock->unitFor($line));
         $prices = [$retail * $factor, $wholesale * $factor, $retail, $wholesale];
+        $tierPrice = $this->tierPrice($line, $product, $variant);
+        if ($tierPrice !== null) {
+            $prices[] = $tierPrice;
+        }
 
         if (! empty($line['product_pack_id'])) {
             $pack = ProductPack::where('product_id', $product->id)->find((int) $line['product_pack_id']);
