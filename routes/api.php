@@ -1619,6 +1619,7 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
 
     // Phase 4 – W1-C (invoice forms & product UX)
     Route::get('search_clients', [\App\Http\Controllers\ClientSearchController::class, 'search']);
+    Route::get('product_tools/limits', [\App\Http\Controllers\ProductToolsController::class, 'limits']);
 
 });
 
