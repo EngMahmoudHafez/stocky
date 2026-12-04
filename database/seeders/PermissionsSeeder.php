@@ -1295,5 +1295,13 @@ class PermissionsSeeder extends Seeder
                 DB::table('permissions')->insert(['name' => $name]);
             }
         }
+
+        // Phase 4 – W2-B (HR): GPS attendance, advances, bonuses/deductions,
+        // payroll runs, targets, «حسابي». Same name-based insert as above.
+        foreach (['attendance_location', 'hr_settings', 'hr_advances', 'hr_adjustments', 'hr_payroll_runs', 'hr_targets', 'hr_self_service'] as $name) {
+            if (! DB::table('permissions')->where('name', $name)->exists()) {
+                DB::table('permissions')->insert(['name' => $name]);
+            }
+        }
     }
 }

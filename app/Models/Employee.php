@@ -16,6 +16,7 @@ class Employee extends Model
         'birth_date', 'department_id', 'designation_id', 'office_shift_id', 'joining_date',
         'leaving_date', 'marital_status', 'employment_type', 'city', 'province', 'zipcode', 'address', 'resume', 'avatar', 'document',
         'country', 'company_id', 'facebook', 'skype', 'whatsapp', 'twitter', 'linkedin', 'hourly_rate', 'basic_salary',
+        'user_id', 'warehouse_id', // Phase 4 – W2-B: login account and branch
     ];
 
     protected $casts = [
@@ -25,9 +26,11 @@ class Employee extends Model
         'designation_id' => 'integer',
         'office_shift_id' => 'integer',
         'hourly_rate' => 'double',
-        'basic_salary' => 'integer',
+        'basic_salary' => 'float', // decimal(10,2): an integer cast dropped the piasters
         'remaining_leave' => 'integer',
         'total_leave' => 'integer',
+        'user_id' => 'integer',
+        'warehouse_id' => 'integer',
     ];
 
     public function company()

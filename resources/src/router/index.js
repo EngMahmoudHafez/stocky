@@ -360,6 +360,16 @@ const Attendance = lazy('Attendance', () => import('../pages/hrm/Attendance.vue'
 const Leaves = lazy('Leaves', () => import('../pages/hrm/Leaves.vue'));
 const LeaveTypes = lazy('LeaveTypes', () => import('../pages/hrm/LeaveTypes.vue'));
 const Payrolls = lazy('Payrolls', () => import('../pages/hrm/Payrolls.vue'));
+// Phase 4 – W2-B (HR)
+const HrSettings = lazy('HrSettings', () => import('../pages/hrm/HrSettings.vue'));
+const MyAccount = lazy('MyAccount', () => import('../pages/hrm/MyAccount.vue'));
+const HrAdvances = lazy('HrAdvances', () => import('../pages/hrm/HrAdvances.vue'));
+const HrAdjustments = lazy('HrAdjustments', () => import('../pages/hrm/HrAdjustments.vue'));
+const HrPayrollRuns = lazy('HrPayrollRuns', () => import('../pages/hrm/HrPayrollRuns.vue'));
+const HrPayrollRunDetails = lazy('HrPayrollRunDetails', () => import('../pages/hrm/HrPayrollRunDetails.vue'));
+const HrPayslip = lazy('HrPayslip', () => import('../pages/hrm/HrPayslip.vue'));
+const HrTargets = lazy('HrTargets', () => import('../pages/hrm/HrTargets.vue'));
+// End Phase 4 – W2-B
 const MarketingDashboard = lazy('MarketingDashboard', () => import('../pages/marketing/MarketingDashboard.vue'));
 const Campaigns = lazy('Campaigns', () => import('../pages/marketing/Campaigns.vue'));
 const CampaignForm = lazy('CampaignForm', () => import('../pages/marketing/CampaignForm.vue'));
@@ -669,6 +679,17 @@ const routes = [
             { path: 'hrm/leaves', name: 'leaves', component: Leaves, meta: { title: 'Leave Requests', permission: 'leave' } },
             { path: 'hrm/leave-types', name: 'leave-types', component: LeaveTypes, meta: { title: 'Leave Types', permission: 'leave' } },
             { path: 'hrm/payrolls', name: 'payrolls', component: Payrolls, meta: { title: 'Payroll', permission: 'payroll' } },
+            // Phase 4 – W2-B (HR)
+            { path: 'hrm/settings', name: 'hr-settings', component: HrSettings, meta: { title: 'HR_Settings', permission: 'hr_settings' } },
+            { path: 'my-account', name: 'my-account', component: MyAccount, meta: { title: 'My_Account', permission: 'hr_self_service' } },
+            { path: 'hrm/advances', name: 'hr-advances', component: HrAdvances, meta: { title: 'Employee_Advances', permission: 'hr_advances' } },
+            { path: 'hrm/adjustments', name: 'hr-adjustments', component: HrAdjustments, meta: { title: 'Bonuses_Deductions', permission: 'hr_adjustments' } },
+            { path: 'hrm/payroll-runs', name: 'hr-payroll-runs', component: HrPayrollRuns, meta: { title: 'Payroll_Runs', permission: 'hr_payroll_runs' } },
+            { path: 'hrm/payroll-runs/:id(\\d+)', name: 'hr-payroll-run', component: HrPayrollRunDetails, meta: { title: 'Payroll_Run', permission: 'hr_payroll_runs' } },
+            { path: 'hrm/payslips/:id(\\d+)', name: 'hr-payslip', component: HrPayslip, meta: { title: 'Payslip', permission: 'hr_payroll_runs' } },
+            { path: 'my-account/payslips/:id(\\d+)', name: 'my-payslip', component: HrPayslip, meta: { title: 'Payslip', permission: 'hr_self_service' } },
+            { path: 'hrm/targets', name: 'hr-targets', component: HrTargets, meta: { title: 'Sales_Targets', permission: 'hr_targets' } },
+            // End Phase 4 – W2-B
             { path: 'marketing/dashboard', name: 'marketing-dashboard', component: MarketingDashboard, meta: { title: 'Marketing Dashboard', permission: 'marketing_dashboard' } },
             { path: 'marketing/campaigns', name: 'marketing-campaigns', component: Campaigns, meta: { title: 'Campaigns', permission: 'marketing_campaigns' } },
             { path: 'marketing/campaigns/create', name: 'marketing-campaign-create', component: CampaignForm, meta: { title: 'Create Campaign', permission: 'marketing_campaigns' } },

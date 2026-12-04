@@ -101,7 +101,7 @@ class EmployeesController extends Controller
 
         return response()->json([
             'companies' => $companies,
-        ]);
+        ] + $this->linkOptions());
     }
 
     // ----------------Store  Employee ---------------\\
@@ -134,6 +134,7 @@ class EmployeesController extends Controller
         $data['designation_id'] = $request['designation_id'];
         $data['office_shift_id'] = $request['office_shift_id'];
         $data['joining_date'] = $request['joining_date'];
+        $data += $this->linkData($request, null);
 
         Employee::create($data);
 
@@ -179,7 +180,7 @@ class EmployeesController extends Controller
             'office_shifts' => $office_shifts,
             'departments' => $departments,
             'designations' => $designations,
-        ]);
+        ] + $this->linkOptions());
     }
 
     // ---------------- UPDATE Employee -------------\\
@@ -195,58 +196,53 @@ class EmployeesController extends Controller
             'country' => 'required|string',
             'gender' => 'required',
             'phone' => 'required',
-            'total_leave' => 'required|numeric|min:0',
+            'total_leave' => 'sometimes|required|numeric|min:0',
             'company_id' => 'required',
             'department_id' => 'required',
             'designation_id' => 'required',
             'office_shift_id' => 'required',
-            'basic_salary' => 'nullable|numeric',
+            'basic_salary' => 'nullable|numeric|min:0',
             'hourly_rate' => 'nullable|numeric',
         ]);
+
+        $employee = Employee::whereNull('deleted_at')->findOrFail($id);
 
         $data = [];
         $data['firstname'] = $request['firstname'];
         $data['lastname'] = $request['lastname'];
         $data['username'] = $request['firstname'].' '.$request['lastname'];
         $data['country'] = $request['country'];
-        $data['email'] = $request['email'];
         $data['gender'] = $request['gender'];
         $data['phone'] = $request['phone'];
-        $data['birth_date'] = $request['birth_date'];
         $data['company_id'] = $request['company_id'];
         $data['department_id'] = $request['department_id'];
         $data['designation_id'] = $request['designation_id'];
         $data['office_shift_id'] = $request['office_shift_id'];
-        $data['joining_date'] = $request['joining_date'];
-        $data['role_users_id'] = $request['role_users_id'];
-        $data['leaving_date'] = $request['leaving_date'] ? $request['leaving_date'] : null;
-        $data['marital_status'] = $request['marital_status'];
-        $data['employment_type'] = $request['employment_type'];
-        $data['city'] = $request['city'];
-        $data['province'] = $request['province'];
-        $data['zipcode'] = $request['zipcode'];
-        $data['address'] = $request['address'];
-        $data['basic_salary'] = $request['basic_salary'];
-        $data['hourly_rate'] = $request['hourly_rate'];
+        // The short edit form (EmployeeForm) does not send these: a field the
+        // request leaves out keeps its value instead of being wiped (it used to
+        // erase the salary, address… of anyone edited from the list).
+        foreach (['email', 'birth_date', 'joining_date', 'marital_status', 'employment_type', 'city', 'province',
+            'zipcode', 'address', 'basic_salary', 'hourly_rate'] as $key) {
+            if ($request->exists($key)) {
+                $data[$key] = $request[$key];
+            }
+        }
+        if ($request->exists('leaving_date')) {
+            $data['leaving_date'] = $request['leaving_date'] ? $request['leaving_date'] : null;
+        }
+        $data += $this->linkData($request, (int) $id);
 
-        // calculation of total_leave & remaining_leave
-        $employee_leave_info = Employee::find($id);
-        if ($employee_leave_info->total_leave == 0) {
-            $data['total_leave'] = $request->total_leave;
-            $data['remaining_leave'] = $request->total_leave;
-        } elseif ($request->total_leave > $employee_leave_info->total_leave) {
-            $data['total_leave'] = $request->total_leave;
-            $data['remaining_leave'] = $request->remaining_leave + ($request->total_leave - $employee_leave_info->total_leave);
-        } elseif ($request->total_leave < $employee_leave_info->total_leave) {
-            $data['total_leave'] = $request->total_leave;
-            $data['remaining_leave'] = $request->remaining_leave - ($employee_leave_info->total_leave - $request->total_leave);
-
-        } else {
-            $data['total_leave'] = $request->total_leave;
-            $data['remaining_leave'] = $employee_leave_info->remaining_leave;
+        // total_leave & remaining_leave: the balance moves by the change of the
+        // annual total, from the stored balance (not a value sent by the browser).
+        if ($request->exists('total_leave')) {
+            $total = (int) $request->total_leave;
+            $data['total_leave'] = $total;
+            $data['remaining_leave'] = (int) $employee->total_leave === 0
+                ? $total
+                : (int) $employee->remaining_leave + ($total - (int) $employee->total_leave);
         }
 
-        Employee::find($id)->update($data);
+        $employee->update($data);
 
         return response()->json(['success' => true]);
     }
@@ -376,6 +372,49 @@ class EmployeesController extends Controller
             'accounts_bank' => $accounts_bank,
         ]);
 
+    }
+
+    /**
+     * Phase 4 – W2-B. Login account (self-service, GPS clock-in) and branch
+     * (GPS geofence, payroll run per branch) of the employee. A login can be
+     * linked to one live employee only. Fields absent from the request keep
+     * their current value, so older clients do not unlink anybody.
+     */
+    private function linkData(Request $request, ?int $employeeId): array
+    {
+        $request->validate([
+            'user_id' => 'nullable|integer|exists:users,id',
+            'warehouse_id' => 'nullable|integer|exists:warehouses,id',
+            'basic_salary' => 'nullable|numeric|min:0',
+        ]);
+        $data = [];
+        if ($request->exists('user_id')) {
+            $userId = $request->filled('user_id') ? (int) $request->user_id : null;
+            if ($userId) {
+                $other = Employee::whereNull('deleted_at')->where('user_id', $userId)
+                    ->when($employeeId, fn ($q) => $q->where('id', '!=', $employeeId))->first();
+                if ($other) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['user_id' => __('hr.user_already_linked', ['name' => $other->username])]);
+                }
+            }
+            $data['user_id'] = $userId;
+        }
+        if ($request->exists('warehouse_id')) {
+            $data['warehouse_id'] = $request->filled('warehouse_id') ? (int) $request->warehouse_id : null;
+        }
+        if ($employeeId === null && $request->filled('basic_salary')) {
+            $data['basic_salary'] = $request->basic_salary;
+        }
+
+        return $data;
+    }
+
+    private function linkOptions(): array
+    {
+        return [
+            'users' => \App\Models\User::whereNull('deleted_at')->orderBy('username')->get(['id', 'username', 'firstname', 'lastname']),
+            'warehouses' => \App\Models\Warehouse::whereNull('deleted_at')->orderBy('name')->get(['id', 'name']),
+        ];
     }
 
     public function Get_employees_by_company(Request $request)
