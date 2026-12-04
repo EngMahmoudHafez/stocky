@@ -35,9 +35,11 @@ return [
     */
 
     'channels' => [
+        // Daily files (laravel-YYYY-MM-DD.log), oldest deleted after
+        // LOG_DAILY_DAYS, so the log can no longer fill the hosting quota.
         'stack' => [
             'driver' => 'stack',
-            'channels' => ['single'],
+            'channels' => explode(',', (string) env('LOG_STACK', 'daily')),
             'ignore_exceptions' => false,
         ],
 
@@ -50,8 +52,8 @@ return [
         'daily' => [
             'driver' => 'daily',
             'path' => storage_path('logs/laravel.log'),
-            'level' => 'debug',
-            'days' => 14,
+            'level' => env('LOG_LEVEL', 'debug'),
+            'days' => (int) env('LOG_DAILY_DAYS', 14),
         ],
 
         'slack' => [
