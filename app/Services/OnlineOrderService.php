@@ -7,6 +7,8 @@ use App\Models\Product;
 use App\Models\product_warehouse;
 use App\Models\Sale;
 use App\Models\SaleDetail;
+use App\Models\StoreCoupon;
+use App\Models\StoreSetting;
 use App\Models\Unit;
 use App\Models\Warehouse;
 use Illuminate\Support\Facades\Auth;
@@ -109,6 +111,60 @@ class OnlineOrderService
 
             return true;
         });
+    }
+
+    /**
+     * A gateway payment landed on a pending order (or one just reopened from
+     * "cancelled"): its stock hold must not expire any more, and a reopened
+     * order takes back the coupon use its cancellation gave back. Runs in the
+     * caller's transaction with the order row locked.
+     *
+     * - Hold still intact (no row expired) → kept without expiry.
+     * - Hold gone or partly expired (another order may have taken that stock
+     *   since) → re-reserved against what is free now, without expiry.
+     *
+     * Returns flag reasons for what could not be restored; the payment itself
+     * is never undone (money moved: a person reviews the order).
+     *
+     * @return string[]
+     */
+    public function holdForPayment(OnlineOrder $order, bool $reopened): array
+    {
+        $flags = [];
+
+        $rows = DB::table('stock_reservations')->where('online_order_id', $order->id)->lockForUpdate()->get(['expires_at']);
+        $intact = $rows->isNotEmpty() && $rows->every(fn ($r) => $r->expires_at === null || now()->lt($r->expires_at));
+        if ($intact) {
+            $this->reservations->keep((int) $order->id);
+        } else {
+            $this->reservations->release((int) $order->id);
+            $items = $order->items()->get()->map(fn ($i) => [
+                'product_id' => (int) $i->product_id, 'product_variant_id' => $i->product_variant_id ? (int) $i->product_variant_id : null,
+                'qty' => (float) $i->qty, 'is_preorder' => (bool) $i->is_preorder, 'product_name' => null,
+            ])->all();
+            $warehouseIds = StoreSetting::storeWarehouseIds() ?: array_filter([(int) $order->warehouse_id]);
+            $booked = (int) ($order->warehouse_id ?: ($warehouseIds[0] ?? 0));
+            if ($items && $warehouseIds && $booked) {
+                $allowOverselling = (bool) (StoreSetting::query()->value('allow_overselling') ?? false);
+                if ($this->reservations->reserve($order, $items, $warehouseIds, $booked, null, $allowOverselling)) {
+                    $flags[] = 'paid_stock_short';
+                }
+            }
+        }
+
+        if ($reopened && $order->coupon_code && (float) $order->discount > 0) {
+            $coupon = StoreCoupon::whereRaw('LOWER(code) = ?', [mb_strtolower((string) $order->coupon_code)])->first();
+            try {
+                if (! $coupon) {
+                    throw new CheckoutException(__('messages.CouponInvalid'), 422);
+                }
+                $this->coupons->redeem((int) $coupon->id, $order->client_id ? (int) $order->client_id : null, (int) $order->id, (float) $order->discount);
+            } catch (CheckoutException $e) {
+                $flags[] = 'paid_coupon_unavailable';
+            }
+        }
+
+        return $flags;
     }
 
     /**
