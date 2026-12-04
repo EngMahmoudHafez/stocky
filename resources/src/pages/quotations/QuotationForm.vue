@@ -19,11 +19,10 @@
           </a-col>
           <a-col :xs="24" :md="8">
             <a-form-item :label="$t('Customer')" required>
-              <a-select
+              <ClientSearchSelect
                 v-model:value="quote.client_id"
-                show-search option-filter-prop="label"
+                :known="clients"
                 :placeholder="$t('Choose_Customer')"
-                :options="clientOptions"
               />
             </a-form-item>
           </a-col>
@@ -272,6 +271,7 @@ import dayjs from 'dayjs';
 import PageHeader from '../../components/PageHeader.vue';
 import ProductScanModal from '../../components/ProductScanModal.vue';
 import ProductSearchSelect from '../../components/ProductSearchSelect.vue';
+import ClientSearchSelect from '../../components/ClientSearchSelect.vue';
 import { lookupScan } from '../../lib/productSearch';
 import BatchAllocator from '../../components/BatchAllocator.vue';
 import { useFormat } from '../../composables/useFormat';
@@ -308,7 +308,6 @@ const quote = ref({
   shipping: 0,
 });
 
-const clientOptions = computed(() => clients.value.map(c => ({ value: c.id, label: c.name })));
 const warehouseOptions = computed(() => warehouses.value.map(w => ({ value: w.id, label: w.name })));
 
 
@@ -560,7 +559,9 @@ async function submit() {
 onMounted(async () => {
   try {
     if (isEdit.value) {
-      const data = await http.get(`quotations/${id.value}/edit`);
+      // clients=selected: only the default + this quotation's customer; the
+      // picker searches the rest on the server (search_clients).
+      const data = await http.get(`quotations/${id.value}/edit`, { clients: 'selected' });
       clients.value = data.clients || [];
       warehouses.value = data.warehouses || [];
       const q = data.quote || {};
@@ -587,8 +588,11 @@ onMounted(async () => {
         return line;
       });
     } else {
-      const data = await http.get('quotations/create');
+      const data = await http.get('quotations/create', { clients: 'selected' });
       clients.value = data.clients || [];
+      // Walk-in/default customer (settings) preselected.
+      const walkIn = clients.value.find(c => c.is_default);
+      if (walkIn) quote.value.client_id = walkIn.id;
       warehouses.value = data.warehouses || [];
       quotationWithStock.value = data.quotation_with_stock || '';
     }

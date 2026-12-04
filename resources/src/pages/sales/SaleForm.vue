@@ -20,12 +20,11 @@
           <a-col :xs="24" :md="8">
             <a-form-item :label="$t('Customer')" required>
               <div style="display: flex; gap: 8px">
-                <a-select
+                <ClientSearchSelect
                   v-model:value="sale.client_id"
-                  show-search option-filter-prop="label"
+                  :known="clients"
                   :placeholder="$t('Choose_Customer')"
-                  :options="clientOptions"
-                  style="flex: 1"
+                  style="flex: 1; min-width: 0"
                   @change="onClientChange"
                 />
                 <a-tooltip :title="$t('Quick_Add_Customer')">
@@ -454,6 +453,7 @@ import SerialPicker from '../../components/SerialPicker.vue';
 import BatchAllocator from '../../components/BatchAllocator.vue';
 import ProductScanModal from '../../components/ProductScanModal.vue';
 import ProductSearchSelect from '../../components/ProductSearchSelect.vue';
+import ClientSearchSelect from '../../components/ClientSearchSelect.vue';
 import { useFormat } from '../../composables/useFormat';
 import { useAuthStore } from '../../stores/auth';
 import { recomputeLine, computeTotals } from '../../lib/lineCalc';
@@ -580,8 +580,6 @@ const paymentChange = computed(() => {
   const over = totalPaidLines.value - Number(totals.value.GrandTotal || 0);
   return over > 0 ? over : 0;
 });
-
-const clientOptions = computed(() => clients.value.map(c => ({ value: c.id, label: c.name })));
 
 // Quick Add Customer — legacy appends the new client, selects it, then runs
 // the same selection side effects as picking an existing one.
@@ -1269,9 +1267,11 @@ onMounted(async () => {
       // The quotation payload carries the document + lines but NOT the
       // accounts / payment methods / points rate, which is why the legacy
       // converter's payment section threw the moment you touched it.
+      // clients=selected: only the default + the document's own customer;
+      // the picker searches the rest on the server (search_clients).
       const [conv, create] = await Promise.all([
-        http.get(`convert_to_sale_data/${id.value}`),
-        http.get('sales/create'),
+        http.get(`convert_to_sale_data/${id.value}`, { clients: 'selected' }),
+        http.get('sales/create', { clients: 'selected' }),
       ]);
       clients.value = conv.clients || create.clients || [];
       warehouses.value = conv.warehouses || create.warehouses || [];
@@ -1317,7 +1317,7 @@ onMounted(async () => {
       // Status defaults to pending (unpaid): no payment line until the user
       // switches to paid/partial, which prefills via onPaymentStatusChange.
     } else if (isEdit.value) {
-      const data = await http.get(`sales/${id.value}/edit`);
+      const data = await http.get(`sales/${id.value}/edit`, { clients: 'selected' });
       clients.value = data.clients || [];
       warehouses.value = data.warehouses || [];
       agents.value = data.sales_agents || [];
@@ -1365,13 +1365,20 @@ onMounted(async () => {
         return line;
       });
     } else {
-      const data = await http.get('sales/create');
+      const data = await http.get('sales/create', { clients: 'selected' });
       clients.value = data.clients || [];
       warehouses.value = data.warehouses || [];
       agents.value = data.sales_agents || [];
       accounts.value = data.accounts || [];
       paymentMethods.value = data.payment_methods || [];
       point_to_amount_rate.value = Number(data.point_to_amount_rate) || 0;
+      // Walk-in/default customer (settings) preselected; any other customer
+      // is one search away.
+      const walkIn = clients.value.find(c => c.is_default);
+      if (walkIn) {
+        sale.value.client_id = walkIn.id;
+        onClientChange(walkIn.id);
+      }
       // Status defaults to pending (unpaid): no payment line until the user
       // switches to paid/partial, which prefills via onPaymentStatusChange.
     }
