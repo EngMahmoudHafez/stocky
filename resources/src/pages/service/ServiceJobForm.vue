@@ -265,21 +265,19 @@
                       v-model:value="selectedWarehouseId" :placeholder="$t('Choose_Warehouse')"
                       :options="warehouses.map(w => ({ label: w.name, value: w.id }))"
                       show-search option-filter-prop="label" allow-clear
-                      @change="onWarehouseChange"
                     />
                   </a-form-item>
                 </a-col>
                 <a-col :xs="24" :md="12">
                   <a-form-item :label="$t('Add_Part_From_Stock')">
-                    <a-select
-                      :value="null" :placeholder="$t('Search_product')"
+                    <ProductSearchSelect
+                      :warehouse-id="selectedWarehouseId"
+                      :params="partParams"
+                      stock-field="qte_sale"
+                      :placeholder="$t('Search_product')"
                       :disabled="!selectedWarehouseId"
-                      show-search option-filter-prop="label"
-                      :options="warehouseProducts.map(p => ({
-                        label: `${p.name} (${p.code} · stock: ${p.qte_sale})`,
-                        value: p.product_variant_id ? `${p.id}:${p.product_variant_id}` : String(p.id),
-                      }))"
-                      @select="onPickProduct"
+                      @pick="onPickProduct"
+                      @scan="onScanPart"
                     />
                   </a-form-item>
                 </a-col>
@@ -544,7 +542,7 @@
  *  - save POST service_jobs / PUT service_jobs/{id} with the flat form +
  *    checklist[] (category/item ids + names + is_completed) + items[]
  *  - parts picker GET get_Products_by_warehouse/{id}?stock=1&is_sale=1&
- *    product_service=1&product_combo=0
+ *    product_service=1&product_combo=0 + search/limit (ProductSearchSelect)
  *  - quote: approve_quote {approved_by} / decline_quote / create_quotation /
  *    service_quote_pdf/{id} blob
  *  - photos: GET/POST service_jobs/{id}/photos (multipart photos[]), DELETE
@@ -563,7 +561,9 @@ import {
   SafetyCertificateOutlined,
 } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
+import ProductSearchSelect from '../../components/ProductSearchSelect.vue';
 import http from '../../lib/http';
+import { lookupScan } from '../../lib/productSearch';
 import { uploadForm } from '../../lib/upload';
 import { useAuthStore } from '../../stores/auth';
 import { apiError } from '../../lib/apiError';
@@ -620,7 +620,8 @@ const checklistItems = ref([]);
 const checklistState = ref({});
 
 const selectedWarehouseId = ref(null);
-const warehouseProducts = ref([]);
+// Same filters the full list used; the picker adds search/limit.
+const partParams = { stock: 1, is_sale: 1, product_service: 1, product_combo: 0 };
 
 const photos = ref([]);
 const photoFileList = ref([]);
@@ -842,7 +843,6 @@ async function loadJobIfNeeded() {
   const warehouseId = job.warehouse_id || (firstWithWh ? firstWithWh.warehouse_id : null);
   if (warehouseId) {
     selectedWarehouseId.value = warehouseId;
-    await loadWarehouseProducts();
   }
 
   payments.value = data.payments || [];
@@ -856,31 +856,17 @@ async function loadJobIfNeeded() {
 }
 
 /* ---------- Items / parts ---------- */
-async function onWarehouseChange() {
-  warehouseProducts.value = [];
-  if (selectedWarehouseId.value) await loadWarehouseProducts();
-}
-async function loadWarehouseProducts() {
+// Enter on a typed/scanned code adds the part directly, like the invoice forms.
+async function onScanPart(code) {
   try {
-    const data = await http.get(`get_Products_by_warehouse/${selectedWarehouseId.value}`, {
-      stock: 1, is_sale: 1, product_service: 1, product_combo: 0,
-    });
-    warehouseProducts.value = (data || []).map(p => ({
-      id: p.id,
-      product_variant_id: p.product_variant_id,
-      name: p.name,
-      code: p.code,
-      qte_sale: p.qte_sale,
-      price: p.Net_price || p.price || 0,
-    }));
+    const hit = await lookupScan(selectedWarehouseId.value, partParams, code);
+    if (hit) onPickProduct(hit.product);
+    else message.warning(t('Product_Not_Found'));
   } catch (e) {
-    warehouseProducts.value = [];
+    message.error(apiError(e));
   }
 }
-function onPickProduct(value) {
-  const [pid, vid] = String(value).split(':');
-  const p = warehouseProducts.value.find(x =>
-    x.id === Number(pid) && (vid ? x.product_variant_id === Number(vid) : true));
+function onPickProduct(p) {
   if (!p) return;
   const row = {
     type: 'part',
@@ -889,7 +875,7 @@ function onPickProduct(value) {
     warehouse_id: selectedWarehouseId.value,
     description: p.name,
     quantity: 1,
-    unit_price: Number(p.price) || 0,
+    unit_price: Number(p.Net_price || p.price) || 0,
     discount: 0,
     discount_method: '1',
     tax_rate: 0,
