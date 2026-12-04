@@ -137,6 +137,27 @@ return new class extends Migration
         'Employee_Signature' => ['ar' => 'توقيع الموظف', 'en' => 'Employee signature'],
         'Manager_Signature' => ['ar' => 'توقيع المدير', 'en' => 'Manager signature'],
         'Payroll_From_Run_Hint' => ['ar' => 'اتصرف من مسير المرتبات، والتعديل من هناك بس', 'en' => 'Paid from a payroll run; it can only be changed there'],
+
+        // Sales targets
+        'Sales_Targets' => ['ar' => 'التارجت الشهري', 'en' => 'Sales targets'],
+        'New_Target' => ['ar' => 'تارجت جديد', 'en' => 'New target'],
+        'Targets_Hint' => ['ar' => 'التارجت بيتحسب على صافي المبيعات: من غير الضريبة والشحن، ومخصوم منه المرتجعات (نفس تقرير الأرباح). مكافأة التارجت بتنزل لوحدها في مسير المرتبات، والعمولات زي ما هي.', 'en' => 'Targets use net sales: no VAT or shipping, returns deducted (same as the profit report). The target bonus goes into the payroll run by itself; commissions are unchanged.'],
+        'Targets_Count' => ['ar' => 'عدد الأهداف', 'en' => 'Targets'],
+        'Targets_Reached' => ['ar' => 'وصلوا 100%', 'en' => 'Reached 100%'],
+        'Target_Not_Linked' => ['ar' => 'الموظف ده مش مربوط بحساب دخول، فمبيعاته مش بتتحسب. اربطه من بيانات الموظف.', 'en' => 'This employee has no login linked, so no sales are counted. Link one in the employee form.'],
+        'Target_For' => ['ar' => 'التارجت لـ', 'en' => 'Target for'],
+        'Target_Seller_Hint' => ['ar' => 'بتتحسب مبيعاته بحساب الدخول المربوط بيه، أو لما يكون هو المندوب على الفاتورة.', 'en' => 'Counted by the employee\'s linked login, or when they are the sales agent on the invoice.'],
+        'Target_Branch_Hint' => ['ar' => 'كل مبيعات الفرع. المكافأة بتتصرف لكل موظف في الفرع.', 'en' => 'All sales of the branch. The bonus is paid to every employee of the branch.'],
+        'Target_Amount' => ['ar' => 'مبلغ التارجت', 'en' => 'Target amount'],
+        'Target_Amount_Hint' => ['ar' => 'صافي المبيعات المطلوب في الشهر', 'en' => 'Net sales required in the month'],
+        'Target_Bonus_Rule' => ['ar' => 'مكافأة التارجت', 'en' => 'Target bonus rule'],
+        'Bonus_Threshold' => ['ar' => 'لما يوصل', 'en' => 'When reaching'],
+        'Bonus_Percent_Of_Sales' => ['ar' => '% من المبيعات', 'en' => '% of sales'],
+        'Target_Commission_Note' => ['ar' => 'المكافأة دي غير العمولة. لو البياع عليه عمولة، العمولة بتتصرف لوحدها من شاشة العمولات زي الأول.', 'en' => 'This bonus is separate from commission. A seller\'s commission is still paid on its own from the commissions screen.'],
+        'Achievement' => ['ar' => 'الإنجاز', 'en' => 'Achievement'],
+        'Percent_Of_Sales' => ['ar' => 'نسبة من المبيعات', 'en' => 'Percent of sales'],
+        'Target_Rule_Percent' => ['ar' => 'لما يوصل {threshold}% ← {value}% من المبيعات', 'en' => 'At {threshold}% → {value}% of sales'],
+        'Target_Rule_Fixed' => ['ar' => 'لما يوصل {threshold}% ← {value}', 'en' => 'At {threshold}% → {value}'],
     ];
 
     public function up(): void
