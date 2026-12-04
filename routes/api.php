@@ -1656,6 +1656,10 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     Route::post('hr/payroll-runs/{id}/pay', 'hrm\PayrollRunsController@pay')->whereNumber('id');
     Route::put('hr/payroll-lines/{id}', 'hrm\PayrollRunsController@updateLine')->whereNumber('id');
     Route::get('hr/payroll-lines/{id}/payslip', 'hrm\PayrollRunsController@payslip')->whereNumber('id');
+    Route::get('hr/targets', 'hrm\TargetsController@index');
+    Route::post('hr/targets', 'hrm\TargetsController@store');
+    Route::put('hr/targets/{id}', 'hrm\TargetsController@update')->whereNumber('id');
+    Route::delete('hr/targets/{id}', 'hrm\TargetsController@destroy')->whereNumber('id');
 
 });
 
