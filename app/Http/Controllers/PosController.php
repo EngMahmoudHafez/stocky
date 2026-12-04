@@ -143,6 +143,7 @@ class PosController extends BaseController
         $guard->assertWarehouse($request->user('api'), (int) $request->warehouse_id);
         $lines = array_values((array) $request->details);
         $guard->assertLinePrices($request->user('api'), $lines);
+        $auditOverrides = $guard->priceOverrides($lines);
         $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']));
         $orderInputs = [
             'discount' => $request->discount, 'discount_Method' => $request->input('discount_Method', '2'),
@@ -585,6 +586,9 @@ class PosController extends BaseController
 
         // ---------- AFTER COMMIT: commission (non-blocking) ----------
         app(\App\Services\CommissionService::class)->recalculateQuietly((int) $sale->id);
+        if ($auditOverrides) {
+            \App\Services\AuditLog::record('sale.price_override', $sale, ['meta' => ['lines' => $auditOverrides]]);
+        }
 
         // ---------- AFTER COMMIT: QBO sync (best effort, non-blocking) ----------
         $qboSync = 'skipped';

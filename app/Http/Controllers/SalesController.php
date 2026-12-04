@@ -6,6 +6,7 @@ use App\Mail\CustomEmail;
 use App\Services\BatchService;
 use App\Services\DocumentSequence;
 use App\Services\LoyaltyService;
+use App\Services\AuditLog;
 use App\Services\SaleGuard;
 use App\Services\SaleStock;
 use App\Services\SerialNumberService;
@@ -260,6 +261,7 @@ class SalesController extends BaseController
         $guard->assertWarehouse($request->user('api'), (int) $request->warehouse_id);
         $lines = array_values((array) $request->details);
         $guard->assertLinePrices($request->user('api'), $lines);
+        $auditOverrides = $guard->priceOverrides($lines);
         $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']));
         $calc = SaleGuard::totals($lines, [
             'discount' => $request->discount, 'discount_Method' => $request->input('discount_Method', '2'),
@@ -484,6 +486,9 @@ class SalesController extends BaseController
 
         // Commissions (reads the committed sale: paid_amount was written on another instance).
         app(\App\Services\CommissionService::class)->recalculateQuietly((int) $sale->id);
+        if ($auditOverrides) {
+            AuditLog::record('sale.price_override', $sale, ['meta' => ['lines' => $auditOverrides]]);
+        }
 
         // (at the very end of your store() method, after the transaction)
         $qboSync = 'skipped';
@@ -585,7 +590,10 @@ class SalesController extends BaseController
         $guard->assertWarehouse($request->user('api'), (int) $request->warehouse_id);
         $saved = Sale::findOrFail($id);
         $lines = array_values((array) $request->details);
-        $guard->assertLinePrices($request->user('api'), $lines, SaleDetail::where('sale_id', $id)->get()->toArray());
+        $savedLines = SaleDetail::where('sale_id', $id)->get()->toArray();
+        $guard->assertLinePrices($request->user('api'), $lines, $savedLines);
+        $auditBefore = $this->auditSnapshot((int) $id);
+        $auditOverrides = $guard->priceOverrides($lines, $savedLines);
         $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']), $saved);
         $calc = SaleGuard::totals($lines, [
             'discount' => $request->discount, 'discount_Method' => $request->input('discount_Method', '2'),
@@ -844,6 +852,12 @@ class SalesController extends BaseController
             $qboSync = 'failed';
         }
 
+        // Phase 4 – W2-A: audit log (what changed, manual prices).
+        AuditLog::record('sale.update', Sale::find($sale->id), AuditLog::diff($auditBefore, $this->auditSnapshot((int) $sale->id)));
+        if ($auditOverrides) {
+            AuditLog::record('sale.price_override', Sale::find($sale->id), ['meta' => ['lines' => $auditOverrides]]);
+        }
+
         return response()->json([
             'success' => true,
             'sale_id' => $sale->id,
@@ -858,6 +872,7 @@ class SalesController extends BaseController
         $this->authorizeForUser($request->user('api'), 'delete', \App\Models\Sale::class);
         app(\App\Services\CashRegisterService::class)->assertSaleMutable((int) $id);
         \App\Models\SaleExchange::assertSaleMutable((int) $id);
+        $auditBefore = $this->auditSnapshot((int) $id);
 
         // We’ll capture QBO identifiers before deletion so we can sync after commit
         $qboInfo = [
@@ -1004,6 +1019,8 @@ class SalesController extends BaseController
             $qboSync = 'failed';
         }
 
+        AuditLog::record('sale.delete', ['sale', (int) $id], ['before' => $auditBefore, 'warehouse_id' => $auditBefore['warehouse_id'] ?? null, 'ref' => $auditBefore['Ref'] ?? null]);
+
         return response()->json(['success' => true, 'qbo_sync' => $qboSync]);
     }
 
@@ -1013,6 +1030,7 @@ class SalesController extends BaseController
     {
 
         $this->authorizeForUser($request->user('api'), 'delete', Sale::class);
+        $auditBefore = collect((array) $request->selectedIds)->mapWithKeys(fn ($saleId) => [(int) $saleId => $this->auditSnapshot((int) $saleId)])->all();
 
         \DB::transaction(function () use ($request) {
             $user = Auth::user();
@@ -1105,8 +1123,30 @@ class SalesController extends BaseController
         }, 10);
 
         app(\App\Services\CommissionService::class)->recalculateQuietly(...array_map('intval', (array) $request->selectedIds));
+        foreach ($auditBefore as $saleId => $before) {
+            AuditLog::record('sale.delete', ['sale', $saleId], ['before' => $before, 'warehouse_id' => $before['warehouse_id'] ?? null, 'ref' => $before['Ref'] ?? null]);
+        }
 
         return response()->json(['success' => true]);
+    }
+
+    /** Phase 4 – W2-A: the sale as the audit log shows it (header + lines). */
+    private function auditSnapshot(int $saleId): array
+    {
+        $sale = Sale::find($saleId);
+        if (! $sale) {
+            return [];
+        }
+        $lines = SaleDetail::where('sale_id', $saleId)->orderBy('id')->get()
+            ->map(fn ($d) => $d->product_id.':'.($d->product_variant_id ?? 0).' × '.(float) $d->quantity.' @ '.(float) $d->price.($d->discount > 0 ? ' -'.(float) $d->discount.($d->discount_method === '1' ? '%' : '') : ''))
+            ->all();
+
+        return [
+            'Ref' => $sale->Ref, 'client_id' => (int) $sale->client_id, 'warehouse_id' => (int) $sale->warehouse_id,
+            'statut' => $sale->statut, 'GrandTotal' => (float) $sale->GrandTotal, 'paid_amount' => (float) $sale->paid_amount,
+            'discount' => (float) $sale->discount, 'discount_Method' => (string) $sale->discount_Method,
+            'tax_rate' => (float) $sale->tax_rate, 'shipping' => (float) $sale->shipping, 'lines' => $lines,
+        ];
     }
 
     // ---------------- Get Details Sale-----------------\\

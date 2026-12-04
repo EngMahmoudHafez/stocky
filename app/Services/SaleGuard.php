@@ -287,6 +287,37 @@ final class SaleGuard
         }
     }
 
+    /**
+     * Phase 4 – W2-A: lines sold at a price that is none of the catalogue
+     * prices (retail, wholesale, pack, minimum) — a manual price override,
+     * for the audit log. Lines unchanged from the edited document are skipped.
+     *
+     * @return array<int, array{product_id:int, variant_id:?int, name:string, price:float, catalogue:float}>
+     */
+    public function priceOverrides(array $lines, array $existing = []): array
+    {
+        $out = [];
+        foreach ($lines as $line) {
+            $product = Product::find((int) ($line['product_id'] ?? 0));
+            if (! $product || $this->matchesExisting($line, $existing)) {
+                continue;
+            }
+            $variantId = SaleStock::variantId($line['product_variant_id'] ?? null);
+            $variant = $variantId ? ProductVariant::where('product_id', $product->id)->find($variantId) : null;
+            $prices = $this->cataloguePrices($line, $product, $variant);
+            $price = (float) ($line['Unit_price'] ?? 0);
+            if (! collect($prices)->contains(fn ($p) => abs($p - $price) <= self::TOLERANCE)) {
+                $out[] = [
+                    'product_id' => (int) $product->id, 'variant_id' => $variantId,
+                    'name' => $variant ? "{$product->name} ({$variant->name})" : (string) $product->name,
+                    'price' => $price, 'catalogue' => (float) $prices[0],
+                ];
+            }
+        }
+
+        return $out;
+    }
+
     // ----------------------------------------------------------------- helpers
 
     /** Retail, wholesale and selected-pack prices for the line's unit. */

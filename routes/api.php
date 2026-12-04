@@ -1634,6 +1634,7 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     // Phase 4 – W2-A (sales features)
     Route::post('pos/exchange/preview', 'PosController@exchangePreview');
     Route::post('pos/exchange', 'PosController@exchange');
+    Route::get('audit-logs', 'AuditLogController@index');
 
 });
 

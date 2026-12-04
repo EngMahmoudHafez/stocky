@@ -23,4 +23,5 @@ return [
     'exchange_locked' => 'This document is part of an exchange and cannot be edited or deleted on its own.',
     'exchange_failed' => 'The exchange could not be saved. Please try again.',
     'exchange_note' => 'Exchange from sale :ref — reason: :reason',
+    'audit_forbidden' => 'You are not allowed to view the activity log.',
 ];

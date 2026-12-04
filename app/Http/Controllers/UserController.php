@@ -471,6 +471,10 @@ class UserController extends BaseController
             User::whereId($id)->update([
                 'statut' => $request['statut'],
             ]);
+            // Phase 4 – W2-A: «سجل العمليات».
+            \App\Services\AuditLog::record($request['statut'] ? 'user.activate' : 'user.deactivate', ['user', (int) $id], [
+                'after' => ['statut' => (int) $request['statut'], 'username' => User::whereKey($id)->value('username')],
+            ]);
 
             return response()->json([
                 'success' => true,

@@ -292,6 +292,7 @@ class SalesReturnController extends BaseController
         }, 10);
 
         $this->recalculateCommission([(int) $order->id]);
+        \App\Services\AuditLog::record('sale_return.create', $order, ['after' => ['sale_id' => $order->sale_id, 'GrandTotal' => (float) $order->GrandTotal, 'lines' => count($lines)]]);
 
         // id + server total: the POS refunds exactly this amount.
         return response()->json(['success' => true, 'id' => $order->id, 'GrandTotal' => (float) $order->GrandTotal]);
@@ -305,6 +306,7 @@ class SalesReturnController extends BaseController
         $this->authorizeForUser($request->user('api'), 'update', SaleReturn::class);
         app(\App\Services\CashRegisterService::class)->assertReturnMutable((int) $id);
         \App\Models\SaleExchange::assertReturnMutable((int) $id);
+        $auditBefore = SaleReturn::find($id)?->only(['Ref', 'warehouse_id', 'GrandTotal', 'statut', 'discount', 'shipping']) ?? [];
 
         request()->validate([
             'details' => 'required|array|min:1',
@@ -479,6 +481,8 @@ class SalesReturnController extends BaseController
         }, 10);
 
         $this->recalculateCommission([(int) $id]);
+        $saleReturn = SaleReturn::find($id);
+        \App\Services\AuditLog::record('sale_return.update', $saleReturn, \App\Services\AuditLog::diff($auditBefore, $saleReturn?->only(array_keys($auditBefore)) ?? []));
 
         return response()->json(['success' => true]);
     }
@@ -490,6 +494,7 @@ class SalesReturnController extends BaseController
         $this->authorizeForUser($request->user('api'), 'delete', SaleReturn::class);
         app(\App\Services\CashRegisterService::class)->assertReturnMutable((int) $id);
         \App\Models\SaleExchange::assertReturnMutable((int) $id);
+        $auditBefore = SaleReturn::find($id)?->only(['Ref', 'sale_id', 'warehouse_id', 'GrandTotal', 'paid_amount', 'statut']) ?? [];
 
         \DB::transaction(function () use ($id, $request) {
             $user = Auth::user();
@@ -564,6 +569,7 @@ class SalesReturnController extends BaseController
         }, 10);
 
         $this->recalculateCommission([(int) $id]);
+        \App\Services\AuditLog::record('sale_return.delete', ['sale_return', (int) $id], ['before' => $auditBefore, 'warehouse_id' => $auditBefore['warehouse_id'] ?? null, 'ref' => $auditBefore['Ref'] ?? null]);
 
         return response()->json(['success' => true]);
     }

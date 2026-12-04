@@ -1516,6 +1516,11 @@ export const PERMISSION_GROUPS = [
                 "v": "exchange_credit",
                 "l": "exchange_credit",
                 "f": "Exchange difference as customer credit"
+            },
+            {
+                "v": "audit_log_view",
+                "l": "Audit_Log",
+                "f": "Activity log"
             }
         ]
     }

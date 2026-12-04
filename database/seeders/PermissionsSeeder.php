@@ -1297,7 +1297,7 @@ class PermissionsSeeder extends Seeder
         }
 
         // Phase 4 – W2-A (sales features): exchange credit, discount approval, audit log.
-        foreach (['exchange_credit'] as $name) {
+        foreach (['exchange_credit', 'audit_log_view'] as $name) {
             if (! DB::table('permissions')->where('name', $name)->exists()) {
                 DB::table('permissions')->insert(['name' => $name]);
             }

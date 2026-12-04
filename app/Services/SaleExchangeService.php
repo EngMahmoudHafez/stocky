@@ -104,6 +104,7 @@ final class SaleExchangeService
         $sale0 = $this->originalSale($user, (int) $input['original_sale_id'], $warehouseId, false);
         $clientId = (int) $sale0->client_id;
         $this->guard->assertLinePrices($user, $newLines);
+        $overrides = $this->guard->priceOverrides($newLines);
         $this->guard->assertOrderAdjustments($user, $input);
         $orderInputs = [
             'discount' => $input['discount'] ?? 0, 'discount_Method' => $input['discount_Method'] ?? '2',
@@ -260,6 +261,14 @@ final class SaleExchangeService
         }
 
         app(CommissionService::class)->recalculateQuietly($exchange->original_sale_id, $exchange->new_sale_id);
+        if ($exchange->wasRecentlyCreated) {
+            AuditLog::record('exchange.create', $exchange, ['ref' => Sale::whereKey($exchange->new_sale_id)->value('Ref'), 'after' => $exchange->only([
+                'original_sale_id', 'sale_return_id', 'new_sale_id', 'return_total', 'sale_total', 'difference', 'paid_now', 'refunded_now', 'settlement', 'reason', 'approved_by',
+            ])]);
+            if ($overrides) {
+                AuditLog::record('sale.price_override', Sale::find($exchange->new_sale_id), ['meta' => ['lines' => $overrides]]);
+            }
+        }
 
         return $exchange;
     }

@@ -154,6 +154,7 @@ class AdjustmentController extends BaseController
             $stock = new StockBatch('adjustment', $order->id);
             $this->addAdjustmentStock($stock, (int) $order->warehouse_id, $persistedDetails, +1);
             $stock->apply(['reason' => 'create']);
+            \App\Services\AuditLog::record('adjustment.create', $order, ['after' => ['notes' => $order->notes, 'lines' => array_map(fn ($l) => ($l['type'] ?? '').' '.$l['product_id'].':'.($l['product_variant_id'] ?? 0).' × '.$l['quantity'], array_values((array) $data))]]);
 
             // Pharmacy: apply per-batch movements alongside the warehouse-stock changes
             // we just made above so the per-batch ledger stays in sync.
@@ -352,6 +353,7 @@ class AdjustmentController extends BaseController
             $stock = new StockBatch('adjustment', (int) $id);
             $this->addAdjustmentStock($stock, (int) $current_adjustment->warehouse_id, $old_adjustment_details, -1);
             $stock->apply(['reason' => 'delete']);
+            \App\Services\AuditLog::record('adjustment.delete', $current_adjustment, ['before' => ['lines' => $old_adjustment_details->map(fn ($l) => $l->type.' '.$l->product_id.':'.($l->product_variant_id ?? 0).' × '.(float) $l->quantity)->all()]]);
 
             $current_adjustment->details()->delete();
 

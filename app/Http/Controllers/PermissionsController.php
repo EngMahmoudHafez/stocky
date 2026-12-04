@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Permission;
 use App\Models\Role;
+use App\Services\AuditLog;
 use App\utils\helpers;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -81,6 +82,9 @@ class PermissionsController extends BaseController
 
                 $role->permissions()->attach($data);
 
+                // Phase 4 – W2-A: role changes go to «سجل العمليات».
+                AuditLog::record('role.create', $role, ['after' => ['name' => $role->name, 'permissions' => array_values((array) $permissions)]]);
+
             }, 10);
 
             return response()->json(['success' => true]);
@@ -117,6 +121,13 @@ class PermissionsController extends BaseController
 
             \DB::transaction(function () use ($request, $id) {
 
+                $auditRole = Role::find($id);
+                $auditBefore = [
+                    'name' => $auditRole?->name,
+                    'description' => $auditRole?->description,
+                    'permissions' => $auditRole ? $auditRole->permissions()->pluck('name')->sort()->values()->all() : [],
+                ];
+
                 Role::whereId($id)->update($request['role']);
 
                 $role = Role::findOrFail($id);
@@ -131,6 +142,16 @@ class PermissionsController extends BaseController
                 }
 
                 $role->permissions()->attach($data);
+
+                $afterPermissions = collect((array) $permissions)->sort()->values()->all();
+                AuditLog::record('role.update', $role, [
+                    'before' => ['name' => $auditBefore['name'], 'description' => $auditBefore['description']],
+                    'after' => ['name' => $role->name, 'description' => $role->description],
+                    'meta' => [
+                        'added' => array_values(array_diff($afterPermissions, $auditBefore['permissions'])),
+                        'removed' => array_values(array_diff($auditBefore['permissions'], $afterPermissions)),
+                    ],
+                ]);
 
             }, 10);
 
@@ -155,6 +176,7 @@ class PermissionsController extends BaseController
         Role::whereId($id)->update([
             'deleted_at' => Carbon::now(),
         ]);
+        AuditLog::record('role.delete', ['role', (int) $id], ['before' => ['name' => Role::whereKey($id)->value('name')]]);
 
         return response()->json(['success' => true]);
     }
@@ -171,6 +193,7 @@ class PermissionsController extends BaseController
             Role::whereId($role_id)->update([
                 'deleted_at' => Carbon::now(),
             ]);
+            AuditLog::record('role.delete', ['role', (int) $role_id], ['before' => ['name' => Role::whereKey($role_id)->value('name')]]);
         }
 
         return response()->json(['success' => true]);

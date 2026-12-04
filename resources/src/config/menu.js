@@ -910,6 +910,17 @@ export const MENU = [
     },
 ];
 
+// Phase 4 – W2-A (sales features): «سجل العمليات» under Settings, added
+// here in one place so the big lists above stay untouched.
+MIGRATED_ROUTES['/app/audit_log'] = '/audit-log';
+{
+    const settings = MENU.find(group => group.key === 'settings');
+    if (settings) {
+        settings.permissions.push('audit_log_view');
+        settings.children.push({ label: 'Audit_Log', to: '/app/audit_log', permissions: ['audit_log_view'] });
+    }
+}
+
 /** Where a legacy sidebar path should actually go. */
 export function resolveTarget(to) {
     if (!to) return null;
