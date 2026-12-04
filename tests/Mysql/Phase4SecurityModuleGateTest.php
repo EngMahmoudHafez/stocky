@@ -60,7 +60,7 @@ class Phase4SecurityModuleGateTest extends MysqlTestCase
     public function test_every_gated_prefix_belongs_to_a_toggleable_module(): void
     {
         $toggleable = file_get_contents(base_path('resources/src/config/modules.js'));
-        foreach (array_unique(config('modules.gated_api_prefixes')) as $key) {
+        foreach (array_unique(config('module_gate.gated_api_prefixes')) as $key) {
             $this->assertStringContainsString("key: '{$key}'", $toggleable, $key);
         }
     }

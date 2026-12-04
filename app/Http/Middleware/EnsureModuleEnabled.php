@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * 403 for the API of a module the admin switched off (settings.module_flags,
  * same flags the SPA uses to hide it). Only the prefixes listed in
- * config/modules.php are checked; every other route passes untouched, and
+ * config/module_gate.php are checked; every other route passes untouched, and
  * the settings row is read only when a listed prefix matches.
  */
 class EnsureModuleEnabled
@@ -23,7 +23,7 @@ class EnsureModuleEnabled
             return $next($request);
         }
 
-        $module = config('modules.gated_api_prefixes', [])[$segments[1]] ?? null;
+        $module = config('module_gate.gated_api_prefixes', [])[$segments[1]] ?? null;
         if ($module !== null && ! $this->enabled($module)) {
             return response()->json([
                 'success' => false,

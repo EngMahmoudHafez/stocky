@@ -69,7 +69,7 @@ class Kernel extends HttpKernel
 
         'api' => [
             \App\Http\Middleware\SetApiLocale::class,
-            // 403 for the API of modules switched off in System Settings (config/modules.php).
+            // 403 for the API of modules switched off in System Settings (config/module_gate.php).
             \App\Http\Middleware\EnsureModuleEnabled::class,
             // 'throttle:api',
             \Illuminate\Routing\Middleware\SubstituteBindings::class,
