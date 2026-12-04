@@ -1,6 +1,6 @@
 import { watch } from 'vue';
 import { createRouter, createWebHistory } from 'vue-router';
-import { i18n } from '../i18n';
+import { i18n, messagesVersion, tLoose } from '../i18n';
 import { useAuthStore } from '../stores/auth';
 import { moduleKeyForPath } from '../config/modules';
 import { featureKeyForPath, hasPlanFeature } from '../lib/saasAccess';
@@ -780,7 +780,7 @@ const router = createRouter({
 function applyDocumentTitle(route) {
     const key = route && route.meta && route.meta.title;
     if (!key) return;
-    const title = i18n.global.t(key);
+    const title = tLoose(key);
     const suffix = window.__PAGE_TITLE_SUFFIX__ || '';
     document.title = suffix ? `${title} — ${suffix}` : title;
 }
@@ -831,13 +831,19 @@ router.beforeEach(async to => {
 
 // Covers both the guard and the lazy chunk load (afterEach fires only once the
 // chunk resolved). onError catches failed chunks/guards so the bar never hangs.
-router.afterEach(() => progressDone());
+// Re-title once the route is final: on first load the translations usually land
+// while the guard is still awaiting auth, when currentRoute is still the empty
+// start route and the locale watcher below has nothing to title.
+router.afterEach(to => {
+    progressDone();
+    applyDocumentTitle(to);
+});
 router.onError(() => progressDone());
 
 // Translations load asynchronously (and the user can switch language), so
 // re-title the current page whenever the active locale or its messages change.
 watch(
-    () => [i18n.global.locale.value, Object.keys(i18n.global.getLocaleMessage(i18n.global.locale.value) || {}).length],
+    () => [i18n.global.locale.value, messagesVersion.value],
     () => applyDocumentTitle(router.currentRoute.value),
 );
 
