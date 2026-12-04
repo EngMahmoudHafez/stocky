@@ -1638,6 +1638,14 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     Route::get('hr/me', 'hrm\SelfServiceController@profile');
     Route::post('hr/me/clock', 'hrm\SelfServiceController@clock')->middleware('throttle:20,1');
     Route::get('hr/me/attendance', 'hrm\SelfServiceController@attendance');
+    Route::get('hr/advances', 'hrm\AdvancesController@index');
+    Route::post('hr/advances', 'hrm\AdvancesController@store');
+    Route::get('hr/advances/{id}', 'hrm\AdvancesController@show')->whereNumber('id');
+    Route::delete('hr/advances/{id}', 'hrm\AdvancesController@destroy')->whereNumber('id');
+    Route::get('hr/adjustments', 'hrm\AdjustmentsController@index');
+    Route::post('hr/adjustments', 'hrm\AdjustmentsController@store');
+    Route::put('hr/adjustments/{id}', 'hrm\AdjustmentsController@update')->whereNumber('id');
+    Route::delete('hr/adjustments/{id}', 'hrm\AdjustmentsController@destroy')->whereNumber('id');
 
 });
 
