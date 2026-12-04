@@ -1388,8 +1388,10 @@ class PosController extends BaseController
 
         $data = [];
 
+        // Eager-loaded / bulk-loaded below: the loop used to run two queries
+        // per stock row (variant lookup + lazy productVariant).
         $product_warehouse_query = product_warehouse::where('warehouse_id', $request->warehouse_id)
-            ->with('product', 'product.unitSale')
+            ->with('product', 'product.unitSale', 'productVariant')
             ->where('deleted_at', '=', null)
             ->where(function ($query) use ($request) {
                 return $query->whereHas('product', function ($q) {
@@ -1438,6 +1440,12 @@ class PosController extends BaseController
 
         $product_warehouse_data = $product_warehouse_query->get();
 
+        // Live (not soft-deleted) variants of the listed rows, one query.
+        $variantsById = ProductVariant::whereIn('id', $product_warehouse_data->pluck('product_variant_id')->filter()->unique()->values())
+            ->where('deleted_at', null)
+            ->get()
+            ->keyBy('id');
+
         // Multi-Pack Selling: preload active packs (one query) when the feature
         // is enabled, keyed per (product, variant) — "productId:variantId" with 0
         // for the no-variant scope. Empty map otherwise, so POS is unchanged.
@@ -1466,10 +1474,11 @@ class PosController extends BaseController
 
         foreach ($product_warehouse_data as $product_warehouse) {
             if ($product_warehouse->product_variant_id) {
-                $productsVariants = ProductVariant::where('product_id', $product_warehouse->product_id)
-                    ->where('id', $product_warehouse->product_variant_id)
-                    ->where('deleted_at', null)
-                    ->first();
+                $productsVariants = $variantsById->get($product_warehouse->product_variant_id);
+                if (! $productsVariants || (int) $productsVariants->product_id !== (int) $product_warehouse->product_id) {
+                    // Stock row of a deleted variant: used to crash the whole list.
+                    continue;
+                }
 
                 $item['product_variant_id'] = $product_warehouse->product_variant_id;
                 $item['Variant'] = '['.$productsVariants->name.']'.$product_warehouse['product']->name;
