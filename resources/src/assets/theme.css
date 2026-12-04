@@ -146,3 +146,16 @@ label.filter-label {
     min-width: 40px;
   }
 }
+
+/* Printing any page hides the app chrome. This rule used to live only in the
+   detail pages (SaleDetails, PurchaseDetails, QuotationDetails, HrPayslip,
+   return invoices) as :global(), and reached every page only because all CSS
+   shipped as one file. Now that page CSS loads with its page, it lives here so
+   printing from any page still behaves the same. */
+@media print {
+  .ant-layout-sider,
+  .ant-layout-header,
+  .page-header {
+    display: none !important;
+  }
+}

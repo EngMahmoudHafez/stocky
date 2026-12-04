@@ -49,7 +49,14 @@ export default defineConfig({
         // each config leaves the others' output in place (emptyOutDir: false).
         outDir: resolve(__dirname, 'public/js'),
         emptyOutDir: false,
-        cssCodeSplit: false,
+        // Page CSS loads with its page chunk; /next links only the entry's CSS
+        // (next.blade.php reads manifest `css` of the entry). With one merged
+        // file every page paid for the POS legacy Bootstrap + skin (~780 kB)
+        // and its Google Fonts @import. Anything that must apply on EVERY page
+        // belongs in assets/theme.css or another entry import — not in a
+        // page's :global()/unscoped style, which now only exists once that
+        // page has been visited.
+        cssCodeSplit: true,
         manifest: true,
         rollupOptions: {
             input: resolve(__dirname, 'resources/src/main.js'),
