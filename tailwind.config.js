@@ -12,6 +12,7 @@ module.exports = {
     './resources/views/store/**/*.blade.php',
     './resources/views/layouts/store.blade.php',
     './resources/src/storefront.js',
+    './resources/src/storefront/**/*.js',
     './resources/views/components/store/**/*.blade.php',
   ],
 

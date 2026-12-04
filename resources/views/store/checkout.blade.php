@@ -576,6 +576,19 @@
     return { product_id: pid, product_variant_id: pvid };
   }
 
+  // Server unit prices from the last quote, keyed like the quote's `lines[].key`
+  // ("productId" or "productId:variantId"). Customer-tier prices can differ from
+  // the list price stored in the cart; the lines must add up to the server subtotal.
+  var serverPrices = {};
+  function lineKey(it){
+    var ids = extractIds(it);
+    return ids.product_variant_id != null ? (ids.product_id + ':' + ids.product_variant_id) : String(ids.product_id);
+  }
+  function unitPrice(it){
+    var p = serverPrices[lineKey(it)];
+    return (p != null && !isNaN(Number(p))) ? Number(p) : (Number(it.price) || 0);
+  }
+
   var listEl   = document.getElementById('summary-list');
   var emptyEl  = document.getElementById('summary-empty');
   var subEl    = document.getElementById('sum-subtotal');
@@ -611,6 +624,12 @@
   }
 
   function render(){
+    renderLines();
+    // Pull authoritative subtotal/tax/shipping/total (and shipping methods) from the server.
+    if ((getCart().items || []).length) refreshQuote();
+  }
+
+  function renderLines(){
     var cart = getCart();
 
     if (!cart.items || !cart.items.length){
@@ -644,9 +663,9 @@
           '<div class="text-sm font-semibold text-fg-primary leading-snug line-clamp-2" title="'+ esc(it.name||'') +'">'+ esc(it.name||'') +'</div>' +
           variantBadge +
           preorderBadge +
-          '<div class="text-xs text-fg-muted mt-1 tabular-nums">'+ fmt(it.price) +'</div>' +
+          '<div class="text-xs text-fg-muted mt-1 tabular-nums">'+ fmt(unitPrice(it)) +'</div>' +
         '</div>' +
-        '<div class="js-line text-sm">'+ fmt((Number(it.price)||0)*(Number(it.qty)||0)) +'</div>' +
+        '<div class="js-line text-sm">'+ fmt(unitPrice(it)*(Number(it.qty)||0)) +'</div>' +
         '<div class="co-actions">' +
           '<div class="qty-stepper">' +
             '<button class="js-dec" type="button" aria-label="'+ T_DECR +'">−</button>' +
@@ -661,12 +680,9 @@
       listEl.appendChild(row);
     });
 
-    var sub = cart.items.reduce(function(a,i){ return a + (Number(i.price)||0)*(Number(i.qty)||0); }, 0);
+    var sub = cart.items.reduce(function(a,i){ return a + unitPrice(i)*(Number(i.qty)||0); }, 0);
     subEl.textContent   = fmt(sub);
     grandEl.textContent = fmt(sub);
-
-    // Pull authoritative subtotal/tax/shipping/total (and shipping methods) from the server.
-    refreshQuote();
   }
 
   listEl.addEventListener('click', function(e){
@@ -840,6 +856,17 @@
     })
     .then(function(res){ return res.json().then(function(d){ if(!res.ok) throw d; return d; }); })
     .then(function(data){
+      // Per-line server prices (tier prices): show them on the lines and write them
+      // back to the stored cart so the mini cart / receipt agree. setPrices only
+      // saves (-> cart:changed -> render -> one more quote) when a price changed.
+      if (Array.isArray(data.lines)) {
+        serverPrices = {};
+        data.lines.forEach(function(l){ if (l && l.key != null) serverPrices[String(l.key)] = Number(l.price); });
+        var byId = {};
+        (getCart().items || []).forEach(function(it){ var k = lineKey(it); if (k in serverPrices) byId[String(it.id)] = serverPrices[k]; });
+        if (window.CartLS && typeof window.CartLS.setPrices === 'function') window.CartLS.setPrices(byId);
+        else renderLines();
+      }
       if (shipSection) shipSection.classList.toggle('hidden', !data.shipping_required);
       if (shipDivider) shipDivider.style.display = data.shipping_required ? '' : 'none';
       renderShippingMethods(data.shipping_methods || []);

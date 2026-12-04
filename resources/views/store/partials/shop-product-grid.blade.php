@@ -68,9 +68,9 @@
       <nav aria-label="Product pagination">
         <ul class="flex flex-wrap items-center justify-center gap-1.5">
           @if ($products->onFirstPage())
-            <li><span class="{{ $pgDisabled }}" aria-disabled="true"><x-store.icon name="chevron-left" class="w-4 h-4 rtl:rotate-180" /></span></li>
+            <li><span class="{{ $pgDisabled }}" aria-disabled="true" aria-label="{{ __('messages.Previous') }}"><x-store.icon name="chevron-left" class="w-4 h-4 rtl:rotate-180" /></span></li>
           @else
-            <li><a class="{{ $pgIdle }}" rel="prev" href="{{ $products->previousPageUrl() }}"><x-store.icon name="chevron-left" class="w-4 h-4 rtl:rotate-180" /></a></li>
+            <li><a class="{{ $pgIdle }}" rel="prev" href="{{ $products->previousPageUrl() }}" aria-label="{{ __('messages.Previous') }}"><x-store.icon name="chevron-left" class="w-4 h-4 rtl:rotate-180" /></a></li>
           @endif
           @php
             $current = $products->currentPage();
@@ -91,9 +91,9 @@
             @php $prev = $page; @endphp
           @endforeach
           @if ($products->hasMorePages())
-            <li><a class="{{ $pgIdle }}" rel="next" href="{{ $products->nextPageUrl() }}"><x-store.icon name="chevron-right" class="w-4 h-4 rtl:rotate-180" /></a></li>
+            <li><a class="{{ $pgIdle }}" rel="next" href="{{ $products->nextPageUrl() }}" aria-label="{{ __('messages.Next') }}"><x-store.icon name="chevron-right" class="w-4 h-4 rtl:rotate-180" /></a></li>
           @else
-            <li><span class="{{ $pgDisabled }}" aria-disabled="true"><x-store.icon name="chevron-right" class="w-4 h-4 rtl:rotate-180" /></span></li>
+            <li><span class="{{ $pgDisabled }}" aria-disabled="true" aria-label="{{ __('messages.Next') }}"><x-store.icon name="chevron-right" class="w-4 h-4 rtl:rotate-180" /></span></li>
           @endif
         </ul>
       </nav>

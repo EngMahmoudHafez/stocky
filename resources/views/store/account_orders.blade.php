@@ -177,20 +177,23 @@
     pager.innerHTML = '';
     if (pages <= 1) return;
 
-    const make = (p, label, active=false, disabled=false) => {
+    const make = (p, label, active=false, disabled=false, ariaLabel=null) => {
       const li = document.createElement('li');
       const a = document.createElement('a');
       a.className = 'page-link' + (active ? ' active is-active' : '') + (disabled ? ' disabled is-disabled' : '');
       a.href = '#';
       a.textContent = label;
+      if (ariaLabel) a.setAttribute('aria-label', ariaLabel);
+      if (active) a.setAttribute('aria-current', 'page');
+      if (disabled) a.setAttribute('aria-disabled', 'true');
       a.addEventListener('click', (e) => { e.preventDefault(); if (!disabled && !active) load(p); });
       li.appendChild(a);
       pager.appendChild(li);
     };
 
-    make(Math.max(1, page - 1), '‹', false, page === 1);
+    make(Math.max(1, page - 1), '‹', false, page === 1, @json(__('messages.Previous')));
     for (let i = 1; i <= pages; i++) make(i, String(i), i === page, false);
-    make(Math.min(pages, page + 1), '›', false, page === pages);
+    make(Math.min(pages, page + 1), '›', false, page === pages, @json(__('messages.Next')));
   }
 
   async function load(page = 1){

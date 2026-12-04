@@ -13,6 +13,8 @@ import collapse from '@alpinejs/collapse';
 // Tailwind styles are compiled together with this entry by the Vite storefront
 // build (vite.storefront.config.js) -> public/css/storefront.css.
 import '../css/storefront.css';
+import { initCatalog } from './storefront/catalog';
+import { initQuoteRequest, initCookieConsent, initPopups } from './storefront/overlays';
 
 /* ----------------------------------------------------------------------------
  * Theme controller — dark-first with user toggle, persisted to localStorage.
@@ -182,6 +184,23 @@ window.fmtMoney = fmtMoney;
       c.items = c.items.filter((i) => String(i.id) !== String(id));
       save(calc(c));
       return c;
+    },
+    // Apply server-quoted unit prices ({lineId: price}, e.g. customer-tier
+    // prices from the checkout quote). Saves (and emits cart:changed) only when
+    // a price actually differs, so quote -> setPrices -> re-quote settles.
+    setPrices(prices) {
+      const c = load();
+      let changed = false;
+      c.items.forEach((it) => {
+        const p = prices ? prices[String(it.id)] : undefined;
+        if (p == null || isNaN(Number(p))) return;
+        if (Math.abs((Number(it.price) || 0) - Number(p)) > 0.0001) {
+          it.price = Number(p);
+          changed = true;
+        }
+      });
+      if (changed) save(calc(c));
+      return changed;
     },
     clear() {
       const base = load();
@@ -476,6 +495,18 @@ Alpine.data('sidebarMenu', () => ({
   is(id) { return this.open === id; },
   toggle(id) { this.open = this.open === id ? null : id; },
 }));
+
+/* ----------------------------------------------------------------------------
+ * Page behaviours that used to be inline <script>s in Blade partials (quick
+ * view / variant picker / wishlist / newsletter, quote request, cookie consent,
+ * marketing popups). The bundle is deferred, so the DOM is fully parsed here.
+ * They run before Alpine.start() so an Alpine error cannot stop them (none
+ * needs Alpine until a click). Each init is gated on its partial's markup /
+ * config and isolated, so one failure cannot take the others down.
+ * -------------------------------------------------------------------------- */
+[initCatalog, initQuoteRequest, initCookieConsent, initPopups].forEach((init) => {
+  try { init(); } catch (e) { console.error(e); }
+});
 
 /* ----------------------------------------------------------------------------
  * Alpine plugins + start

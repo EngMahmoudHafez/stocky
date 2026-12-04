@@ -1157,3 +1157,58 @@
 /* Soft accent tints (bg-accent-500/10 chips, icon circles) vanish on the dark page with a dark store colour. */
 .dark .bg-accent-500\/10:not([class*="dark:bg-"]),
 .dark .bg-accent-500\/15:not([class*="dark:bg-"]) { background-color: rgb(var(--color-accent-fg) / .14); }
+
+/* ---------------------------------------------------------------------------
+ * Overlay + wishlist styles that used to be inline <style> blocks in Blade
+ * partials (sent with every page): wishlist active state (home-modals-scripts),
+ * the "Request a Quotation" modal (quote-request) and the marketing popups
+ * (popups). Unlayered and last so they keep their old "after the stylesheet"
+ * precedence; behaviour lives in resources/src/storefront/.
+ * ------------------------------------------------------------------------ */
+.js-wishlist-toggle.is-wishlisted { color: rgb(var(--color-danger)); border-color: rgb(var(--color-danger) / .45); }
+.js-wishlist-toggle.is-wishlisted svg { fill: rgb(var(--color-danger)); stroke: rgb(var(--color-danger)); }
+.product-action-btn.js-wishlist-toggle.is-wishlisted { color: rgb(var(--color-danger)); }
+/* Keep a saved heart visible on cards even without hover. */
+.product-card .product-actions:has(.js-wishlist-toggle.is-wishlisted) { opacity: 1; transform: none; }
+
+.qr-root { position: fixed; inset: 0; z-index: 10045; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+.qr-root.hidden { display: none; }
+.qr-overlay { position: absolute; inset: 0; background: rgb(0 0 0 / .55); backdrop-filter: blur(4px); }
+.qr-card { position: relative; z-index: 1; width: 100%; max-width: 460px; max-height: 90vh; overflow: auto;
+  background: rgb(var(--color-bg-elevated)); color: rgb(var(--color-fg-primary));
+  border: 1px solid rgb(var(--color-border-subtle)); border-radius: 28px; box-shadow: var(--shadow-lg);
+  animation: qr-pop .2s cubic-bezier(.2,.8,.2,1); }
+@keyframes qr-pop { from { transform: translateY(8px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+.qr-close { position: absolute; top: 16px; inset-inline-end: 16px; width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 9999px; border: 1px solid rgb(var(--color-border-subtle)); background: rgb(var(--color-bg-surface));
+  color: rgb(var(--color-fg-secondary)); cursor: pointer; transition: background-color .15s, color .15s; }
+.qr-close:hover { background: rgb(var(--color-bg-muted)); color: rgb(var(--color-fg-primary)); }
+.qr-body { padding: 1.75rem; }
+.qr-icon { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px; margin-bottom: .875rem;
+  background: rgb(var(--color-accent-500) / .1); color: rgb(var(--color-accent-fg)); }
+.qr-title { font-size: 1.35rem; font-weight: 800; letter-spacing: -.01em; margin: 0 0 .25rem; }
+
+.sp-root { position: fixed; inset: 0; z-index: 10040; display: flex; align-items: center; justify-content: center; padding: 1rem; }
+.sp-root.hidden { display: none; }
+.sp-overlay { position: absolute; inset: 0; background: rgb(0 0 0 / .55); backdrop-filter: blur(4px); }
+.sp-card {
+  position: relative; z-index: 1; width: 100%; max-width: 420px; overflow: hidden;
+  background: rgb(var(--color-bg-elevated)); color: rgb(var(--color-fg-primary));
+  border: 1px solid rgb(var(--color-border-subtle)); border-radius: 28px;
+  box-shadow: var(--shadow-lg); animation: sp-pop .25s cubic-bezier(.2,.8,.2,1);
+}
+@keyframes sp-pop { from { transform: translateY(8px) scale(.96); opacity: 0; } to { transform: none; opacity: 1; } }
+.sp-close {
+  position: absolute; top: 14px; inset-inline-end: 14px; z-index: 2; width: 38px; height: 38px;
+  display: inline-flex; align-items: center; justify-content: center; border-radius: 9999px;
+  border: 1px solid rgb(var(--color-border-subtle)); background: rgb(var(--color-bg-surface) / .85); backdrop-filter: blur(6px);
+  color: rgb(var(--color-fg-secondary)); cursor: pointer; transition: background-color .15s, color .15s;
+}
+.sp-close:hover { background: rgb(var(--color-bg-muted)); color: rgb(var(--color-fg-primary)); }
+.sp-image { width: 100%; max-height: 220px; object-fit: cover; display: block; }
+.sp-image.hidden { display: none; }
+.sp-body { padding: 1.75rem 1.75rem 1.5rem; text-align: center; }
+.sp-title { font-size: 1.4rem; font-weight: 800; letter-spacing: -.01em; line-height: 1.25; margin: 0 0 .5rem; padding-inline: 1.5rem; }
+.sp-message { font-size: .9375rem; line-height: 1.7; color: rgb(var(--color-fg-secondary)); margin: 0 0 1.25rem; white-space: pre-line; }
+.sp-sub { display: flex; flex-direction: column; gap: .625rem; }
+.sp-sub.hidden, .sp-card .btn.hidden { display: none; }

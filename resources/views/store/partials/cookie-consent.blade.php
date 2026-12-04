@@ -50,66 +50,7 @@
   </div>
 </div>
 
-<script>
-(function(){
-  var KEY = 'cookie_consent';
-  var root = document.getElementById('cookie-consent');
-  if (!root) return;
-
-  var prefs = document.getElementById('cc-prefs');
-  var analyticsEl = document.getElementById('cc-analytics');
-  var marketingEl = document.getElementById('cc-marketing');
-  var saveBtn = document.getElementById('cc-save');
-
-  function readCookie(name){
-    var m = document.cookie.match('(?:^|; )' + name.replace(/([.$?*|{}()\[\]\\\/\+^])/g,'\\$1') + '=([^;]*)');
-    return m ? decodeURIComponent(m[1]) : null;
-  }
-  function writeCookie(name, value, days){
-    var d = new Date(); d.setTime(d.getTime() + days*24*60*60*1000);
-    var secure = location.protocol === 'https:' ? '; Secure' : '';
-    document.cookie = name + '=' + encodeURIComponent(value) + '; expires=' + d.toUTCString() + '; path=/; SameSite=Lax' + secure;
-  }
-
-  function getConsent(){
-    try { var raw = readCookie(KEY); return raw ? JSON.parse(raw) : null; } catch(e){ return null; }
-  }
-  function save(consent){
-    consent.necessary = true;
-    consent.ts = Date.now();
-    writeCookie(KEY, JSON.stringify(consent), 365);
-    window.cookieConsent = consent;
-    document.dispatchEvent(new CustomEvent('cookie-consent:updated', { detail: consent }));
-    hide();
-  }
-  function show(){ root.classList.remove('hidden'); }
-  function hide(){ root.classList.add('hidden'); }
-
-  function open(existing){
-    if (existing){
-      analyticsEl.checked = !!existing.analytics;
-      marketingEl.checked = !!existing.marketing;
-      prefs.classList.remove('hidden');
-      saveBtn.classList.remove('hidden');
-    }
-    show();
-  }
-
-  // Expose current consent + a way to reopen (e.g. from a footer link).
-  window.cookieConsent = getConsent();
-  window.openCookieSettings = function(){ open(getConsent() || {}); };
-
-  document.getElementById('cc-accept').addEventListener('click', function(){ save({ analytics: true, marketing: true }); });
-  document.getElementById('cc-reject').addEventListener('click', function(){ save({ analytics: false, marketing: false }); });
-  document.getElementById('cc-customize').addEventListener('click', function(){
-    prefs.classList.remove('hidden');
-    saveBtn.classList.remove('hidden');
-  });
-  saveBtn.addEventListener('click', function(){
-    save({ analytics: analyticsEl.checked, marketing: marketingEl.checked });
-  });
-
-  // First visit (no cookie yet) → show the banner.
-  if (!getConsent()) { show(); }
-})();
-</script>
+{{-- Banner behaviour + window.openCookieSettings live in the cached storefront bundle
+     (resources/src/storefront/overlays.js). window.cookieConsent stays here so scripts that
+     run at parse time (e.g. the store's custom JS below) can gate on it before the bundle runs. --}}
+<script>window.cookieConsent=(function(){try{var m=document.cookie.match(/(?:^|; )cookie_consent=([^;]*)/);return m?JSON.parse(decodeURIComponent(m[1])):null}catch(e){return null}})();</script>
