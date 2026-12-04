@@ -27,6 +27,7 @@ use App\utils\helpers;
 use ArPHP\I18N\Arabic;
 use Carbon\Carbon;
 use DB;
+use App\Services\DocumentSequence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
@@ -583,9 +584,8 @@ class PurchasesReturnController extends BaseController
 
         }
 
-        PaymentPurchaseReturns::where('purchase_return_id', $id)->update([
-            'deleted_at' => Carbon::now(),
-        ]);
+        // One model delete per refund (soft): each reverses its journal entry.
+        $payments->each->delete();
     }
 
     // ---------------- Show Form Create Purchase Return ---------------\\
@@ -947,33 +947,12 @@ class PurchasesReturnController extends BaseController
 
     public function getNumberOrder()
     {
-        // Get prefix from settings, fallback to 'RT' if not set
+        // Prefix from settings (fallback 'RT'); locked counter so two users
+        // never get the same number (document_sequences).
         $setting = \App\Models\Setting::where('deleted_at', '=', null)->first();
-        $prefix = !empty($setting->purchase_return_prefix) ? $setting->purchase_return_prefix : 'RT';
-        
-        // Get the last purchase return with a reference that starts with the prefix
-        $last = DB::table('purchase_returns')
-            ->where('Ref', 'like', $prefix.'_%')
-            ->latest('id')
-            ->first();
+        $prefix = ! empty($setting->purchase_return_prefix) ? $setting->purchase_return_prefix : 'RT';
 
-        if ($last) {
-            $item = $last->Ref;
-            $nwMsg = explode('_', $item);
-            
-            // Ensure valid structure before processing
-            if (isset($nwMsg[1]) && is_numeric($nwMsg[1])) {
-                $inMsg = $nwMsg[1] + 1;
-                $code = $nwMsg[0].'_'.str_pad($inMsg, 4, '0', STR_PAD_LEFT);
-            } else {
-                $code = $prefix.'_0001'; // Fallback if reference is corrupted
-            }
-        } else {
-            $code = $prefix.'_0001';
-        }
-
-        return $code;
-
+        return app(DocumentSequence::class)->prefixedRef('purchase_return:'.$prefix, 'purchase_returns', $prefix);
     }
 
     // ---------------- Get Details Purchase Return  -----------------\\

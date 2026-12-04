@@ -793,59 +793,71 @@ class ClientController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'pay_sale_return_due', Client::class);
 
-        if ($request['amount'] > 0) { DB::transaction(function () use ($request) {
-            $client_sell_return_due = SaleReturn::where('deleted_at', '=', null)
-                ->where([
-                    ['payment_statut', '!=', 'paid'],
-                    ['client_id', $request->client_id],
-                ])->lockForUpdate()->get();
+        $request->validate([
+            'client_id' => 'required|integer|exists:clients,id',
+            'amount' => 'required|numeric|gt:0',
+            'payment_method_id' => 'required|integer|exists:payment_methods,id',
+            'account_id' => 'nullable|integer|exists:accounts,id',
+        ]);
 
-            $paid_amount_total = $request->amount;
+        DB::transaction(function () use ($request) {
+            $user = Auth::user();
+            $returns = SaleReturn::whereNull('deleted_at')
+                ->where('payment_statut', '!=', 'paid')
+                ->where('client_id', (int) $request->client_id)
+                ->orderBy('date')->orderBy('id') // oldest first
+                ->lockForUpdate()->get();
 
-            foreach ($client_sell_return_due as $key => $client_sale_return) {
-                if ($paid_amount_total == 0) {
+            // Never refund more than the customer is owed.
+            $amount = round((float) $request->amount, 2);
+            $due = round($returns->sum(fn ($r) => max(0.0, (float) $r->GrandTotal - (float) $r->paid_amount)), 2);
+            if ($amount > $due + 0.009) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'amount' => app()->getLocale() === 'en'
+                        ? "The amount ({$amount}) is more than the customer is owed ({$due})."
+                        : "المبلغ ({$amount}) أكبر من المستحق للعميل من المرتجعات ({$due}).",
+                ]);
+            }
+
+            // Cash comes out of the cashier's own open drawer (it decides the
+            // account, and postRefundPayment refuses more than the drawer holds);
+            // other methods use the chosen account. Resolved once for every line.
+            $method = PaymentMethod::findOrFail($request->payment_method_id);
+            $registers = app(\App\Services\CashRegisterService::class);
+            $warehouseId = $method->is_cash
+                ? (int) (\App\Models\CashRegister::where('user_id', $user->id)->where('status', 'open')->value('warehouse_id') ?? 0)
+                : (int) ($returns->first()->warehouse_id ?? DB::table('warehouses')->whereNull('deleted_at')->value('id'));
+            $context = $registers->paymentContext($user, $warehouseId, $method, $request->filled('account_id') ? (int) $request->account_id : null);
+
+            $remaining = $amount;
+            foreach ($returns as $return) {
+                if ($remaining <= 0) {
                     break;
                 }
-                $due = $client_sale_return->GrandTotal - $client_sale_return->paid_amount;
-
-                if ($paid_amount_total >= $due) {
-                    $amount = $due;
-                    $payment_status = 'paid';
-                } else {
-                    $amount = $paid_amount_total;
-                    $payment_status = 'partial';
+                $returnDue = round((float) $return->GrandTotal - (float) $return->paid_amount, 2);
+                if ($returnDue <= 0) {
+                    continue;
                 }
+                $pay = min($returnDue, $remaining);
+                $registers->postRefundPayment([
+                    'sale_return_id' => $return->id,
+                    'Ref' => app('App\Http\Controllers\PaymentSaleReturnsController')->getNumberOrder(),
+                    'date' => Carbon::now(),
+                    'payment_method_id' => $method->id,
+                    'montant' => $pay,
+                    'change' => 0,
+                    'notes' => $request['notes'],
+                    'user_id' => $user->id,
+                ], $context);
 
-                $payment_sale_return = new PaymentSaleReturns;
-                $payment_sale_return->sale_return_id = $client_sale_return->id;
-                $payment_sale_return->account_id = $request['account_id'] ? $request['account_id'] : null;
-                $payment_sale_return->Ref = app('App\Http\Controllers\PaymentSaleReturnsController')->getNumberOrder();
-                $payment_sale_return->date = Carbon::now();
-                $payment_sale_return->payment_method_id = $request['payment_method_id'];
-                $payment_sale_return->montant = $amount;
-                $payment_sale_return->change = 0;
-                $payment_sale_return->notes = $request['notes'];
-                $payment_sale_return->user_id = Auth::user()->id;
-                $payment_sale_return->save();
-
-                $account = Account::where('id', $request['account_id'])->exists();
-
-                if ($account) {
-                    // Account exists, perform the update
-                    $account = Account::find($request['account_id']);
-                    Account::whereKey($account->id)->decrement('balance', $amount);
-                }
-
-                $client_sale_return->paid_amount += $amount;
-                $client_sale_return->payment_statut = $payment_status;
-                $client_sale_return->save();
-
-                $paid_amount_total -= $amount;
+                $return->paid_amount = round((float) $return->paid_amount + $pay, 3);
+                $return->payment_statut = $pay >= $returnDue ? 'paid' : 'partial';
+                $return->save();
+                $remaining = round($remaining - $pay, 2);
             }
-        }, 3); }
+        }, 3);
 
         return response()->json(['success' => true]);
-
     }
 
     public function getPoints(Request $request, $id)

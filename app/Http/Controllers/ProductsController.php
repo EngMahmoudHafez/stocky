@@ -881,6 +881,7 @@ class ProductsController extends BaseController
                     $variantOpening = json_decode($request->input('variant_opening', '[]'), true) ?: [];
 
                     $insertRows = [];
+                    $openingMoves = [];
 
                     foreach ($warehouseIds as $wid) {
                         // grab or default
@@ -897,21 +898,30 @@ class ProductsController extends BaseController
                                     'warehouse_id' => $wid,
                                     'product_variant_id' => $variant->id,
                                     'manage_stock' => $manage_stock,
-                                    'qte' => (float) ($variantOpening[$wid][$vIndex] ?? 0),
+                                    'qte' => 0,
                                 ];
+                                $openingMoves[] = [(int) $wid, (int) $variant->id, (float) ($variantOpening[$wid][$vIndex] ?? 0)];
                             }
                         } else {
                             $insertRows[] = [
                                 'product_id' => $Product->id,
                                 'warehouse_id' => $wid,
                                 'manage_stock' => $manage_stock,
-                                'qte' => $qty,
+                                'qte' => 0,
                             ];
+                            $openingMoves[] = [(int) $wid, null, $qty];
                         }
                     }
 
-                    // bulk insert
+                    // bulk insert (empty rows), then the opening quantities through
+                    // StockService: locked row + stock_movements ("opening_stock").
                     product_warehouse::insert($insertRows);
+                    $stockService = app(\App\Services\StockService::class);
+                    foreach ($openingMoves as [$wid, $variantId, $openingQty]) {
+                        $stockService->move($wid, (int) $Product->id, $variantId, $openingQty, 'opening_stock', (int) $Product->id, [
+                            'allow_negative' => true, 'reason' => 'Opening stock (product create)',
+                        ]);
+                    }
 
                     // Store default warehouse location (Rack/Location) per warehouse (no stock-by-location)
                     $now = now();

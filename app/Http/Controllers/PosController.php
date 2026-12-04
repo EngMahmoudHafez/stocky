@@ -33,6 +33,8 @@ use App\Services\BatchService;
 use App\Services\PromotionEngine;
 use App\Services\SerialNumberService;
 use App\Services\CashRegisterService;
+use App\Services\LoyaltyException;
+use App\Services\LoyaltyService;
 use App\Services\SaleGuard;
 use App\Services\SaleStock;
 use App\utils\helpers;
@@ -510,26 +512,13 @@ class PosController extends BaseController
                 $totalPaidAdjusted = min($totalPaid, $grandTotal);
                 $due = $order->GrandTotal - $totalPaidAdjusted;
 
-                // 🪙 Points: the used points were validated against the locked
-                // balance above (pointsDiscount), so the deduction always happens.
-                $order_used_points = 0;
-                $order_earned_points = 0;
-                $order_discount_from_points = 0;
-                if ($client && $client->is_royalty_eligible) {
-                    if ($points['used'] > 0) {
-                        $client->decrement('points', $points['used']);
-                    }
-                    $client->increment('points', $total_points_earned);
-
-                    $order_used_points = $points['used'];
-                    $order_earned_points = $total_points_earned;
-                    $order_discount_from_points = $points['discount'];
-                }
+                // 🪙 Points: validated against the locked balance above
+                // (pointsDiscount); LoyaltyService moves them and writes the
+                // ledger and sales.used_points / earned_points.
+                $applied = app(LoyaltyService::class)->applyToSale($order, $points['used'], (float) $total_points_earned);
 
                 $order->update([
-                    'used_points' => $order_used_points,
-                    'earned_points' => $order_earned_points,
-                    'discount_from_points' => $order_discount_from_points,
+                    'discount_from_points' => $applied['used'] > 0 ? $points['discount'] : 0,
                     'paid_amount' => $totalPaidAdjusted,
                     'payment_statut' => $due <= 0 ? 'paid' : ($due < $order->GrandTotal ? 'partial' : 'unpaid'),
                 ]);
@@ -576,6 +565,7 @@ class PosController extends BaseController
             // Validation (stock, open shift, wallet…) and HTTP errors carry a
             // message meant for the cashier: let Laravel render them as-is.
             if ($e instanceof \Illuminate\Validation\ValidationException
+                || $e instanceof LoyaltyException
                 || $e instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface
                 || $e instanceof \Illuminate\Auth\Access\AuthorizationException) {
                 throw $e;
@@ -590,6 +580,9 @@ class PosController extends BaseController
             ], 422);
         }
 
+
+        // ---------- AFTER COMMIT: commission (non-blocking) ----------
+        app(\App\Services\CommissionService::class)->recalculateQuietly((int) $sale->id);
 
         // ---------- AFTER COMMIT: QBO sync (best effort, non-blocking) ----------
         $qboSync = 'skipped';

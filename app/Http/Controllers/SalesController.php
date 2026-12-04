@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Mail\CustomEmail;
 use App\Services\BatchService;
 use App\Services\DocumentSequence;
+use App\Services\LoyaltyService;
 use App\Services\SaleGuard;
 use App\Services\SaleStock;
 use App\Services\SerialNumberService;
@@ -469,42 +470,20 @@ class SalesController extends BaseController
                 $guard->assertCreditLimit($client, (float) $order->GrandTotal - (float) Sale::whereKey($order->id)->value('paid_amount'), $order->id);
             }
 
-            // 🪙 Points (validated against the locked balance by pointsDiscount).
-            $order_used_points = 0;
-            $order_earned_points = 0;
-            $order_discount_from_points = 0;
-            if ($client && $client->is_royalty_eligible) {
-                if ($points['used'] > 0) {
-                    $client->decrement('points', $points['used']);
-                }
-                $client->increment('points', $total_points_earned);
-                $order_used_points = $points['used'];
-                $order_earned_points = $total_points_earned;
-                $order_discount_from_points = $points['discount'];
-            }
+            // 🪙 Points (validated against the locked balance by pointsDiscount);
+            // LoyaltyService moves them, writes the ledger and used/earned_points.
+            $applied = app(LoyaltyService::class)->applyToSale($order, $points['used'], (float) $total_points_earned);
 
             $order->update([
-                'used_points' => $order_used_points,
-                'earned_points' => $order_earned_points,
-                'discount_from_points' => $order_discount_from_points,
+                'discount_from_points' => $applied['used'] > 0 ? $points['discount'] : 0,
             ]);
 
             return $order;
 
         }, 10);
 
-        // Calculate commissions when sale is completed
-        if ($sale->statut === 'completed') {
-            try {
-                // Use a fresh instance: paid_amount/payment_statut were written to a
-                // separately-loaded Sale instance inside the transaction, so the in-memory
-                // $sale (the returned $order) still has a stale paid_amount of 0. Without
-                // this, a "Paid Amount" source rule computes a base of 0 and creates nothing.
-                app(\App\Services\CommissionService::class)->calculateForSale($sale->fresh());
-            } catch (\Throwable $e) {
-                \Log::warning('Commission calculation failed (non-blocking): '.$e->getMessage(), ['sale_id' => $sale->id]);
-            }
-        }
+        // Commissions (reads the committed sale: paid_amount was written on another instance).
+        app(\App\Services\CommissionService::class)->recalculateQuietly((int) $sale->id);
 
         // (at the very end of your store() method, after the transaction)
         $qboSync = 'skipped';
@@ -654,8 +633,10 @@ class SalesController extends BaseController
                 // Customer locked: points (this sale's own used points count as
                 // available again) and the credit limit are checked on a stable balance.
                 $lockedClient = $guard->lockClient((int) $request->client_id);
+                // On the same customer the edit first gives back what the sale spent
+                // and takes back what it earned (LoyaltyService::reverseForSale).
                 $guard->pointsDiscount($lockedClient, $request->used_points, $request->discount_from_points,
-                    (int) $current_Sale->client_id === (int) $request->client_id ? (float) $current_Sale->used_points : 0.0);
+                    (int) $current_Sale->client_id === (int) $request->client_id ? (float) $current_Sale->used_points - (float) $current_Sale->earned_points : 0.0);
                 if ($request['statut'] === 'completed') {
                     $guard->assertCreditLimit($lockedClient, $calc['GrandTotal'] - (float) $current_Sale->paid_amount, (int) $id);
                 }
@@ -778,111 +759,10 @@ class SalesController extends BaseController
                     $serialService->resellSaleSerials($current_Sale, $new_sale_details, $newPersistedDetails);
                 }
 
-                // -------------------- Loyalty points update (edit) --------------------
-                // 1) Roll back old points from the original client (if any)
-                // 2) Apply new points to the (possibly new) client based on the request
-
-                $oldClient = Client::find($current_Sale->client_id);
-                $newClient = Client::find($request->client_id);
-
-                $previous_used   = (int) ($current_Sale->used_points ?? 0);
-                $previous_earned = (int) ($current_Sale->earned_points ?? 0);
-
-                // Use the same convention as store(): trust used_points coming from frontend
-                $discount_from_points = (float) ($request->discount_from_points ?? 0);
-                $new_used   = (float) ($request->used_points ?? 0);
-                $new_earned = (float) $total_points_earned;
-
-                // Run loyalty logic if:
-                // - the sale previously had loyalty applied, OR
-                // - the client is eligible
-                $salePreviouslyHadLoyalty =
-                    ((int) ($current_Sale->used_points ?? 0) > 0)
-                    || ((int) ($current_Sale->earned_points ?? 0) > 0)
-                    || ((float) ($current_Sale->discount_from_points ?? 0) > 0);
-
-                $clientEligible = $newClient
-                    && ($newClient->is_royalty_eligible == 1 || $newClient->is_royalty_eligible || $newClient->is_royalty_eligible === 1);
-
-                // If the sale previously had loyalty, treat this client "as eligible"
-                // for edit recalculation even if the eligibility flag is currently off.
-                $eligibleForLoyaltyRecalc = $clientEligible || $salePreviouslyHadLoyalty;
-
-                if ($salePreviouslyHadLoyalty || $clientEligible) {
-
-                    // If client stays the same (your case in edit UI), update points by DELTA.
-                    // This avoids "rollback earned points" making the balance negative and skipping deductions.
-                    if ($oldClient && $newClient && (int) $oldClient->id === (int) $newClient->id) {
-
-                        $client = $newClient;
-                        $eligible = $eligibleForLoyaltyRecalc;
-
-                        // Target values for this save
-                        $target_used = $eligible ? max(0, (float) $new_used) : 0.0;
-                        $target_earned = $eligible ? max(0, (float) $new_earned) : 0.0;
-
-                        // Apply USED points delta
-                        $delta_used = $target_used - (float) $previous_used;
-                        if ($delta_used > 0) {
-                            $available = max(0.0, (float) $client->points);
-                            $to_dec = min($delta_used, $available);
-                            if ($to_dec > 0) {
-                                $client->decrement('points', $to_dec);
-                            }
-                            // Persist the effective used points that were actually deducted
-                            $target_used = (float) $previous_used + (float) $to_dec;
-                        } elseif ($delta_used < 0) {
-                            $client->increment('points', abs($delta_used));
-                        }
-
-                        // Apply EARNED points delta
-                        $delta_earned = $target_earned - (float) $previous_earned;
-                        if ($delta_earned > 0) {
-                            $client->increment('points', $delta_earned);
-                        } elseif ($delta_earned < 0) {
-                            $available = max(0.0, (float) $client->points);
-                            $to_dec = min(abs($delta_earned), $available);
-                            if ($to_dec > 0) {
-                                $client->decrement('points', $to_dec);
-                            }
-                        }
-
-                        // Save back onto sale
-                        $new_used = $target_used;
-                        $new_earned = $target_earned;
-                    } else {
-                        // Fallback: client changed (shouldn't happen in your UI, but keep it safe)
-                        if ($oldClient && ($previous_used > 0 || $previous_earned > 0)) {
-                            if ($previous_used > 0) {
-                                $oldClient->increment('points', $previous_used);
-                            }
-                            if ($previous_earned > 0) {
-                                $oldClient->decrement('points', $previous_earned);
-                            }
-                        }
-
-                        if ($eligibleForLoyaltyRecalc) {
-                            if ($new_used > 0) {
-                                $available = max(0.0, (float) $newClient->points);
-                                $to_use = min((float) $new_used, $available);
-                                if ($to_use > 0) {
-                                    $newClient->decrement('points', $to_use);
-                                    $new_used = $to_use;
-                                } else {
-                                    $new_used = 0;
-                                }
-                            }
-                            if ($new_earned > 0) {
-                                $newClient->increment('points', $new_earned);
-                            }
-                        } else {
-                            // Not eligible: ensure sale is cleared and any previous loyalty is rolled back above
-                            $new_used = 0;
-                            $new_earned = 0;
-                        }
-                    }
-                }
-
+                // Loyalty: undo what the sale spent/earned (on its current customer),
+                // re-applied below once the sale row carries the new customer.
+                $loyalty = app(LoyaltyService::class);
+                $loyalty->reverseForSale($current_Sale);
 
                 $due = $calc['GrandTotal'] - (float) $current_Sale->paid_amount;
                 if ($due <= 0.0) {
@@ -910,24 +790,19 @@ class SalesController extends BaseController
                     'shipping' => $request['shipping'],
                     'GrandTotal' => $calc['GrandTotal'],
                     'payment_statut' => $payment_statut,
-                    'used_points' => $new_used,
-                    'earned_points' => $new_earned,
-                    'discount_from_points' => (float) ($request['discount_from_points'] ?? 0),
                 ]);
+
+                $applied = $loyalty->applyToSale($current_Sale, (float) ($request->used_points ?? 0), (float) $total_points_earned);
+                $current_Sale->update(['discount_from_points' => $applied['used'] > 0 ? (float) ($request['discount_from_points'] ?? 0) : 0]);
             }
 
             return $current_Sale;
 
         }, 10);
 
-        // Calculate commissions when sale is completed (idempotent)
-        if ($sale->statut === 'completed') {
-            try {
-                app(\App\Services\CommissionService::class)->calculateForSale($sale->fresh());
-            } catch (\Throwable $e) {
-                \Log::warning('Commission calculation failed (non-blocking): '.$e->getMessage(), ['sale_id' => $sale->id]);
-            }
-        }
+        // Commissions follow the edit, whatever the status: a sale moved back to
+        // pending (or with a smaller total) must lose what it no longer earns.
+        app(\App\Services\CommissionService::class)->recalculateQuietly((int) $sale->id);
 
         // ---------- AFTER COMMIT: QBO sync (update-only) ----------
         $qboSync = 'skipped';
@@ -1032,23 +907,8 @@ class SalesController extends BaseController
                 app(SaleStock::class)->move((int) $current->warehouse_id, $current->details, 1, 'sale', (int) $current->id);
             }
 
-            // Reverse client points (refund used points, remove earned points)
-            $client = Client::find($current->client_id);
-            if ($client) {
-                $used_points = (int) ($current->used_points ?? 0);
-                $earned_points = (int) ($current->earned_points ?? 0);
-
-                if ($used_points > 0) {
-                    // Restore previously used points back to client
-                    $client->increment('points', $used_points);
-                }
-
-                if ($earned_points > 0) {
-                    // Remove previously earned points; avoid negative balance
-                    $new_balance = max(0, (int) $client->points - $earned_points);
-                    $client->update(['points' => $new_balance]);
-                }
-            }
+            // Loyalty: give back the points it spent, take back what it earned (ledgered).
+            app(LoyaltyService::class)->reverseForSale($current);
 
             // Delete shipment if exists
             if ($ship = \App\Models\Shipment::where('sale_id', $id)->first()) {
@@ -1090,6 +950,9 @@ class SalesController extends BaseController
                 'shipping_status' => null,
             ]);
         }, 10);
+
+        // Deleted sale: pending commission disappears, paid commission is clawed back.
+        app(\App\Services\CommissionService::class)->recalculateQuietly((int) $id);
 
         // ---------- AFTER COMMIT: QBO delete (best effort; non-blocking) ----------
         $qboSync = 'skipped';
@@ -1207,21 +1070,8 @@ class SalesController extends BaseController
                         app(SaleStock::class)->move((int) $current_Sale->warehouse_id, $old_sale_details, 1, 'sale', (int) $current_Sale->id);
                     }
 
-                    // Reverse client points for this sale (refund used, remove earned)
-                    $client = Client::find($current_Sale->client_id);
-                    if ($client) {
-                        $used_points = (int) ($current_Sale->used_points ?? 0);
-                        $earned_points = (int) ($current_Sale->earned_points ?? 0);
-
-                        if ($used_points > 0) {
-                            $client->increment('points', $used_points);
-                        }
-
-                        if ($earned_points > 0) {
-                            $new_balance = max(0, (int) $client->points - $earned_points);
-                            $client->update(['points' => $new_balance]);
-                        }
-                    }
+                    // Loyalty: give back the points it spent, take back what it earned (ledgered).
+                    app(LoyaltyService::class)->reverseForSale($current_Sale);
 
                     if ($shipment_data) {
                         $shipment_data->delete();
@@ -1256,6 +1106,8 @@ class SalesController extends BaseController
             }
 
         }, 10);
+
+        app(\App\Services\CommissionService::class)->recalculateQuietly(...array_map('intval', (array) $request->selectedIds));
 
         return response()->json(['success' => true]);
     }

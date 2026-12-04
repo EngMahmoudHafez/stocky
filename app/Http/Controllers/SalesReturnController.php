@@ -20,6 +20,7 @@ use App\Models\User;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
 use App\Services\BatchService;
+use App\Services\LoyaltyService;
 use App\Services\SaleReturnRules;
 use App\Services\SaleStock;
 use App\Services\SerialNumberService;
@@ -27,6 +28,7 @@ use App\utils\helpers;
 use ArPHP\I18N\Arabic;
 use Carbon\Carbon;
 use DB;
+use App\Services\DocumentSequence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use PDF;
@@ -231,16 +233,6 @@ class SalesReturnController extends BaseController
 
             $order->save();
 
-            // Loyalty: take back the points earned on the returned pieces.
-            if ($sale && $calc['points'] > 0 && $request->statut == 'received') {
-                $client = Client::whereKey($order->client_id)->lockForUpdate()->first();
-                $take = $client ? min($calc['points'], max((float) $client->points, 0)) : 0;
-                if ($take > 0) {
-                    $client->decrement('points', $take);
-                    $order->forceFill(['points_reversed' => $take])->save();
-                }
-            }
-
             $data = $lines;
             $persistedDetails = [];
             foreach ($data as $key => $value) {
@@ -273,6 +265,9 @@ class SalesReturnController extends BaseController
                 app(SaleStock::class)->move((int) $order->warehouse_id, $data, 1, 'sale_return', $order->id);
             }
 
+            // Loyalty: take back the points earned on the returned pieces (ledgered).
+            app(LoyaltyService::class)->revokeForReturn($order);
+
             // Pharmacy: credit batches when the return is received (mirror sale flow inversely).
             if ($order->statut == 'received') {
                 $batchService = app(BatchService::class);
@@ -295,6 +290,8 @@ class SalesReturnController extends BaseController
 
             return $order;
         }, 10);
+
+        $this->recalculateCommission([(int) $order->id]);
 
         // id + server total: the POS refunds exactly this amount.
         return response()->json(['success' => true, 'id' => $order->id, 'GrandTotal' => (float) $order->GrandTotal]);
@@ -356,20 +353,6 @@ class SalesReturnController extends BaseController
                 : null;
             $calc = app(SaleReturnRules::class)->compute($sale, $new_return_details, $request->only(['discount', 'tax_rate', 'shipping']), (int) $id);
 
-            // Loyalty: give back what this return took, then take the new amount.
-            $client = Client::whereKey($current_SaleReturn->client_id)->lockForUpdate()->first();
-            if ($client && (float) $current_SaleReturn->points_reversed > 0) {
-                $client->increment('points', (float) $current_SaleReturn->points_reversed);
-                $client->refresh();
-            }
-            $pointsTaken = 0.0;
-            if ($client && $calc['points'] > 0 && $request['statut'] == 'received') {
-                $pointsTaken = min($calc['points'], max((float) $client->points, 0));
-                if ($pointsTaken > 0) {
-                    $client->decrement('points', $pointsTaken);
-                }
-            }
-            $current_SaleReturn->forceFill(['points_reversed' => $pointsTaken]);
             $length = count($new_return_details);
 
             // Get Ids details
@@ -489,7 +472,12 @@ class SalesReturnController extends BaseController
                 'payment_statut' => $payment_statut,
             ]);
 
+            // Loyalty: re-computed for the edited quantities / status (ledgered).
+            app(LoyaltyService::class)->revokeForReturn($current_SaleReturn);
+
         }, 10);
+
+        $this->recalculateCommission([(int) $id]);
 
         return response()->json(['success' => true]);
     }
@@ -552,7 +540,7 @@ class SalesReturnController extends BaseController
             if ($current_SaleReturn->statut == 'received') {
                 app(SaleStock::class)->move((int) $current_SaleReturn->warehouse_id, $old_return_details, -1, 'sale_return', (int) $id, ['allow_negative' => true]);
             }
-            $this->restoreReversedPoints($current_SaleReturn);
+            app(LoyaltyService::class)->restoreForReturn($current_SaleReturn);
 
             $current_SaleReturn->details()->delete();
             $current_SaleReturn->update([
@@ -574,11 +562,12 @@ class SalesReturnController extends BaseController
 
             }
 
-            PaymentSaleReturns::where('sale_return_id', $id)->update([
-                'deleted_at' => Carbon::now(),
-            ]);
+            // One model delete per refund (soft): each reverses its journal entry.
+            $payments->each->delete();
 
         }, 10);
+
+        $this->recalculateCommission([(int) $id]);
 
         return response()->json(['success' => true]);
     }
@@ -636,7 +625,7 @@ class SalesReturnController extends BaseController
                 if ($current_SaleReturn->statut == 'received') {
                     app(SaleStock::class)->move((int) $current_SaleReturn->warehouse_id, $old_return_details, -1, 'sale_return', (int) $SaleReturn_id, ['allow_negative' => true]);
                 }
-                $this->restoreReversedPoints($current_SaleReturn);
+                app(LoyaltyService::class)->restoreForReturn($current_SaleReturn);
 
                 $current_SaleReturn->details()->delete();
                 $current_SaleReturn->update([
@@ -657,23 +646,22 @@ class SalesReturnController extends BaseController
                     }
 
                 }
-                PaymentSaleReturns::where('sale_return_id', $SaleReturn_id)->update([
-                    'deleted_at' => Carbon::now(),
-                ]);
+                // One model delete per refund (soft): each reverses its journal entry.
+                $payments->each->delete();
             }
 
         }, 10);
 
+        $this->recalculateCommission(array_map('intval', (array) $request->selectedIds));
+
         return response()->json(['success' => true]);
     }
 
-    /** Deleting a return gives the customer back the loyalty points it took. */
-    private function restoreReversedPoints(SaleReturn $return): void
+    /** After commit: the returns' sales re-base their commission (net of received returns). */
+    private function recalculateCommission(array $returnIds): void
     {
-        $points = (float) ($return->points_reversed ?? 0);
-        if ($points > 0 && ($client = Client::whereKey($return->client_id)->lockForUpdate()->first())) {
-            $client->increment('points', $points);
-        }
+        $saleIds = SaleReturn::whereIn('id', $returnIds)->whereNotNull('sale_id')->pluck('sale_id')->map(fn ($id) => (int) $id)->all();
+        app(\App\Services\CommissionService::class)->recalculateQuietly(...$saleIds);
     }
 
     // ------------- GET Payments Sale Return-----------\\
@@ -712,32 +700,12 @@ class SalesReturnController extends BaseController
 
     public function getNumberOrder()
     {
-        // Get prefix from settings, fallback to 'RT' if not set
+        // Prefix from settings (fallback 'RT'); locked counter so two users
+        // never get the same number (document_sequences).
         $setting = \App\Models\Setting::where('deleted_at', '=', null)->first();
-        $prefix = !empty($setting->sale_return_prefix) ? $setting->sale_return_prefix : 'RT';
-        
-        // Get the last sale return with a reference that starts with the prefix
-        $last = DB::table('sale_returns')
-            ->where('Ref', 'like', $prefix.'_%')
-            ->latest('id')
-            ->first();
+        $prefix = ! empty($setting->sale_return_prefix) ? $setting->sale_return_prefix : 'RT';
 
-        if ($last) {
-            $item = $last->Ref;
-            $nwMsg = explode('_', $item);
-            
-            // Ensure valid structure before processing
-            if (isset($nwMsg[1]) && is_numeric($nwMsg[1])) {
-                $inMsg = $nwMsg[1] + 1;
-                $code = $nwMsg[0].'_'.str_pad($inMsg, 4, '0', STR_PAD_LEFT);
-            } else {
-                $code = $prefix.'_0001'; // Fallback if reference is corrupted
-            }
-        } else {
-            $code = $prefix.'_0001';
-        }
-
-        return $code;
+        return app(DocumentSequence::class)->prefixedRef('sale_return:'.$prefix, 'sale_returns', $prefix);
     }
 
     // ---------------- Get Details Sale Return  -----------------\\

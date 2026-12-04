@@ -303,18 +303,8 @@ class PaymentSalesController extends BaseController
             }
         }, 10);
 
-        // Recalculate commissions after a payment is recorded. Commission rules with a
-        // "Paid Amount" source depend on paid_amount, which only changes here when payment
-        // is taken separately from sale creation. calculateForSale() is idempotent, so it
-        // will only create rows that do not already exist for this sale/rule/agent.
-        try {
-            $paidSale = Sale::find($request['sale_id']);
-            if ($paidSale && $paidSale->statut === 'completed') {
-                app(\App\Services\CommissionService::class)->calculateForSale($paidSale);
-            }
-        } catch (\Throwable $e) {
-            \Log::warning('Commission calculation failed after payment (non-blocking): '.$e->getMessage(), ['sale_id' => $request['sale_id']]);
-        }
+        // "Paid Amount" commission rules follow paid_amount (after commit, non-blocking).
+        app(\App\Services\CommissionService::class)->recalculateQuietly((int) $request['sale_id']);
 
         return response()->json(['success' => true, 'message' => 'Payment Create successfully'], 200);
     }
@@ -414,6 +404,8 @@ class PaymentSalesController extends BaseController
 
         }, 10);
 
+        app(\App\Services\CommissionService::class)->recalculateQuietly((int) PaymentSale::withTrashed()->whereKey($id)->value('sale_id'));
+
         return response()->json(['success' => true, 'message' => 'Payment Update successfully'], 200);
     }
 
@@ -450,9 +442,8 @@ class PaymentSalesController extends BaseController
                 $payment_statut = 'unpaid';
             }
 
-            PaymentSale::whereId($id)->update([
-                'deleted_at' => Carbon::now(),
-            ]);
+            // Model delete (soft): fires the event that reverses its journal entry.
+            $payment->delete();
 
             $account = Account::where('id', $payment->account_id)->exists();
 
@@ -470,6 +461,8 @@ class PaymentSalesController extends BaseController
             ]);
 
         }, 10);
+
+        app(\App\Services\CommissionService::class)->recalculateQuietly((int) PaymentSale::withTrashed()->whereKey($id)->value('sale_id'));
 
         return response()->json(['success' => true, 'message' => 'Payment Delete successfully'], 200);
 

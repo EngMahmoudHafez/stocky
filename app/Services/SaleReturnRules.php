@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services;
 
-use App\Models\Product;
 use App\Models\Sale;
 use App\Models\SaleDetail;
 use Illuminate\Support\Facades\DB;
@@ -19,7 +18,7 @@ use Illuminate\Validation\ValidationException;
  *   base unit (after its line discount/tax), and the sale's order discount,
  *   points discount, promotion discount and order tax are prorated by the
  *   share of the sale's lines being returned (shipping is not refunded).
- * - Loyalty points earned on the returned pieces are taken back.
+ * Loyalty points on the returned pieces are LoyaltyService::revokeForReturn's job.
  * The browser's line subtotals and GrandTotal are ignored.
  */
 final class SaleReturnRules
@@ -29,7 +28,7 @@ final class SaleReturnRules
     /**
      * @param  array<int, array>  $lines  return lines (quantity in the line's unit)
      * @param  array{discount?:mixed, tax_rate?:mixed, shipping?:mixed}  $order  the return's own adjustments
-     * @return array{lines: array<int, float>, GrandTotal: float, TaxNet: float, points: float}
+     * @return array{lines: array<int, float>, GrandTotal: float, TaxNet: float}
      */
     public function compute(?Sale $sale, array $lines, array $order, ?int $excludeReturnId = null): array
     {
@@ -37,7 +36,7 @@ final class SaleReturnRules
             // Return not linked to a sale: plain line maths, nothing to prorate.
             $calc = SaleGuard::totals($lines, ['discount' => $order['discount'] ?? 0, 'tax_rate' => $order['tax_rate'] ?? 0, 'shipping' => $order['shipping'] ?? 0]);
 
-            return ['lines' => array_map(fn ($l) => $l['subtotal'], $calc['lines']), 'GrandTotal' => $calc['GrandTotal'], 'TaxNet' => $calc['TaxNet'], 'points' => 0.0];
+            return ['lines' => array_map(fn ($l) => $l['subtotal'], $calc['lines']), 'GrandTotal' => $calc['GrandTotal'], 'TaxNet' => $calc['TaxNet']];
         }
 
         // What the sale sold, per product/variant.
@@ -46,10 +45,9 @@ final class SaleReturnRules
         foreach (SaleDetail::where('sale_id', $sale->id)->get() as $detail) {
             $key = $this->key($detail);
             $base = $this->saleStock->baseQuantity($detail);
-            $sold[$key] ??= ['base' => 0.0, 'amount' => 0.0, 'points' => 0.0];
+            $sold[$key] ??= ['base' => 0.0, 'amount' => 0.0];
             $sold[$key]['base'] += $base;
             $sold[$key]['amount'] += (float) $detail->total;
-            $sold[$key]['points'] += (float) $detail->quantity * (float) (Product::whereKey($detail->product_id)->value('points') ?? 0);
             $saleLinesTotal += (float) $detail->total;
         }
 
@@ -67,7 +65,6 @@ final class SaleReturnRules
         $wanted = [];
         $amounts = [];
         $returnLinesTotal = 0.0;
-        $points = 0.0;
         foreach ($lines as $i => $line) {
             $key = $this->key($line);
             $base = $this->saleStock->baseQuantity($line);
@@ -82,7 +79,6 @@ final class SaleReturnRules
             $wanted[$key] = ($wanted[$key] ?? 0.0) + $base;
             $amounts[$i] = round($base * $sold[$key]['amount'] / $sold[$key]['base'], 2);
             $returnLinesTotal += $amounts[$i];
-            $points += $base * $sold[$key]['points'] / $sold[$key]['base'];
         }
 
         foreach ($wanted as $key => $base) {
@@ -104,13 +100,7 @@ final class SaleReturnRules
         $taxNet = round($afterDiscount * (float) ($order['tax_rate'] ?? 0) / 100, 6);
         $grandTotal = round($afterDiscount + $taxNet + (float) ($order['shipping'] ?? 0), 2);
 
-        // Points earned on the returned pieces, never more than the sale earned
-        // minus what its other returns already took back.
-        $earned = (float) $sale->earned_points;
-        $alreadyReversed = (float) (clone $otherReturns)->sum('points_reversed');
-        $points = round(min($points, max($earned - $alreadyReversed, 0)), 2);
-
-        return ['lines' => $amounts, 'GrandTotal' => max($grandTotal, 0), 'TaxNet' => $taxNet, 'points' => $points];
+        return ['lines' => $amounts, 'GrandTotal' => max($grandTotal, 0), 'TaxNet' => $taxNet];
     }
 
     /** Remaining returnable quantity (line units) for each line of a sale. */

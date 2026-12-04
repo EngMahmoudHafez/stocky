@@ -339,17 +339,21 @@ class LoyaltyService
     private function syncReturn(SaleReturn $return, bool $active, ?int $userId): float
     {
         return DB::transaction(function () use ($return, $active, $userId) {
+            $return = SaleReturn::find($return->id) ?? $return; // current statut / details
             $client = Client::whereKey($return->client_id)->lockForUpdate()->first();
             $sale = $return->sale_id ? Sale::find($return->sale_id) : null;
-            if (! $client || ! $sale) {
+            // A deleted sale already netted its returns' points (reverseForSale).
+            if (! $client || ! $sale || $sale->deleted_at !== null) {
                 return 0.0;
             }
             $this->backfillLegacySale($sale, $client);
+            $this->backfillLegacyReturn($return, $client);
 
             $target = 0.0;
             if ($active && $return->statut === 'received' && $return->deleted_at === null) {
-                $earned = (float) LoyaltyPointTransaction::where('reference_type', Sale::class)->where('reference_id', $sale->id)
-                    ->where('type', 'earn')->sum('points');
+                // What the sale earns as it stands now (an edit re-applies it;
+                // the ledger still holds the pre-edit "earn" row).
+                $earned = (float) DB::table('sales')->where('id', $sale->id)->value('earned_points');
                 $onItems = (float) DB::table('sale_return_details as d')->join('products as p', 'p.id', '=', 'd.product_id')
                     ->where('d.sale_return_id', $return->id)->sum(DB::raw('d.quantity * p.points'));
                 $otherReturns = -(float) LoyaltyPointTransaction::where('reference_type', SaleReturn::class)
@@ -365,9 +369,21 @@ class LoyaltyService
                 $this->ledger($client, $delta > 0 ? 'return' : 'reversed', -$delta, 'sale_return', SaleReturn::class, $return->id,
                     'Return '.$return->Ref, $userId);
             }
+            // Kept on the return for display / reports; the ledger is the source of truth.
+            DB::table('sale_returns')->where('id', $return->id)->update(['points_reversed' => $target]);
 
             return $target;
         });
+    }
+
+    /** Returns from before the ledger that already took points (sale_returns.points_reversed): record it, no balance change. */
+    private function backfillLegacyReturn(SaleReturn $return, Client $client): void
+    {
+        $reversed = (float) (DB::table('sale_returns')->where('id', $return->id)->value('points_reversed') ?? 0);
+        if ($reversed <= 0 || LoyaltyPointTransaction::where('reference_type', SaleReturn::class)->where('reference_id', $return->id)->exists()) {
+            return;
+        }
+        $this->ledger($client, 'return', -$reversed, 'sale_return', SaleReturn::class, $return->id, 'Return '.$return->Ref.' (before ledger)', null);
     }
 
     /** Sales from before the ledger: record their used/earned points (no balance change) so reversal nets correctly. */
