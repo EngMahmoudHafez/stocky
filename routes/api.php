@@ -1646,6 +1646,16 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     Route::post('hr/adjustments', 'hrm\AdjustmentsController@store');
     Route::put('hr/adjustments/{id}', 'hrm\AdjustmentsController@update')->whereNumber('id');
     Route::delete('hr/adjustments/{id}', 'hrm\AdjustmentsController@destroy')->whereNumber('id');
+    Route::get('hr/payroll-runs', 'hrm\PayrollRunsController@index');
+    Route::post('hr/payroll-runs', 'hrm\PayrollRunsController@store');
+    Route::get('hr/payroll-runs/{id}', 'hrm\PayrollRunsController@show')->whereNumber('id');
+    Route::delete('hr/payroll-runs/{id}', 'hrm\PayrollRunsController@destroy')->whereNumber('id');
+    Route::post('hr/payroll-runs/{id}/recalculate', 'hrm\PayrollRunsController@recalculate')->whereNumber('id');
+    Route::post('hr/payroll-runs/{id}/approve', 'hrm\PayrollRunsController@approve')->whereNumber('id');
+    Route::post('hr/payroll-runs/{id}/unapprove', 'hrm\PayrollRunsController@unapprove')->whereNumber('id');
+    Route::post('hr/payroll-runs/{id}/pay', 'hrm\PayrollRunsController@pay')->whereNumber('id');
+    Route::put('hr/payroll-lines/{id}', 'hrm\PayrollRunsController@updateLine')->whereNumber('id');
+    Route::get('hr/payroll-lines/{id}/payslip', 'hrm\PayrollRunsController@payslip')->whereNumber('id');
 
 });
 
