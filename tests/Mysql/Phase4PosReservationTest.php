@@ -164,4 +164,17 @@ class Phase4PosReservationTest extends MysqlTestCase
         $service->release((int) $order->id);
         $this->assertEquals(5, $changes()['qte']);
     }
+
+    public function test_draft_sale_shows_available_quantity(): void
+    {
+        $this->reserve(3);
+        $draft = DB::table('draft_sales')->insertGetId(['user_id' => auth()->id(), 'date' => now()->toDateString(), 'Ref' => 'DR_1',
+            'client_id' => $this->b['client'], 'warehouse_id' => $this->b['warehouse'], 'GrandTotal' => 349]);
+        DB::table('draft_sale_details')->insert(['date' => now()->toDateString(), 'draft_sale_id' => $draft, 'product_id' => $this->item['product'],
+            'product_variant_id' => $this->item['variant'], 'sale_unit_id' => $this->b['unit'], 'price' => 349, 'total' => 349, 'quantity' => 1]);
+
+        $details = $this->getJson("/api/pos/data_draft_convert_sale/{$draft}")->assertOk()->json('details');
+
+        $this->assertEquals(2, $details[0]['current']);
+    }
 }

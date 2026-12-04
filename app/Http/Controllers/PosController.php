@@ -1229,6 +1229,7 @@ class PosController extends BaseController
         }
 
         $detail_id = 0;
+        // Draft lines show the stock the sale may take (qte − online reservations, see showAvailableStock).
         foreach ($draft_sale_data['details'] as $detail) {
 
             // check if detail has sale_unit_id Or Null
@@ -1254,6 +1255,9 @@ class PosController extends BaseController
                     ->where('product_variant_id', $detail->product_variant_id)
                     ->where('warehouse_id', $draft_sale_data->warehouse_id)
                     ->first();
+                if ($item_product) {
+                    $this->showAvailableStock(collect([$item_product]), (int) $draft_sale_data->warehouse_id);
+                }
 
                 $productsVariants = ProductVariant::where('product_id', $detail->product_id)
                     ->where('id', $detail->product_variant_id)->first();
@@ -1275,6 +1279,9 @@ class PosController extends BaseController
                 $item_product = product_warehouse::where('product_id', $detail->product_id)
                     ->where('deleted_at', '=', null)->where('warehouse_id', $draft_sale_data->warehouse_id)
                     ->where('product_variant_id', '=', null)->first();
+                if ($item_product) {
+                    $this->showAvailableStock(collect([$item_product]), (int) $draft_sale_data->warehouse_id);
+                }
 
                 $item_product ? $data['del'] = 0 : $data['del'] = 1;
                 $data['product_variant_id'] = null;
