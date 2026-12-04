@@ -62,7 +62,7 @@
                   $f = (float) ($v->display_price ?? $v->price ?? 0);
                   return ['id' => (int) $v->id, 'name' => (string) $v->name, 'price' => (float) $v->price, 'display_price' => $f,
                           'display_price_formatted' => $currency.number_format($f, $dec, '.', ','),
-                          'image' => ! empty($v->image) ? asset('images/products/'.$v->image) : null, 'stock' => (int) max(0, $v->stock ?? 0)];
+                          'image' => (! empty($v->image) && $v->image !== 'no-image.png') ? asset('images/products/'.$v->image) : null, 'stock' => (int) max(0, $v->stock ?? 0)];
                 })->values();
                 $pStock = collect($p->relationLoaded('variants') ? $p->variants : [])->isEmpty() ? (int) max(0, $p->stock ?? 0) : null;
               @endphp

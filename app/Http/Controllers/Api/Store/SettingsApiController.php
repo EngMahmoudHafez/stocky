@@ -259,7 +259,15 @@ class SettingsApiController extends Controller
             'logo' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:4096',
             'favicon' => 'nullable|file|mimes:jpg,jpeg,png,webp,ico|mimetypes:image/png,image/jpeg,image/webp,image/x-icon,image/vnd.microsoft.icon|max:2048',
             'hero_image' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:8192',
+
+            // Phase 4 – W2-C (storefront)
+            'color_swatches' => 'nullable',
         ]);
+
+        // Phase 4 – W2-C: colour name → hex map, only valid #rrggbb values kept.
+        if (array_key_exists('color_swatches', $data)) {
+            $data['color_swatches'] = \App\Services\StoreSwatches::sanitize($data['color_swatches']) ?: null;
+        }
 
         // Gateway secrets: blank means "keep the stored one" (never echoed back).
         foreach (['paypal_client_secret', 'paystack_secret_key', 'flutterwave_secret_key', 'flutterwave_secret_hash', 'razorpay_key_secret', 'razorpay_webhook_secret'] as $secretField) {

@@ -21,7 +21,7 @@
       'price' => (float) ($v->price ?? 0),
       'display_price' => $final,
       'display_price_formatted' => $currency . number_format($final, \App\utils\helpers::price_decimals(), '.', ','),
-      'image' => !empty($v->image) ? asset('images/products/' . $v->image) : null,
+      'image' => (!empty($v->image) && $v->image !== 'no-image.png') ? asset('images/products/' . $v->image) : null,
       'stock' => (int) max(0, $v->stock ?? $v->qty ?? 0),
     ];
   })->values();
