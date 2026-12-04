@@ -465,13 +465,12 @@ class ProductsController extends BaseController
             $productRules = [
                 'code' => [
                     'required',
-                    Rule::unique('products')->where(function ($query) {
-                        return $query->where('deleted_at', '=', null);
-                    }),
-
-                    Rule::unique('product_variants')->where(function ($query) {
-                        return $query->where('deleted_at', '=', null);
-                    }),
+                    // One code = one live product or variant, across both tables (Arabic message).
+                    function ($attribute, $value, $fail) {
+                        foreach (\App\Services\ProductCodes::productCodeErrors(trim((string) $value), null) as $error) {
+                            $fail($error);
+                        }
+                    },
                 ],
                 'name' => [
                     'required',
@@ -600,31 +599,10 @@ class ProductsController extends BaseController
                             return;
                         }
 
-                        // check if code Duplicate
-                        if (count(array_unique($codes)) !== count($codes)) {
-                            $fail('Duplicate codes found in variants array.');
-
-                            return;
-                        }
-
-                        // check for duplicate codes in product_variants table
-                        $duplicateCodes = DB::table('product_variants')
-                            ->whereIn('code', $codes)
-                            ->whereNull('deleted_at')
-                            ->pluck('code')
-                            ->toArray();
-                        if (! empty($duplicateCodes)) {
-                            $fail('This code : '.implode(', ', $duplicateCodes).' already used');
-                        }
-
-                        // check for duplicate codes in products table
-                        $duplicateCodes_products = DB::table('products')
-                            ->whereIn('code', $codes)
-                            ->whereNull('deleted_at')
-                            ->pluck('code')
-                            ->toArray();
-                        if (! empty($duplicateCodes_products)) {
-                            $fail('This code : '.implode(', ', $duplicateCodes_products).' already used');
+                        // Repeated in the request, same as the product code, or used
+                        // by another product / variant (Arabic messages).
+                        foreach (\App\Services\ProductCodes::variantCodeErrors($variants, trim((string) $request['code']), null) as $error) {
+                            $fail($error);
                         }
                     },
                 ];
@@ -1054,14 +1032,12 @@ class ProductsController extends BaseController
             $productRules = [
                 'code' => [
                     'required',
-
-                    Rule::unique('products')->ignore($id)->where(function ($query) {
-                        return $query->where('deleted_at', '=', null);
-                    }),
-
-                    Rule::unique('product_variants')->ignore($id, 'product_id')->where(function ($query) {
-                        return $query->where('deleted_at', '=', null);
-                    }),
+                    // One code = one live product or variant, across both tables (Arabic message).
+                    function ($attribute, $value, $fail) use ($id) {
+                        foreach (\App\Services\ProductCodes::productCodeErrors(trim((string) $value), (int) $id) as $error) {
+                            $fail($error);
+                        }
+                    },
                 ],
                 'name' => [
                     'required',
@@ -1186,35 +1162,11 @@ class ProductsController extends BaseController
                             return;
                         }
 
-                        // check if code Duplicate
-                        if (count(array_unique($codes)) !== count($codes)) {
-                            $fail('Duplicate codes found in variants array.');
-
-                            return;
-                        }
-
-                        // check for duplicate codes in product_variants table
-                        $duplicateCodes = DB::table('product_variants')
-                            ->where(function ($query) use ($id) {
-                                $query->where('product_id', '<>', $id);
-                            })
-                            ->whereIn('code', $codes)
-                            ->whereNull('deleted_at')
-                            ->pluck('code')
-                            ->toArray();
-                        if (! empty($duplicateCodes)) {
-                            $fail('This code : '.implode(', ', $duplicateCodes).' already used');
-                        }
-
-                        // check for duplicate codes in products table
-                        $duplicateCodes_products = DB::table('products')
-                            ->where('id', '!=', $id)
-                            ->whereIn('code', $codes)
-                            ->whereNull('deleted_at')
-                            ->pluck('code')
-                            ->toArray();
-                        if (! empty($duplicateCodes_products)) {
-                            $fail('This code : '.implode(', ', $duplicateCodes_products).' already used');
+                        // Repeated in the request, same as the product code, used by
+                        // another product / variant, or a code swap between own
+                        // variants (Arabic messages).
+                        foreach (\App\Services\ProductCodes::variantCodeErrors($variants, trim((string) $request['code']), (int) $id) as $error) {
+                            $fail($error);
                         }
                     },
                 ];

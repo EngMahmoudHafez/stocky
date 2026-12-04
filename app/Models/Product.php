@@ -8,6 +8,9 @@ class Product extends Model
 {
     protected $dates = ['deleted_at'];
 
+    /** Virtual column (unique live code, migration 2026_12_07_200002): never written, never serialized. */
+    protected $hidden = ['active_code'];
+
     protected $fillable = [
         'code', 'gtin', 'Type_barcode', 'name', 'cost', 'price', 'unit_id', 'unit_sale_id', 'unit_purchase_id',
         'stock_alert', 'weight', 'length', 'width', 'height', 'category_id', 'sub_category_id', 'is_variant', 'is_imei',
@@ -410,5 +413,11 @@ class Product extends Model
         }
 
         return [];
+    }
+
+    /** The virtual active_code column cannot be inserted: leave it out of copies. */
+    public function replicate(?array $except = null)
+    {
+        return parent::replicate(array_merge($except ?? [], ['active_code']));
     }
 }
