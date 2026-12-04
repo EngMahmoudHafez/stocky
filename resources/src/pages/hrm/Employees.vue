@@ -21,7 +21,7 @@
             v-model:value="filterEmploymentType"
             style="width: 100%"
             allow-clear
-            :options="EMPLOYMENT_TYPES"
+            :options="EMPLOYMENT_TYPES.map(o => ({ ...o, label: $t(o.label) }))"
             @change="crud.reload()"
           />
         </a-col>
