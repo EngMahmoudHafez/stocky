@@ -63,6 +63,11 @@
     <meta name="viewport" content="width=device-width,initial-scale=1.0" />
     <link rel="icon" href="{{ asset('images/' . ($app_settings->favicon ?? 'favicon.ico')) }}">
     <link rel="stylesheet" href="/css/receipt-fonts.css">
+    {{-- Cairo for the Arabic UI (theme.css applies it only under html[lang="ar"],
+         so other languages download no font files). Loaded non-blocking: offline
+         the page renders at once with the system font. --}}
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&display=swap" media="print" onload="this.media='all'">
     <title>{{ $app_settings->app_name ?? 'Inventory' }}</title>
     <script>window.__PAGE_TITLE_SUFFIX__ = @json($app_settings->page_title_suffix ?? '');</script>
 
