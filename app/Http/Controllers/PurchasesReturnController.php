@@ -574,13 +574,7 @@ class PurchasesReturnController extends BaseController
 
         foreach ($payments as $payment) {
 
-            $account = Account::find($payment->account_id);
-
-            if ($account) {
-                $account->update([
-                    'balance' => $account->balance - $payment->montant,
-                ]);
-            }
+            Account::whereKey($payment->account_id)->decrement('balance', (float) $payment->montant);
 
         }
 

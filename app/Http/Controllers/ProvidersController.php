@@ -785,10 +785,7 @@ class ProvidersController extends BaseController
 
                 $account = Account::where('id', $request['account_id'])->exists();
                 if ($account) {
-                    $account = Account::find($request['account_id']);
-                    $account->update([
-                        'balance' => $account->balance - $opening_balance_paid,
-                    ]);
+                    Account::whereKey($request['account_id'])->decrement('balance', (float) $opening_balance_paid);
                 }
             }
 
@@ -829,10 +826,7 @@ class ProvidersController extends BaseController
 
                 if ($account) {
                     // Account exists, perform the update
-                    $account = Account::find($request['account_id']);
-                    $account->update([
-                        'balance' => $account->balance - $amount,
-                    ]);
+                    Account::whereKey($request['account_id'])->decrement('balance', (float) $amount);
                 }
 
                 $provider_purchase->paid_amount += $amount;
@@ -892,10 +886,7 @@ class ProvidersController extends BaseController
 
                 if ($account) {
                     // Account exists, perform the update
-                    $account = Account::find($request['account_id']);
-                    $account->update([
-                        'balance' => $account->balance + $amount,
-                    ]);
+                    Account::whereKey($request['account_id'])->increment('balance', (float) $amount);
                 }
 
                 $supplier_purchase_return->paid_amount += $amount;

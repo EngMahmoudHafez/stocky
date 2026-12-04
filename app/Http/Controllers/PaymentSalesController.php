@@ -362,10 +362,7 @@ class PaymentSalesController extends BaseController
 
             if ($account) {
                 // Account exists, perform the update
-                $account = Account::find($payment->account_id);
-                $account->update([
-                    'balance' => $account->balance - $payment->montant,
-                ]);
+                Account::whereKey($payment->account_id)->decrement('balance', (float) $payment->montant);
             }
 
             try {
@@ -385,10 +382,7 @@ class PaymentSalesController extends BaseController
 
                     if ($new_account) {
                         // Account exists, perform the update
-                        $new_account = Account::find($request['account_id']);
-                        $new_account->update([
-                            'balance' => $new_account->balance + $request['montant'],
-                        ]);
+                        Account::whereKey($request['account_id'])->increment('balance', (float) $request['montant']);
                     }
 
                     $sale->update([
@@ -449,10 +443,7 @@ class PaymentSalesController extends BaseController
 
             if ($account) {
                 // Account exists, perform the update
-                $account = Account::find($payment->account_id);
-                $account->update([
-                    'balance' => $account->balance - $payment->montant,
-                ]);
+                Account::whereKey($payment->account_id)->decrement('balance', (float) $payment->montant);
             }
 
             $sale->update([
