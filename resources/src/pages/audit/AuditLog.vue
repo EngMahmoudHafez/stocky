@@ -127,7 +127,7 @@ function actionColor(action) {
   return 'blue';
 }
 
-const GROUPS = ['sale', 'sale_return', 'exchange', 'payment_sale', 'discount', 'adjustment', 'damage', 'transfer', 'product', 'role', 'user'];
+const GROUPS = ['sale', 'sale_return', 'exchange', 'payment_sale', 'discount', 'adjustment', 'damage', 'transfer', 'product', 'role', 'user', 'client', 'customer_tier'];
 
 const actionOptions = computed(() => {
   const known = crud.payload.value?.actions || [];

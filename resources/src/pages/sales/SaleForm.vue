@@ -27,6 +27,9 @@
                   style="flex: 1; min-width: 0"
                   @change="onClientChange"
                 />
+                <a-tooltip v-if="clientTier" :title="$t('Customer_tier')">
+                  <a-tag color="purple" style="align-self: center; margin: 0">{{ clientTier.name }}</a-tag>
+                </a-tooltip>
                 <a-tooltip :title="$t('Quick_Add_Customer')">
                   <a-button @click="quickAddClientOpen = true">
                     <template #icon><PlusOutlined /></template>
@@ -609,7 +612,10 @@ async function onClientChange(clientId) {
   sale.value.discount_Method = '2';
   selectedClientCreditLimit.value = 0;
   selectedClientNetBalance.value = 0;
-  if (!clientId) return;
+  if (!clientId) {
+    setClientTier(null);
+    return;
+  }
 
   try {
     const data = await http.get(`get_points_client/${clientId}`);
@@ -625,6 +631,42 @@ async function onClientChange(clientId) {
     selectedClientCreditLimit.value = parseFloat(brief?.credit_limit || 0);
     selectedClientNetBalance.value = parseFloat(brief?.netBalance || 0);
   } catch (e) { /* treated as no limit */ }
+
+  // Phase 4 – W2-A: customer price tier → tier prices on the lines.
+  try {
+    const data = await http.get(`customer-tiers/client/${clientId}`);
+    setClientTier(data?.tier || null);
+  } catch (e) {
+    setClientTier(null);
+  }
+}
+
+// ===== Phase 4 – W2-A: customer price tiers =====
+const clientTier = ref(null);
+
+/** Same formula as the server: base (retail / wholesale) − tier %, never below the minimum price. */
+function tierUnitPrice(line) {
+  const tier = clientTier.value;
+  if (!tier) return null;
+  const retail = Number(line.retail_unit_price) || 0;
+  const wholesale = Number(line.wholesale_unit_price) || 0;
+  const base = tier.price_type === 'wholesale' && wholesale > 0 ? wholesale : retail;
+  if (base <= 0) return null;
+  let price = Math.round(base * (1 - Math.min(100, Math.max(0, Number(tier.discount_pct) || 0)) / 100) * 100) / 100;
+  const min = Number(line.min_price) || 0;
+  if (min > 0 && price < min) price = Math.round(min * 100) / 100;
+  return price;
+}
+
+function setClientTier(tier) {
+  clientTier.value = tier;
+  for (const line of lines.value) {
+    // No tier: only lines that carried a tier price go back to normal.
+    if (!tier && !line.tier_applied) continue;
+    line.tier_off = false;
+    const pack = getSelectedPack(line);
+    if (!(pack && !pack.is_default)) applyPriceType(line);
+  }
 }
 
 /** Legacy clamps the input to whole points within the available balance. */
@@ -817,6 +859,7 @@ async function onProductPicked(p) {
       line.price_type = 'retail';
       applyPriceType(line);
     }
+    if (clientTier.value && !(getSelectedPack(line) && !getSelectedPack(line).is_default)) applyPriceType(line);
     lines.value.push(line);
   } catch (e) {
     message.error(apiError(e));
@@ -891,6 +934,11 @@ function applyPriceType(line) {
   if (wantsWholesale && hasWholesale) line.Unit_price = parseFloat(wholesale);
   else if (hasRetail) line.Unit_price = parseFloat(retail);
 
+  // Phase 4 – W2-A: a customer with a price tier gets the tier price.
+  const tierPrice = line.tier_off ? null : tierUnitPrice(line);
+  line.tier_applied = tierPrice !== null;
+  if (tierPrice !== null) line.Unit_price = tierPrice;
+
   recomputeLine(line);
 }
 
@@ -916,6 +964,13 @@ function applyPackPrice(line) {
 }
 
 function onChangePriceType(line, newType) {
+  if (line.tier_applied && clientTier.value) {
+    if (!auth.can('edit_product_sale')) {
+      message.warning(t('Tier_price_locked'));
+      return;
+    }
+    line.tier_off = true;
+  }
   if (newType) line.price_type = newType;
 
   const pack = getSelectedPack(line);

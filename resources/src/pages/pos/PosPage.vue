@@ -3891,6 +3891,8 @@ export default {
       exchange: null,
       // Phase 4 – W2-A: { limits: { line, invoice }, can_approve } from the server (cached for offline).
       discountLimits: null,
+      // Phase 4 – W2-A: the selected customer's price tier ({ id, name, price_type, discount_pct }) or null.
+      clientTier: null,
       productsReady: false,
       uiLoadingProductId: null,
       detailLoading: false,
@@ -5755,6 +5757,7 @@ export default {
           }
         }
       } catch(e) {}
+      this.applyTierToLine(newItem); // Phase 4 – W2-A: customer price tier
       this.details.unshift(newItem);
       setTimeout(() => {
         this.load_product = true;
@@ -6001,6 +6004,17 @@ export default {
 
     // Toggle between retail and wholesale price baselines and recompute amounts
     onChangePriceType(detail){
+      // Phase 4 – W2-A: a tier-priced line changes price only with the price-edit permission.
+      if (detail.tier_applied && this.clientTier) {
+        if (!(this.currentUserPermissions && this.currentUserPermissions.includes('edit_product_sale'))) {
+          detail.price_type = detail.tier_price_type || 'retail';
+          this.applyTierToLine(detail);
+          this.makeToast('warning', this.$t('Tier_price_locked'), this.$t('Warning'));
+          this.CalculTotal();
+          return;
+        }
+        detail.tier_applied = false;
+      }
       // Multi-Pack Selling: a non-default pack fixes the price, ignoring retail/wholesale.
       const _selPack = this.getSelectedPack(detail);
       if (_selPack && !_selPack.is_default) {
@@ -7258,6 +7272,7 @@ export default {
 
       if (!selectedClientId) {
         this.selectedClientId = "";
+        this.setClientTier(null);
         this.CalculTotal();
         return;
       }
@@ -7294,10 +7309,19 @@ export default {
           this.selectedClientNetBalance = 0;
         }
 
+        // Phase 4 – W2-A: customer price tier → tier prices on the cart.
+        try {
+          const tierResponse = await axios.get(`customer-tiers/client/${selectedClientId}`);
+          this.setClientTier((tierResponse.data && tierResponse.data.tier) || null);
+        } catch (error) {
+          this.setClientTier(null);
+        }
+
       } else {
         this.selectedClientId = "";
         this.selectedClientCreditLimit = 0;
         this.selectedClientNetBalance = 0;
+        this.setClientTier(null);
       }
 
       this.CalculTotal();
@@ -9546,6 +9570,8 @@ export default {
         const candidates = [Number(d.retail_unit_price), Number(d.wholesale_unit_price)].filter(v => v > 0);
         const pack = this.getSelectedPack ? this.getSelectedPack(d) : null;
         if (pack && !pack.is_default && Number(pack.price) > 0) candidates.push(Number(pack.price));
+        const tierPrice = this.tierUnitPrice(d);
+        if (tierPrice !== null && tierPrice > 0) candidates.push(tierPrice);
         const base = candidates.length ? Math.min(...candidates) : price;
         if (base <= 0) continue;
         let discountNet = Number(d.DiscountNet) || 0;
@@ -9563,6 +9589,45 @@ export default {
       const over = (limits.line != null && linePct > Number(limits.line) + 0.01)
         || (limits.invoice != null && invoicePct > Number(limits.invoice) + 0.01);
       return { over, linePct: round(linePct), invoicePct: round(Math.min(invoicePct, 100)) };
+    },
+    // ===== Phase 4 – W2-A: customer price tiers =====
+    setClientTier(tier) {
+      const changed = JSON.stringify(this.clientTier) !== JSON.stringify(tier);
+      this.clientTier = tier;
+      for (const d of this.details || []) this.applyTierToLine(d);
+      if (changed && tier) {
+        this.makeToast('info', this.$t('Tier_prices_applied', { name: tier.name }), this.$t('Customer_tier'));
+      }
+      this.CalculTotal();
+    },
+    /** Same formula as the server: base (retail / wholesale) − tier %, never below the minimum price. */
+    tierUnitPrice(d) {
+      const tier = this.clientTier;
+      if (!tier) return null;
+      const retail = Number(d.retail_unit_price) || 0;
+      const wholesale = Number(d.wholesale_unit_price) || 0;
+      const base = tier.price_type === 'wholesale' && wholesale > 0 ? wholesale : retail;
+      if (base <= 0) return null;
+      let price = Math.round(base * (1 - Math.min(100, Math.max(0, Number(tier.discount_pct) || 0)) / 100) * 100) / 100;
+      const min = Number(d.min_price) || 0;
+      if (min > 0 && price < min) price = Math.round(min * 100) / 100;
+      return price;
+    },
+    applyTierToLine(d) {
+      if (!d) return;
+      const pack = this.getSelectedPack ? this.getSelectedPack(d) : null;
+      if (pack && !pack.is_default) return; // pack prices are bundle prices
+      const price = this.tierUnitPrice(d);
+      if (price !== null) {
+        d.Unit_price = price;
+        d.tier_applied = true;
+        d.tier_price_type = d.price_type || 'retail';
+      } else if (d.tier_applied) {
+        // Tier removed: back to the line's normal price.
+        d.tier_applied = false;
+        const wholesale = d.price_type === 'wholesale' && d.wholesale_unit_price != null && d.wholesale_unit_price !== '';
+        d.Unit_price = Number(wholesale ? d.wholesale_unit_price : d.retail_unit_price) || d.Unit_price;
+      }
     },
     // ===== Phase 4 – W2-A: exchange (استبدال) =====
     openExchangeModal() {

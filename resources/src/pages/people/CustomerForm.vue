@@ -80,6 +80,17 @@
               <a-input-number v-model:value="form.credit_limit" style="width: 100%" :min="0" placeholder="0.00" />
             </a-form-item>
           </a-col>
+          <!-- Phase 4 – W2-A: price tier (empty = normal prices). -->
+          <a-col :xs="24" :md="8">
+            <a-form-item :label="$t('Customer_tier')" :extra="$t('Customer_tier_hint')">
+              <a-select
+                v-model:value="form.customer_tier_id"
+                allow-clear
+                :placeholder="$t('Customer_tier_none')"
+                :options="tiers.filter(x => x.is_active || x.id === form.customer_tier_id).map(x => ({ value: x.id, label: tierLabel(x) }))"
+              />
+            </a-form-item>
+          </a-col>
           <a-col :xs="24" :md="8">
             <a-form-item :label="$t('Loyalty_Eligible')">
               <a-switch v-model:checked="form.is_royalty_eligible" />
@@ -127,6 +138,7 @@ const emptyForm = () => ({
   firstname: '', lastname: '', name: '', email: '', phone: '', tax_number: '',
   country: '', city: '', state: '', zip: '', adresse: '',
   opening_balance: 0, credit_limit: 0, is_royalty_eligible: false,
+  customer_tier_id: null,
 });
 const form = ref(emptyForm());
 // The clients update endpoint deliberately ignores opening_balance — it is
@@ -154,7 +166,15 @@ const body = () => ({
   ...form.value,
   opening_balance: parseFloat(form.value.opening_balance) || 0,
   credit_limit: parseFloat(form.value.credit_limit) || 0,
+  customer_tier_id: form.value.customer_tier_id || null,
 });
+
+// Phase 4 – W2-A: price tiers for the select.
+const tiers = ref([]);
+function tierLabel(tier) {
+  const base = tier.price_type === 'wholesale' ? t('Wholesale Price') : t('Retail Price');
+  return Number(tier.discount_pct) > 0 ? `${tier.name} — ${base} −${Number(tier.discount_pct)}%` : `${tier.name} — ${base}`;
+}
 
 async function submit() {
   try {
@@ -207,5 +227,6 @@ async function loadRecord() {
 
 onMounted(() => {
   if (isEdit.value) loadRecord();
+  http.get('customer-tiers').then(data => { tiers.value = data?.tiers || []; }).catch(() => {});
 });
 </script>
