@@ -7,6 +7,8 @@ use App\Models\Attendance;
 use App\Models\Company;
 use App\Models\Employee;
 use App\Models\Role;
+use App\Services\Hr\AttendanceCalculator;
+use App\Services\Hr\HrAccess;
 use Carbon\Carbon;
 use DateTime;
 use Exception;
@@ -65,9 +67,24 @@ class AttendancesController extends Controller
             ->orderBy($order, $dir)
             ->get();
 
-        foreach ($attendances as $attendance) {
+        // GPS coordinates are personal data: only for roles with attendance_location.
+        $showLocation = app(HrAccess::class)->can($user, 'attendance_location');
+        $warehouseNames = \DB::table('warehouses')->pluck('name', 'id');
 
+        foreach ($attendances as $attendance) {
+            $item = [];
             $item['id'] = $attendance->id;
+            $item['open'] = (int) $attendance->clock_in_out === 1;
+            $item['late_time'] = $attendance->late_time;
+            $item['warehouse_name'] = $attendance->warehouse_id ? ($warehouseNames[$attendance->warehouse_id] ?? null) : null;
+            if ($showLocation) {
+                foreach (['clock_in', 'clock_out'] as $side) {
+                    $item[$side.'_lat'] = $attendance->{$side.'_lat'};
+                    $item[$side.'_lng'] = $attendance->{$side.'_lng'};
+                    $item[$side.'_accuracy'] = $attendance->{$side.'_accuracy'};
+                    $item[$side.'_distance'] = $attendance->{$side.'_distance'};
+                }
+            }
             $item['date'] = $attendance->date;
             $item['clock_in'] = $attendance->clock_in;
             $item['clock_out'] = $attendance->clock_out;
@@ -83,6 +100,7 @@ class AttendancesController extends Controller
         return response()->json([
             'attendances' => $data,
             'totalRows' => $totalRows,
+            'show_location' => $showLocation,
         ]);
     }
 
@@ -116,13 +134,8 @@ class AttendancesController extends Controller
 
     /**
      * Validate a manual attendance entry and compute late / early / overtime
-     * against the employee's shift for that weekday.
-     *
-     * - Shift times may be stored as "11:00" or "11:00AM"/"17:00PM" (both exist).
-     * - An early clock-in is kept as entered (it is not replaced by the shift start).
-     * - A shift or a clock-out past midnight is counted on the next day.
-     * - A day without a shift (day off) is saved with the hours worked only.
-     * - One record per employee and day.
+     * against the employee's shift for that weekday (AttendanceCalculator).
+     * One record per employee and day. Manual entries are never GPS-checked.
      */
     private function attendanceData(Request $request, ?int $ignoreId = null): array
     {
@@ -135,8 +148,8 @@ class AttendancesController extends Controller
         ]);
 
         $date = Carbon::parse($request->date)->toDateString();
-        $clockIn = $this->timeOn($date, $request->clock_in);
-        $clockOut = $this->timeOn($date, $request->clock_out);
+        $clockIn = AttendanceCalculator::timeOn($date, $request->clock_in);
+        $clockOut = AttendanceCalculator::timeOn($date, $request->clock_out);
         if (! $clockIn || ! $clockOut) {
             throw ValidationException::withMessages([
                 ($clockIn ? 'clock_out' : 'clock_in') => __('Enter the time as HH:MM.'),
@@ -156,68 +169,15 @@ class AttendancesController extends Controller
         }
 
         $employee = Employee::with('office_shift')->findOrFail($request->employee_id);
-        $day = strtolower(Carbon::parse($date)->format('l'));
-        $shiftIn = $this->timeOn($date, $employee->office_shift->{$day.'_in'} ?? null);
-        $shiftOut = $this->timeOn($date, $employee->office_shift->{$day.'_out'} ?? null);
 
-        $data = [
+        return [
             'employee_id' => (int) $request->employee_id,
             'company_id' => (int) $request->company_id,
+            'warehouse_id' => $employee->warehouse_id,
             'date' => $date,
-            'clock_in' => $clockIn->format('H:i'),
-            'clock_out' => $clockOut->format('H:i'),
-            'total_work' => $this->hhmm($clockIn->diffInMinutes($clockOut)),
-            'late_time' => '00:00',
-            'depart_early' => '00:00',
-            'overtime' => '00:00',
             'status' => 'present',
             'clock_in_out' => 0,
-        ];
-
-        if (! $shiftIn || ! $shiftOut) {
-            return $data; // day off: hours worked only
-        }
-        if ($shiftOut->lte($shiftIn)) {
-            $shiftOut->addDay(); // overnight shift
-        }
-
-        if ($clockIn->gt($shiftIn)) {
-            $data['late_time'] = $this->hhmm($shiftIn->diffInMinutes($clockIn));
-        }
-        if ($clockOut->lt($shiftOut)) {
-            $data['depart_early'] = $this->hhmm($clockOut->diffInMinutes($shiftOut));
-        } elseif ($clockOut->gt($shiftOut)) {
-            $data['overtime'] = $this->hhmm($shiftOut->diffInMinutes($clockOut));
-        }
-
-        return $data;
-    }
-
-    /** "11:00", "11:00:00", "05:00 PM", "17:00PM" on the given date; null when empty or unreadable. */
-    private function timeOn(string $date, $value): ?Carbon
-    {
-        $value = strtoupper(trim((string) $value));
-        if (! preg_match('/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/', $value, $m)) {
-            return null;
-        }
-        [$hour, $minute, $suffix] = [(int) $m[1], (int) $m[2], $m[3] ?? ''];
-        if ($suffix === 'PM' && $hour < 12) {
-            $hour += 12; // "05:00PM" (12-hour); "17:00PM" (24-hour + suffix) is already right
-        } elseif ($suffix === 'AM' && $hour === 12) {
-            $hour = 0;
-        }
-        if ($hour > 23 || $minute > 59) {
-            return null;
-        }
-
-        return Carbon::parse($date)->setTime($hour, $minute);
-    }
-
-    private function hhmm(float $minutes): string
-    {
-        $minutes = (int) round(abs($minutes));
-
-        return sprintf('%02d:%02d', intdiv($minutes, 60), $minutes % 60);
+        ] + AttendanceCalculator::figures($employee, $date, $clockIn, $clockOut);
     }
 
     // ------------ function show -----------\\

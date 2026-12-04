@@ -1631,6 +1631,14 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     // Close a rejected / short-received transfer: outstanding qty back to the source or written off.
     Route::post('transfers/{id}/resolve', 'TransferController@resolve');
 
+    // Phase 4 – W2-B (HR: GPS attendance, advances, payroll runs, targets, «حسابي»)
+    Route::get('hr/settings', 'hrm\HrSettingsController@show');
+    Route::put('hr/settings', 'hrm\HrSettingsController@update');
+    Route::put('hr/branches/{id}/location', 'hrm\HrSettingsController@updateBranchLocation')->whereNumber('id');
+    Route::get('hr/me', 'hrm\SelfServiceController@profile');
+    Route::post('hr/me/clock', 'hrm\SelfServiceController@clock')->middleware('throttle:20,1');
+    Route::get('hr/me/attendance', 'hrm\SelfServiceController@attendance');
+
 });
 
 // NEW FEATURE - SAFE ADDITION: Accounting V2 (isolated routes)
