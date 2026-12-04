@@ -26,6 +26,8 @@ class Kernel extends HttpKernel
     ];
 
    protected $middleware = [
+    // First, so maintenance pages, redirects and errors are hardened too.
+    \App\Http\Middleware\SecurityHeaders::class,
     \App\Http\Middleware\CheckForMaintenanceMode::class,
     \App\Http\Middleware\CheckInstalled::class,
     \Illuminate\Foundation\Http\Middleware\ValidatePostSize::class,
