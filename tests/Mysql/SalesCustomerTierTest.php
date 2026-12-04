@@ -190,4 +190,46 @@ class SalesCustomerTierTest extends MysqlTestCase
         $this->actingAs($customer, 'store');
         $this->assertEqualsWithDelta(160, app(CheckoutService::class)->unitPrice(Product::find($this->item['product']), 200)['final'], 0.001);
     }
+
+    public function test_pos_product_discount_still_applies_on_top_of_the_tier_price(): void
+    {
+        // Current behaviour, pinned: in the POS the tier price becomes the unit
+        // price and the product's own discount is taken off it (180 - 20 % = 144).
+        // The online store instead charges the lower of the two (see below).
+        $this->cashier();
+        DB::table('products')->where('id', $this->item['product'])->update(['discount' => 20, 'discount_method' => '1']);
+        $this->giveTier($this->b['client'], 'نص جملة'); // 180
+
+        $line = $this->line($this->item, $this->b['unit'], 1, 180, [
+            'discount' => 20, 'discount_Method' => '1', 'DiscountNet' => 36, 'Net_price' => 144, 'subtotal' => 144,
+        ]);
+        $this->postJson('/api/pos/create_pos', $this->posPayload($this->b, [$line], 144, [$this->cardPayment($this->b, 144)]))->assertOk();
+
+        $this->assertEquals(180, DB::table('sale_details')->value('price'));
+        $this->assertEqualsWithDelta(144, (float) DB::table('sales')->value('GrandTotal'), 0.001);
+        $this->assertSame(0, DB::table('audit_logs')->where('action', 'like', 'discount.%')->count());
+    }
+
+    public function test_confirmed_tier_store_order_becomes_a_sale_with_the_order_total(): void
+    {
+        $this->storeSettings([$this->b['warehouse']]);
+        $customer = $this->storeCustomer();
+        $this->giveTier((int) $customer->client_id, 'نص جملة'); // 180
+
+        $this->placeOrder($customer, [['product_id' => $this->item['product'], 'product_variant_id' => $this->item['variant'], 'qty' => 2]])
+            ->assertCreated();
+        $order = DB::table('online_orders')->orderByDesc('id')->first();
+        $this->assertNotNull($order);
+        $this->assertEqualsWithDelta(360, (float) $order->total, 0.001);
+
+        $this->signIn($this->owner());
+        $saleId = $this->patchJson("/api/store/orders/{$order->id}", ['status' => 'confirmed'])->assertOk()->json('sale_id');
+
+        $sale = DB::table('sales')->where('id', $saleId)->first();
+        $this->assertEqualsWithDelta((float) $order->total, (float) $sale->GrandTotal, 0.001);
+        // The sale keeps the list price and the tier saving as a per-unit discount.
+        $detail = DB::table('sale_details')->where('sale_id', $saleId)->first();
+        $this->assertEqualsWithDelta(180, (float) $detail->price - (float) $detail->discount, 0.001);
+        $this->assertEqualsWithDelta(360, (float) $detail->total, 0.001);
+    }
 }
