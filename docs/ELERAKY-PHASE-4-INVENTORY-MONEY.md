@@ -21,6 +21,8 @@
 - صنف قديم كوده نفس كود واحد من ألوانه: يفضل يتعدّل عادي طالما ما غيّرتش الكودين.
 - سطر مخزون لِلون/مقاس محذوف كان بيوقّع شاشة نقطة البيع كلها؛ دلوقتي بيتخطّاه.
 - الأصناف المحجوزة بالكامل لسه بتظهر في نقطة البيع برصيد ٠ (مش بتختفي).
+- الحجز بيتسجل على **مخزن واحد** (مخزن المتجر الأساسي)، والمتجر بيحسب المتاح من كل مخازنه مع بعض. لو المتجر بيبيع من أكتر من فرع، الفرع اللي عليه الحجز هو بس اللي بيتمنع يبيع المحجوز.
+- الحجز اللي وقته خلص (طلبات بوابات الدفع اللي متدفعتش) بيرجع يظهر في نقطة البيع بعد ما أمر `store:release-expired-reservations` يشتغل (كل ساعة)، لكن البيع نفسه بيتجاهل الحجز المنتهي على طول.
 
 ## خطوات النشر
 
@@ -57,8 +59,11 @@ npm run build
 
 ## راجع بعد النشر
 
-- **اللوج:** دوّر في `storage/logs/laravel.log` على `active_code unique index NOT created`. لو موجود: صلّح الأكواد المكررة اللي مكتوبة في السطر، وبعدين:
-  `php artisan migrate:rollback --step=1` (لو ده آخر migration) ثم `php artisan migrate --force`.
+- **اللوج:** دوّر في `storage/logs/laravel.log` على `active_code unique index NOT created`. لو موجود: صلّح الأكواد المكررة اللي مكتوبة في السطر، وبعدين أعد تشغيل الـmigration ده **لوحده** (متستخدمش `--step`، ممكن يرجّع migration تاني):
+  ```bash
+  php artisan migrate:refresh --path=database/migrations/2026_12_07_200002_add_unique_active_product_codes.php --force
+  ```
+  هيطبع سطور كتير «Migration not found» للملفات التانية — عادي، مبيلمسهاش.
 - **الفهرس اتعمل؟**
   ```sql
   SHOW INDEX FROM products WHERE Key_name = 'products_active_code_unique';
