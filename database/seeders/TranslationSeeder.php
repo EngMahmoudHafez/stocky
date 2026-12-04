@@ -77,6 +77,8 @@ class TranslationSeeder extends Seeder
             '2026_12_05_500001_eleraky_arabic_wording_and_missing_translations.php',
             '2026_12_06_000001_translate_store_permissions.php',
             '2026_12_06_000002_translate_pos_cash_drawer.php',
+            '2026_12_07_300001_translate_phase4_forms_products.php',
+            '2026_12_07_400001_translate_update_page_warning.php',
         ] as $wording) {
             $path = database_path('migrations/'.$wording);
             if (is_file($path)) {
