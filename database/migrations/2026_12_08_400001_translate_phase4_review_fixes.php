@@ -26,6 +26,12 @@ return new class extends Migration
         'Exclusive' => ['ar' => 'غير شاملة الضريبة', 'en' => 'Exclusive'],
         'Inclusive' => ['ar' => 'شاملة الضريبة', 'en' => 'Inclusive'],
         'Percent' => ['ar' => 'نسبة %', 'en' => 'Percent %'],
+        'Subtotal' => ['ar' => 'الإجمالي الفرعي', 'en' => 'Subtotal'],
+        'Confirmed' => ['ar' => 'مؤكَّد', 'en' => 'Confirmed'],
+        'Store_enabled' => ['ar' => 'تشغيل المتجر الإلكتروني', 'en' => 'Online store enabled'],
+        'Store_enabled_help' => ['ar' => 'لو قفلته، صفحات المتجر مش هتفتح للزوار.', 'en' => 'When disabled, the /online_store pages will be inaccessible.'],
+        'Allow_overselling' => ['ar' => 'السماح بالبيع بأكتر من المخزون', 'en' => 'Allow Overselling'],
+        'Allow_overselling_help' => ['ar' => 'لو مفعّل، البيع بيكمل حتى لو الرصيد صفر، والرصيد ممكن يبقى بالسالب. لو مقفول، المقاس الخلصان بيتشطب في المتجر وبيظهر «نبّهني لما يتوفر».', 'en' => 'When enabled, sales go through even when stock is zero or negative, and stock can go negative. When disabled, sold-out sizes are crossed out in the store and «notify me» appears.'],
     ];
 
     public function up(): void

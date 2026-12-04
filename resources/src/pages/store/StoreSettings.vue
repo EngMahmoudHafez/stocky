@@ -21,9 +21,9 @@
           <a-card size="small" :bordered="false">
         <a-row :gutter="[16, 8]">
           <a-col :xs="24" :md="8">
-            <a-form-item label="Online Store URL" :extra="'When disabled, the /online_store pages will be inaccessible.'">
+            <a-form-item :label="$t('Store_enabled')" :extra="$t('Store_enabled_help')">
               <a-switch v-model:checked="form.enabled" />
-              <span style="margin-left: 8px">{{ form.enabled ? 'Enabled' : 'Disabled' }}</span>
+              <span style="margin-left: 8px">{{ form.enabled ? $t('Enabled') : $t('Disabled') }}</span>
             </a-form-item>
           </a-col>
           <a-col :xs="24" :md="8">

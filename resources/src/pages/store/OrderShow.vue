@@ -6,7 +6,7 @@
           <a-tooltip v-if="order.is_flagged" :title="order.flag_reason">
             <a-tag color="error"><FlagOutlined /> {{ $t('Flagged') }}</a-tag>
           </a-tooltip>
-          <a-tag :color="statusColor(order.status)" style="text-transform: uppercase">{{ order.status }}</a-tag>
+          <a-tag :color="statusColor(order.status)">{{ $t(statusKey(order.status)) }}</a-tag>
           <a-tag v-if="order.has_preorder_items" color="warning">{{ $t('HasPreorderItems') }}</a-tag>
           <a-tag v-if="order.is_guest" color="purple">{{ $t('Store_guest_order') }}</a-tag>
           <a-button v-if="order.whatsapp_confirm_url" :href="order.whatsapp_confirm_url" target="_blank" rel="noopener">
@@ -106,11 +106,11 @@
           </div>
           <div class="line">
             <span class="muted">{{ $t('Status') }}</span>
-            <a-tag :color="order.payment_status === 'paid' ? 'success' : 'warning'">{{ order.payment_status || 'pending' }}</a-tag>
+            <a-tag :color="order.payment_status === 'paid' ? 'success' : 'warning'">{{ $t(statusKey(order.payment_status || 'pending')) }}</a-tag>
           </div>
         </a-card>
 
-        <a-card size="small" title="Summary">
+        <a-card size="small" :title="$t('Summary')">
           <div class="line"><span>{{ $t('Subtotal') }}</span><strong>{{ currency(order.subtotal) }}</strong></div>
           <div v-if="Number(order.shipping || 0) > 0" class="line">
             <span>{{ $t('Shipping') }}</span><strong>{{ currency(order.shipping || 0) }}</strong>
@@ -179,6 +179,12 @@ function paymentMethodLabel(m) {
 }
 function paymentMethodColor(m) {
   return { credit_card: 'blue', paypal: 'geekblue', paystack: 'cyan', flutterwave: 'orange', razorpay: 'blue', mobile_money: 'cyan', cod: 'default' }[m] || 'default';
+}
+
+// Order / payment status -> its translation key ('shipped' -> 'Shipped').
+function statusKey(s) {
+  const v = String(s || '');
+  return v.charAt(0).toUpperCase() + v.slice(1);
 }
 
 async function changeStatus(status) {
