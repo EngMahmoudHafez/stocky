@@ -6174,6 +6174,7 @@ export default {
       this.details = [];
       this.product = {};
       this.draft_sale_id = '';
+      this.clientTier = null; // Phase 4 – W2-A: the next sale starts with the walk-in customer (no tier)
       this.paymentLines = [
         {
           amount: 0,
@@ -6489,6 +6490,9 @@ export default {
             if (d.retail_unit_price === undefined) d.retail_unit_price = d.Unit_price;
             if (d.wholesale_unit_price === undefined) d.wholesale_unit_price = (d.Unit_price_wholesale !== undefined ? d.Unit_price_wholesale : d.Unit_price);
             if (d.min_price === undefined) d.min_price = 0;
+            // Phase 4 – W2-A: the saved price may already be a tier price and the
+            // real retail base is unknown here, so tiers never re-price draft lines.
+            d.tier_skip = true;
             if (d.current === undefined || d.current === null) d.current = (d.fix_stock !== undefined ? d.fix_stock : d.quantity);
             if (d.fix_stock === undefined || d.fix_stock === null) d.fix_stock = d.current;
 
@@ -6518,6 +6522,14 @@ export default {
           // Totals
           this.GrandTotal = Number(data.GrandTotal || 0);
           this.CalculTotal();
+
+          // Phase 4 – W2-A: the draft's customer tier applies to items added from now on.
+          this.clientTier = null;
+          if (this.selectedClientId) {
+            axios.get(`customer-tiers/client/${this.selectedClientId}`)
+              .then(r => { this.clientTier = (r.data && r.data.tier) || null; })
+              .catch(() => { this.clientTier = null; });
+          }
 
           // Refresh product lists for the chosen warehouse (unified API)
           if (this.sale.warehouse_id) {
@@ -9614,7 +9626,7 @@ export default {
       return price;
     },
     applyTierToLine(d) {
-      if (!d) return;
+      if (!d || d.tier_skip) return; // draft lines keep their saved price
       const pack = this.getSelectedPack ? this.getSelectedPack(d) : null;
       if (pack && !pack.is_default) return; // pack prices are bundle prices
       const price = this.tierUnitPrice(d);

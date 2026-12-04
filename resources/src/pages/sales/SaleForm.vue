@@ -935,7 +935,8 @@ function applyPriceType(line) {
   else if (hasRetail) line.Unit_price = parseFloat(retail);
 
   // Phase 4 – W2-A: a customer with a price tier gets the tier price.
-  const tierPrice = line.tier_off ? null : tierUnitPrice(line);
+  // Lines loaded from a saved sale/quotation keep their price (it may already be a tier price).
+  const tierPrice = line.tier_off || line.tier_skip ? null : tierUnitPrice(line);
   line.tier_applied = tierPrice !== null;
   if (tierPrice !== null) line.Unit_price = tierPrice;
 
@@ -1384,6 +1385,7 @@ onMounted(async () => {
           price_type: d.price_type || 'retail',
           retail_unit_price: d.Unit_price,
           wholesale_unit_price: d.Unit_price_wholesale,
+          tier_skip: true, // Phase 4 – W2-A: saved price, real retail base unknown
           packs: d.packs || [],
           product_pack_id: d.product_pack_id ?? null,
           pack_multiplier: d.pack_multiplier ?? 1,
@@ -1434,6 +1436,7 @@ onMounted(async () => {
           price_type: d.price_type || 'retail',
           retail_unit_price: d.retail_unit_price ?? d.Unit_price,
           wholesale_unit_price: d.wholesale_unit_price ?? d.Unit_price_wholesale,
+          tier_skip: true, // Phase 4 – W2-A: saved price, real retail base unknown
           packs: d.packs || [],
           product_pack_id: d.product_pack_id ?? null,
           pack_multiplier: d.pack_multiplier ?? 1,
