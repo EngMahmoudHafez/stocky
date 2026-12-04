@@ -180,7 +180,83 @@
                 <template #icon><PlusOutlined /></template>
                 {{ labels.addVariant }}
               </a-button>
+              <a-button :type="gridOpen ? 'primary' : 'default'" @click="toggleGrid">
+                <template #icon><AppstoreAddOutlined /></template>
+                {{ $t('Generate_Combinations') }}
+              </a-button>
             </a-space>
+
+            <!-- Size × color grid: several colors and sizes at once, every
+                 missing combination added in one click. -->
+            <div v-if="gridOpen" class="variant-grid">
+              <p class="variant-grid-hint">{{ $t('Variant_Grid_Hint') }}</p>
+              <a-row :gutter="12">
+                <a-col :xs="24" :md="12">
+                  <a-form-item :label="$t('Variant_Colors')">
+                    <a-select
+                      v-model:value="gridColors" mode="tags" :token-separators="[',', '،']"
+                      :options="knownColorOptions" :placeholder="$t('Variant_Colors_Placeholder')"
+                    />
+                  </a-form-item>
+                </a-col>
+                <a-col :xs="24" :md="12">
+                  <a-form-item :label="$t('Variant_Sizes')">
+                    <a-select
+                      v-model:value="gridSizes" mode="tags" :token-separators="[',', '،']"
+                      :options="knownSizeOptions" :placeholder="$t('Variant_Sizes_Placeholder')"
+                    />
+                    <div class="variant-grid-presets">
+                      <span>{{ $t('Common_Sizes') }}:</span>
+                      <a-button
+                        v-for="preset in SIZE_PRESETS" :key="preset.join()" size="small" type="link"
+                        @click="addSizes(preset)"
+                      >
+                        {{ preset[0] }} – {{ preset[preset.length - 1] }}
+                      </a-button>
+                    </div>
+                  </a-form-item>
+                </a-col>
+                <a-col :xs="12" :md="6">
+                  <a-form-item :label="$t('Default_Cost')">
+                    <a-input-number v-model:value="gridCost" :min="0" style="width: 100%" />
+                  </a-form-item>
+                </a-col>
+                <a-col :xs="12" :md="6">
+                  <a-form-item :label="$t('Default_Price')">
+                    <a-input-number v-model:value="gridPrice" :min="0" style="width: 100%" />
+                  </a-form-item>
+                </a-col>
+              </a-row>
+
+              <div v-if="gridColorList.length && gridSizeList.length" class="variant-grid-scroll">
+                <table class="variant-grid-table">
+                  <thead>
+                    <tr>
+                      <th />
+                      <th v-for="s in gridSizeList" :key="'s-' + s">{{ s }}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="c in gridColorList" :key="'c-' + c">
+                      <th>{{ c }}</th>
+                      <td
+                        v-for="s in gridSizeList" :key="c + '|' + s"
+                        :class="hasCombination(c, s) ? 'is-existing' : 'is-new'"
+                      >
+                        {{ hasCombination(c, s) ? $t('Variant_Exists') : $t('Variant_New') }}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <a-space wrap style="margin-top: 12px">
+                <a-button type="primary" :disabled="!newCombinations.length" @click="generateCombinations">
+                  {{ $t('Add_N_Combinations', { n: newCombinations.length }) }}
+                </a-button>
+                <a-button @click="gridOpen = false">{{ $t('Close') }}</a-button>
+              </a-space>
+            </div>
             <a-table
               :columns="variantColumns" :data-source="variants" :pagination="false"
               size="small" :row-key="r => r.var_id" :scroll="{ x: 'max-content' }"
@@ -703,7 +779,7 @@ import { ref, computed, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { message } from 'ant-design-vue';
 import { useI18n } from 'vue-i18n';
-import { UploadOutlined, PlusOutlined, DeleteOutlined, ShopOutlined, ReloadOutlined } from '@ant-design/icons-vue';
+import { UploadOutlined, PlusOutlined, DeleteOutlined, ShopOutlined, ReloadOutlined, AppstoreAddOutlined } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
 import ProductScanModal from '../../components/ProductScanModal.vue';
 import http from '../../lib/http';
@@ -950,6 +1026,87 @@ function addVariant() {
   variantTag.value = '';
 }
 
+/* size × color grid: generate every missing combination at once */
+const SIZE_PRESETS = [['S', 'M', 'L', 'XL', 'XXL'], ['38', '40', '42', '44', '46']];
+const gridOpen = ref(false);
+const gridColors = ref([]);
+const gridSizes = ref([]);
+const gridCost = ref(null);
+const gridPrice = ref(null);
+
+const normAttr = value => String(value ?? '').trim().toLowerCase();
+// Trimmed, blank-free, case-insensitive unique list keeping the typed order.
+const cleanAttrList = list => [...new Map((list || [])
+  .map(value => String(value ?? '').trim())
+  .filter(Boolean)
+  .map(value => [value.toLowerCase(), value])).values()];
+
+const gridColorList = computed(() => cleanAttrList(gridColors.value));
+const gridSizeList = computed(() => cleanAttrList(gridSizes.value));
+const knownColorOptions = computed(() => cleanAttrList(variants.value.map(v => v.color)).map(c => ({ value: c, label: c })));
+const knownSizeOptions = computed(() => cleanAttrList(variants.value.map(v => v.size)).map(s => ({ value: s, label: s })));
+const existingCombos = computed(() => new Set(variants.value.flatMap(v => [
+  `${normAttr(v.color)}|${normAttr(v.size)}`,
+  `text:${normAttr(v.text)}`,
+])));
+
+function hasCombination(color, size) {
+  return existingCombos.value.has(`${normAttr(color)}|${normAttr(size)}`)
+    || existingCombos.value.has(`text:${normAttr(`${color} / ${size}`)}`);
+}
+
+const newCombinations = computed(() => gridColorList.value.flatMap(color =>
+  gridSizeList.value.filter(size => !hasCombination(color, size)).map(size => [color, size])));
+
+function toggleGrid() {
+  gridOpen.value = !gridOpen.value;
+  if (!gridOpen.value) return;
+  // Start from what the product already has, and the last row's prices.
+  if (!gridColors.value.length) gridColors.value = cleanAttrList(variants.value.map(v => v.color));
+  if (!gridSizes.value.length) gridSizes.value = cleanAttrList(variants.value.map(v => v.size));
+  const previous = variants.value.at(-1);
+  if (gridCost.value === null) gridCost.value = Number(previous?.cost ?? product.value.cost) || null;
+  if (gridPrice.value === null) gridPrice.value = Number(previous?.price ?? product.value.price) || null;
+}
+
+function addSizes(preset) {
+  gridSizes.value = cleanAttrList([...gridSizes.value, ...preset]);
+}
+
+function generateCombinations() {
+  if (!gridColorList.value.length || !gridSizeList.value.length) {
+    message.warning(t('Enter_Colors_And_Sizes'));
+    return;
+  }
+  const combos = newCombinations.value;
+  if (!combos.length) {
+    message.info(t('No_New_Combinations'));
+    return;
+  }
+  // The server refuses a variant without cost or price (0 included).
+  if (!(Number(gridCost.value) > 0) || !(Number(gridPrice.value) > 0)) {
+    message.warning(t('Enter_Default_Cost_Price'));
+    return;
+  }
+  const previous = variants.value.at(-1);
+  const usedCodes = new Set(variants.value.map(v => String(v.code ?? '')));
+  let nextVarId = variants.value.reduce((max, v) => Math.max(max, Number(v.var_id) || 0), 0) + 1;
+  combos.forEach(([color, size]) => {
+    const row = {
+      var_id: nextVarId++,
+      text: `${color} / ${size}`, color, size,
+      code: '', gtin: '', cost: gridCost.value, price: gridPrice.value,
+      wholesale: previous?.wholesale ?? '', min_price: previous?.min_price ?? '',
+    };
+    let tries = 0;
+    do { generateVariantCode(row); } while (usedCodes.has(String(row.code)) && ++tries < 10);
+    usedCodes.add(String(row.code));
+    if (enableMultiPack.value) ensureVariantDefaultPack(row);
+    variants.value.push(row);
+  });
+  message.success(t('Combinations_Added', { n: combos.length }));
+}
+
 // Opening stock per (variant, warehouse) — create mode only. Quantities hang
 // on the variant row itself so deleting a variant drops its stock with it.
 function setVariantOpening(variant, warehouseId, value) {
@@ -1144,6 +1301,25 @@ function syncLegacyCategoryFields() {
   product.value.sub_category_id = subs.length ? subs[0] : '';
 }
 
+/**
+ * Edit sends variants as bracket fields; PHP drops fields beyond
+ * max_input_vars without an error, and the update would then delete the
+ * variants it no longer "sees". Refuse to save rather than lose them.
+ */
+async function fitsInputLimit(fd) {
+  let fields = 1; // _method
+  for (const [, value] of fd.entries()) if (!(value instanceof File)) fields += 1;
+  if (fields <= 900) return true;
+  let limit = 1000;
+  try {
+    const data = await http.get('product_tools/limits');
+    limit = Number(data?.max_input_vars) || limit;
+  } catch (e) { /* keep the PHP default */ }
+  if (fields < limit) return true;
+  message.error(t('Too_Many_Variants_Save', { n: variants.value.length, fields, limit }));
+  return false;
+}
+
 async function submit() {
   try {
     await formRef.value.validate();
@@ -1173,6 +1349,13 @@ async function submit() {
       variants.value.forEach((v, i) => {
         Object.entries(v).forEach(([k, val]) => {
           if (k === 'imageFile' || k === 'imagePreview' || k === 'packs' || k === 'opening') return;
+          // Every bracket field counts against PHP's max_input_vars, and fields
+          // past the limit are dropped silently — which would DELETE the
+          // variants at the end of the list. Skip what the server never reads
+          // (var_id) and values it treats as empty anyway.
+          if (k === 'var_id') return;
+          if ((k === 'gtin' || k === 'image') && (val === '' || val === null || val === undefined || val === 'no-image.png')) return;
+          if ((k === 'wholesale' || k === 'min_price') && !(Number(val) > 0)) return;
           fd.append(`variants[${i}][${k}]`, val === null || val === undefined ? '' : val);
         });
         if (v.imageFile) fd.append(`variant_images[${i}]`, v.imageFile);
@@ -1242,6 +1425,11 @@ async function submit() {
     let mainIndex = gallery.value.findIndex(g => g.is_main);
     if (mainIndex < 0) mainIndex = 0;
     fd.append('product_gallery_json', JSON.stringify({ main_index: mainIndex }));
+  }
+
+  if (isEdit.value && !(await fitsInputLimit(fd))) {
+    submitting.value = false;
+    return;
   }
 
   try {
@@ -1381,6 +1569,39 @@ onMounted(async () => {
   display: inline-block;
   margin-top: 4px;
 }
+.variant-grid {
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px dashed rgba(5, 5, 5, 0.15);
+  border-radius: 8px;
+}
+.variant-grid-hint {
+  margin: 0 0 12px;
+  color: rgba(0, 0, 0, 0.55);
+  font-size: 13px;
+}
+.variant-grid-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 12px;
+}
+.variant-grid-scroll { overflow-x: auto; }
+.variant-grid-table {
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.variant-grid-table th,
+.variant-grid-table td {
+  padding: 4px 10px;
+  border: 1px solid rgba(5, 5, 5, 0.08);
+  text-align: center;
+  white-space: nowrap;
+}
+.variant-grid-table td.is-new { color: #389e0d; background: rgba(82, 196, 26, 0.08); font-weight: 600; }
+.variant-grid-table td.is-existing { color: rgba(0, 0, 0, 0.35); }
 .variant-thumb {
   width: 40px;
   height: 40px;

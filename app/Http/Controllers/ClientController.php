@@ -185,6 +185,7 @@ class ClientController extends BaseController
             'opening_balance' => $request['opening_balance'] ?? 0,
             'credit_limit' => $request['credit_limit'] ?? 0,
         ]);
+        $this->saveCustomerTier($request, (int) $client->id);
 
         return response()->json($client);
     }
@@ -241,6 +242,7 @@ class ClientController extends BaseController
             'zip' => ['nullable', 'string', 'max:20'],
             'tax_number' => ['nullable', 'string', 'max:100'],
             'credit_limit' => ['nullable', 'numeric', 'min:0'],
+            'customer_tier_id' => ['nullable', 'integer'],
 
             // EcommerceClient-specific (optional)
             'username' => [
@@ -275,6 +277,7 @@ class ClientController extends BaseController
                 'is_royalty_eligible' => $isRoyaltyEligible,
                 'credit_limit' => $request->input('credit_limit', 0),
             ]);
+            $this->saveCustomerTier($request, (int) $id);
 
             // 2) Sync the linked store account, if the customer has one.
             // Never CREATE one here: store accounts are managed through the
@@ -404,6 +407,8 @@ class ClientController extends BaseController
 
     public function get_client_store_data($id)
     {
+        $this->authorizeForUser(request()->user('api'), 'view', Client::class);
+
         $client = EcommerceClient::where('client_id', $id)->first();
 
         $data['id'] = $client->id;
@@ -1488,6 +1493,32 @@ class ClientController extends BaseController
         return response()->json([
             'payment_returns' => $rows,
             'totalRows' => $totalRows,
+        ]);
+    }
+
+    /**
+     * Phase 4 – W2-A: the customer's price tier (شريحة السعر). Only when the
+     * form sends customer_tier_id (older screens leave it untouched); empty
+     * = no tier (normal prices). Recorded in «سجل العمليات».
+     */
+    private function saveCustomerTier(Request $request, int $clientId): void
+    {
+        if (! $request->exists('customer_tier_id') || ! \App\Services\CustomerTierPricing::ready()) {
+            return;
+        }
+        $tierId = $request->input('customer_tier_id') ? (int) $request->input('customer_tier_id') : null;
+        if ($tierId !== null && ! DB::table('customer_tiers')->whereNull('deleted_at')->where('id', $tierId)->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['customer_tier_id' => __('sales_features.tier_not_found')]);
+        }
+        $before = DB::table('clients')->where('id', $clientId)->value('customer_tier_id');
+        if ((int) $before === (int) $tierId) {
+            return;
+        }
+        DB::table('clients')->where('id', $clientId)->update(['customer_tier_id' => $tierId]);
+        \App\Services\AuditLog::record('client.tier_change', ['client', $clientId], [
+            'before' => ['customer_tier_id' => $before !== null ? (int) $before : null],
+            'after' => ['customer_tier_id' => $tierId],
+            'ref' => DB::table('clients')->where('id', $clientId)->value('name'),
         ]);
     }
 }

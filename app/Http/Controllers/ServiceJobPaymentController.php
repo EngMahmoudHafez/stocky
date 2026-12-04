@@ -85,10 +85,7 @@ class ServiceJobPaymentController extends BaseController
                 ]);
 
                 if (! empty($validated['account_id'])) {
-                    $account = Account::find($validated['account_id']);
-                    if ($account) {
-                        $account->update(['balance' => $account->balance + $validated['montant']]);
-                    }
+                    Account::whereKey($validated['account_id'])->increment('balance', (float) $validated['montant']);
                 }
 
                 app(ServiceJobController::class)->recalcTotals($job->fresh());
@@ -123,10 +120,7 @@ class ServiceJobPaymentController extends BaseController
         DB::transaction(function () use ($validated, $job, $payment) {
             // Reverse old account balance
             if ($payment->account_id) {
-                $oldAccount = Account::find($payment->account_id);
-                if ($oldAccount) {
-                    $oldAccount->update(['balance' => $oldAccount->balance - $payment->montant]);
-                }
+                Account::whereKey($payment->account_id)->decrement('balance', (float) $payment->montant);
             }
 
             $payment->update([
@@ -141,10 +135,7 @@ class ServiceJobPaymentController extends BaseController
 
             // Apply new account balance
             if (! empty($validated['account_id'])) {
-                $newAccount = Account::find($validated['account_id']);
-                if ($newAccount) {
-                    $newAccount->update(['balance' => $newAccount->balance + $validated['montant']]);
-                }
+                Account::whereKey($validated['account_id'])->increment('balance', (float) $validated['montant']);
             }
 
             app(ServiceJobController::class)->recalcTotals($job->fresh());
@@ -165,10 +156,7 @@ class ServiceJobPaymentController extends BaseController
 
         DB::transaction(function () use ($job, $payment) {
             if ($payment->account_id) {
-                $account = Account::find($payment->account_id);
-                if ($account) {
-                    $account->update(['balance' => $account->balance - $payment->montant]);
-                }
+                Account::whereKey($payment->account_id)->decrement('balance', (float) $payment->montant);
             }
 
             $payment->update(['deleted_at' => Carbon::now()]);

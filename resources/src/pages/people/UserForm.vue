@@ -154,6 +154,8 @@
         </a-col>
       </a-row>
     </a-form>
+    <!-- Phase 4 – W2-A: set / clear this user's discount-approval PIN. -->
+    <ApprovalPinCard v-if="isEdit" :user-id="id" />
   </div>
 </template>
 
@@ -174,6 +176,7 @@ import {
   PhoneOutlined, LockOutlined, ShopOutlined,
 } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
+import ApprovalPinCard from '../sales/ApprovalPinCard.vue';
 import http from '../../lib/http';
 import { apiError } from '../../lib/apiError';
 

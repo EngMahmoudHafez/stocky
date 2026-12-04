@@ -1507,6 +1507,68 @@ export const PERMISSION_GROUPS = [
                 "f": "Messages"
             }
         ]
+    },
+    // Phase 4 – W2-B (HR): GPS attendance, advances, payroll runs, targets, «حسابي»
+    {
+        "label": "HR_Phase4",
+        "items": [
+            {
+                "v": "hr_self_service",
+                "l": "hr_self_service",
+                "f": "My account (own attendance, leave, payslips, advances)"
+            },
+            {
+                "v": "attendance_location",
+                "l": "attendance_location",
+                "f": "See GPS location of attendance"
+            },
+            {
+                "v": "hr_settings",
+                "l": "hr_settings",
+                "f": "HR settings and branch locations"
+            },
+            {
+                "v": "hr_advances",
+                "l": "hr_advances",
+                "f": "Employee advances"
+            },
+            {
+                "v": "hr_adjustments",
+                "l": "hr_adjustments",
+                "f": "Employee bonuses and deductions"
+            },
+            {
+                "v": "hr_payroll_runs",
+                "l": "hr_payroll_runs",
+                "f": "Monthly payroll runs"
+            },
+            {
+                "v": "hr_targets",
+                "l": "hr_targets",
+                "f": "Monthly sales targets"
+            }
+        ]
+    },
+    // Phase 4 – W2-A (sales features)
+    {
+        "label": "Sales_controls",
+        "items": [
+            {
+                "v": "exchange_credit",
+                "l": "exchange_credit",
+                "f": "Exchange difference as customer credit"
+            },
+            {
+                "v": "audit_log_view",
+                "l": "Audit_Log",
+                "f": "Activity log"
+            },
+            {
+                "v": "discount_approve",
+                "l": "discount_approve",
+                "f": "Approve discounts above the role limit (manager PIN)"
+            }
+        ]
     }
 ];
 

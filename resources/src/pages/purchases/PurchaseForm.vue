@@ -52,15 +52,13 @@
 
       <a-card size="small" :title="labels.items" style="margin-bottom: 16px">
         <div style="display: flex; gap: 8px; margin-bottom: 16px">
-          <a-select
-            v-model:value="searchValue"
-            show-search
-            :filter-option="filterProduct"
+          <ProductSearchSelect
+            :warehouse-id="purchase.warehouse_id"
+            :params="productParams"
             :placeholder="$t('Scan_Search_Product_by_Code_Name')"
-            style="flex: 1"
-            :options="productOptions"
             :disabled="!purchase.warehouse_id"
-            @select="onProductPicked"
+            @pick="onProductPicked"
+            @scan="onScan"
           />
           <ProductScanModal :disabled="!purchase.warehouse_id" @scan="onScan" />
         </div>
@@ -292,6 +290,7 @@
  * - bootstrap GET purchases/create → {suppliers, warehouses}; edit
  *   GET purchases/{id}/edit → +purchase/details
  * - products GET get_Products_by_warehouse/{wid}?stock=0&product_service=0
+ *   + search/limit (server search through ProductSearchSelect)
  * - lines are COST-based (Unit_cost/Net_cost, taxe = tax_cost,
  *   unitPurchase/purchase_unit_id) — recomputeCostLine in lib/lineCalc.js
  * - totals: legacy Calcul_Total — fixed discount subtracted uncapped, no
@@ -310,7 +309,8 @@ import { EditOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons-vu
 import dayjs from 'dayjs';
 import PageHeader from '../../components/PageHeader.vue';
 import ProductScanModal from '../../components/ProductScanModal.vue';
-import { resolveScan } from '../../lib/scanMatch';
+import ProductSearchSelect from '../../components/ProductSearchSelect.vue';
+import { lookupScan } from '../../lib/productSearch';
 import SerialEntry from '../../components/SerialEntry.vue';
 import QuickAddParty from '../../components/QuickAddParty.vue';
 import { useFormat } from '../../composables/useFormat';
@@ -339,12 +339,9 @@ const submitting = ref(false);
 
 const suppliers = ref([]);
 const warehouses = ref([]);
-const products = ref([]);
 const lines = ref([]);
-// `null`, never `undefined`: antd's Select falls back to its own internal
-// selection whenever the bound value is undefined, so clearing it that way
-// leaves the last picked product on screen instead of the placeholder.
-const searchValue = ref(null);
+// Same filters the full list used; the picker adds search/limit.
+const productParams = { stock: 0, product_service: 0 };
 let nextDetailId = 1;
 
 const purchase = ref({
@@ -367,18 +364,6 @@ function onSupplierCreated(supplier) {
   purchase.value.supplier_id = supplier.id;
 }
 const warehouseOptions = computed(() => warehouses.value.map(w => ({ value: w.id, label: w.name })));
-const productOptions = computed(() =>
-  products.value.map((p, i) => ({ value: i, label: `${p.code} — ${p.name}` }))
-);
-
-// A variant's label carries the VARIANT code, so also match the parent
-// product's code — otherwise typing the main code finds none of its variants.
-function filterProduct(input, option) {
-  const p = products.value[option.value];
-  return `${option.label} ${p?.product_code ?? ''}`
-    .toLowerCase()
-    .includes(String(input).toLowerCase());
-}
 
 const totals = computed(() =>
   computeSimpleTotals(lines.value, {
@@ -414,38 +399,29 @@ const lineColumns = computed(() => [
   { title: t('Action'), key: 'actions', width: 100, align: 'center' },
 ]);
 
-async function loadProducts() {
-  if (!purchase.value.warehouse_id) return;
-  try {
-    products.value = await http.get(
-      `get_Products_by_warehouse/${purchase.value.warehouse_id}`,
-      { stock: 0, product_service: 0 }
-    ) || [];
-  } catch (e) {
-    products.value = [];
-    message.error(apiError(e));
-  }
-}
-
 function onWarehouseChange() {
   lines.value = [];
-  loadProducts();
 }
 
-// Camera / handheld scan: match the code exactly (code or barcode) and add the
-// single matching product, as legacy's purchase search() did.
-function onScan(code) {
-  const hit = resolveScan(products.value, code);
+// Camera / handheld scan (and Enter on a typed code): match the code exactly
+// (code or barcode) on the server and add the single matching product, as
+// legacy's purchase search() did.
+async function onScan(code) {
+  let hit = null;
+  try {
+    hit = await lookupScan(purchase.value.warehouse_id, productParams, code);
+  } catch (e) {
+    message.error(apiError(e));
+    return;
+  }
   if (!hit) {
     message.warning(t('Product_Not_Found'));
     return;
   }
-  onProductPicked(hit.idx);
+  onProductPicked(hit.product);
 }
 
-async function onProductPicked(idx) {
-  searchValue.value = null;
-  const p = products.value[idx];
+async function onProductPicked(p) {
   if (!p) return;
   const variantId = p.product_variant_id ?? 0;
 
@@ -681,7 +657,6 @@ onMounted(async () => {
         recomputeCostLine(line);
         return line;
       });
-      await loadProducts();
     } else {
       const data = await http.get('purchases/create');
       suppliers.value = data.suppliers || [];

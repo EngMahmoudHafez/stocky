@@ -7,6 +7,7 @@ use App\Models\Account;
 use App\Models\Employee;
 use App\Models\PaymentMethod;
 use App\Models\Payroll;
+use App\Services\Hr\PayrollPayoutService;
 use App\Services\PayoutExpenseService;
 use Carbon\Carbon;
 use DB;
@@ -69,6 +70,7 @@ class PayrollController extends Controller
             $item['amount'] = $payroll->amount;
             $item['payment_method_id'] = $payroll->payment_method_id;
             $item['payment_status'] = $payroll->payment_status;
+            $item['from_run'] = $payroll->payroll_run_line_id !== null;
 
             $data[] = $item;
         }
@@ -100,23 +102,15 @@ class PayrollController extends Controller
         $this->validatePayroll($request);
 
         \DB::transaction(function () use ($request) {
-            $payroll = Payroll::create([
+            // Same path as payroll runs: one row, the account moved once (atomic), one expense.
+            app(PayrollPayoutService::class)->pay([
                 'user_id' => Auth::user()->id,
-                'Ref' => $this->getNumberOrder(),
                 'date' => $request['date'],
                 'employee_id' => $request['employee_id'],
                 'account_id' => $request['account_id'] ? $request['account_id'] : null,
-                'amount' => $request['amount'],
                 'payment_method_id' => $request['payment_method_id'],
-                'payment_status' => 'paid',
-            ]);
-
-            // Atomic: no read-modify-write on the balance.
-            if ($payroll->account_id) {
-                Account::whereKey($payroll->account_id)->decrement('balance', $payroll->amount);
-            }
-
-            $this->syncExpense($payroll, $request);
+                'warehouse_id' => $request->filled('warehouse_id') ? (int) $request['warehouse_id'] : null,
+            ], (float) $request['amount']);
         }, 10);
 
         return response()->json(['success' => true]);
@@ -146,6 +140,7 @@ class PayrollController extends Controller
 
         \DB::transaction(function () use ($id, $request) {
             $payroll = Payroll::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
+            $this->assertNotFromRun($payroll);
 
             // Give the old amount back to the old account, take the new one from the new account.
             if ($payroll->account_id) {
@@ -177,6 +172,7 @@ class PayrollController extends Controller
         $this->authorizeForUser($request->user('api'), 'delete', Payroll::class);
         \DB::transaction(function () use ($id) {
             $payroll = Payroll::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
+            $this->assertNotFromRun($payroll);
 
             $payroll->update(['deleted_at' => Carbon::now()]);
 
@@ -205,34 +201,28 @@ class PayrollController extends Controller
     /** Salaries are a cost: mirror the payment as a "رواتب" expense so it reaches the P&L. */
     private function syncExpense(Payroll $payroll, Request $request): void
     {
-        $employee = Employee::find($payroll->employee_id);
-        app(PayoutExpenseService::class)->sync('payroll', (int) $payroll->id, PayoutExpenseService::SALARIES, [
-            'date' => $payroll->date,
-            'amount' => $payroll->amount,
-            'account_id' => $payroll->account_id,
-            'payment_method_id' => $payroll->payment_method_id,
-            'warehouse_id' => $request->filled('warehouse_id') ? (int) $request['warehouse_id'] : null,
-            'details' => trim('Payroll '.$payroll->Ref.' — '.($employee->username ?? '')),
-        ]);
+        app(PayrollPayoutService::class)->syncExpense($payroll,
+            $request->filled('warehouse_id') ? (int) $request['warehouse_id'] : null, (float) $payroll->amount);
+    }
+
+    /**
+     * A salary paid by a payroll run carries the advance it recovered in its
+     * expense: editing it here would resync the expense to the cash amount
+     * and lose that. It is changed from the run (Phase 4 – W2-B).
+     */
+    private function assertNotFromRun(Payroll $payroll): void
+    {
+        if ($payroll->payroll_run_line_id) {
+            $ref = \DB::table('payroll_run_lines')->join('payroll_runs', 'payroll_runs.id', '=', 'payroll_run_lines.payroll_run_id')
+                ->where('payroll_run_lines.id', $payroll->payroll_run_line_id)->value('payroll_runs.Ref');
+            throw \Illuminate\Validation\ValidationException::withMessages(['payroll' => __('hr.payroll_from_run', ['ref' => $ref ?? ''])]);
+        }
     }
 
     // ------------ Reference Number of Adjustement  -----------\\
 
     public function getNumberOrder()
     {
-
-        $last = DB::table('payrolls')->latest('id')->first();
-
-        if ($last) {
-            $item = $last->Ref;
-            $nwMsg = explode('_', $item);
-            $inMsg = $nwMsg[1] + 1;
-            $code = $nwMsg[0].'_'.$inMsg;
-        } else {
-            $code = 'PS_1';
-        }
-
-        return $code;
-
+        return app(PayrollPayoutService::class)->nextRef();
     }
 }

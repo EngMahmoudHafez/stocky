@@ -56,6 +56,13 @@ class CheckoutService
         $net = $flash
             ? \App\Models\FlashSale::applyDiscount($list, $flash['type'], $flash['value'])
             : $this->afterProductDiscount($product, $list);
+        // Phase 4 – W2-A: a signed-in store customer linked to a client with a
+        // price tier pays the tier price when it is lower (display = checkout).
+        $tierNet = $this->storeTierPrice($product, $list);
+        if ($tierNet !== null && $tierNet < $net - 0.0001) {
+            $net = $tierNet;
+            $flash = null;
+        }
 
         return [
             'list' => $list,
@@ -66,6 +73,54 @@ class CheckoutService
             'final' => $this->withProductTax($product, $net),
             'flash' => $flash ? ['type' => $flash['type'], 'value' => $flash['value']] : null,
         ];
+    }
+
+    /** @var array<int, array{product: ?object, variants: \Illuminate\Support\Collection}> */
+    private array $tierItems = [];
+
+    private ?CustomerTierPricing $tierPricing = null;
+
+    /**
+     * Phase 4 – W2-A: the customer's tier price for this list price, or null
+     * (guest, no linked client, or no tier — today's prices). The variant is
+     * recognised by its price (the unitPrice signature carries no variant).
+     */
+    private function storeTierPrice(object $product, float $list): ?float
+    {
+        try {
+            $clientId = (int) (\Illuminate\Support\Facades\Auth::guard('store')->user()?->client_id ?? 0);
+        } catch (\Throwable $e) {
+            return null;
+        }
+        if ($clientId <= 0 || ! CustomerTierPricing::ready()) {
+            return null;
+        }
+        $this->tierPricing ??= app(CustomerTierPricing::class);
+        $tier = $this->tierPricing->tierForClient($clientId);
+        if (! $tier) {
+            return null;
+        }
+
+        $id = (int) $product->id;
+        $this->tierItems[$id] ??= [
+            'product' => \Illuminate\Support\Facades\DB::table('products')->where('id', $id)->first(['wholesale_price', 'min_price']),
+            'variants' => \Illuminate\Support\Facades\DB::table('product_variants')->where('product_id', $id)->whereNull('deleted_at')
+                ->get(['price', 'wholesale', 'min_price']),
+        ];
+        $item = $this->tierItems[$id];
+        $matches = $item['variants']->filter(fn ($v) => abs((float) $v->price - $list) < 0.005);
+        if ($matches->isNotEmpty()) {
+            // Several variants at this price: the safest (highest) wholesale and minimum.
+            $wholesale = (float) $matches->max(fn ($v) => (float) $v->wholesale);
+            $min = (float) $matches->max(fn ($v) => (float) $v->min_price);
+            $wholesale = $wholesale > 0 ? $wholesale : (float) ($item['product']->wholesale_price ?? 0);
+            $min = $min > 0 ? $min : (float) ($item['product']->min_price ?? 0);
+        } else {
+            $wholesale = (float) ($item['product']->wholesale_price ?? 0);
+            $min = (float) ($item['product']->min_price ?? 0);
+        }
+
+        return $this->tierPricing->price($tier, $list, $wholesale, $min);
     }
 
     private function afterProductDiscount(object $product, float $list): float

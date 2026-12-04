@@ -45,6 +45,8 @@ class CustomerDisplayController extends Controller
      */
     public function broadcastCart(Request $request)
     {
+        $this->authorizeForUser($request->user('api'), 'Sales_pos', Sale::class);
+
         $cart = $request->input('cart', []);
         $completed = (bool) $request->boolean('completed', false);
         $screenId = (string) ($request->input('screen_id', '1'));

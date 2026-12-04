@@ -37,6 +37,8 @@ class CustomFieldController extends BaseController
      */
     public function store(Request $request)
     {
+        $this->authorizeForUser($request->user('api'), 'update', \App\Models\Setting::class);
+
         $validated = $request->validate([
             'name' => 'required|string|max:255',
             'field_type' => 'required|in:text,number,textarea,date,select,checkbox',
@@ -91,6 +93,8 @@ class CustomFieldController extends BaseController
      */
     public function update(Request $request, $id)
     {
+        $this->authorizeForUser($request->user('api'), 'update', \App\Models\Setting::class);
+
         $customField = CustomField::where('deleted_at', '=', null)->findOrFail($id);
 
         $validated = $request->validate([
@@ -183,10 +187,15 @@ class CustomFieldController extends BaseController
     public function saveValues(Request $request)
     {
         $validated = $request->validate([
-            'entity_type' => 'required|string', // 'App\Models\Client' or 'App\Models\Provider'
+            'entity_type' => 'required|string|in:App\\Models\\Client,App\\Models\\Provider',
             'entity_id' => 'required|integer',
             'values' => 'required|array', // ['custom_field_id' => 'value', ...]
         ]);
+
+        // Values are written from the customer / supplier forms (and POS quick
+        // add), so whoever may create or edit that record may fill its fields.
+        $model = $validated['entity_type'] === 'App\\Models\\Client' ? \App\Models\Client::class : \App\Models\Provider::class;
+        abort_unless(\Illuminate\Support\Facades\Gate::forUser($request->user('api'))->any(['create', 'update'], $model), 403);
 
         $entityType = $validated['entity_type'];
         $entityId = $validated['entity_id'];

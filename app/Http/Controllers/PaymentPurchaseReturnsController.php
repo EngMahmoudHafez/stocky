@@ -236,10 +236,7 @@ class PaymentPurchaseReturnsController extends BaseController
 
                 if ($account) {
                     // Account exists, perform the update
-                    $account = Account::find($request['account_id']);
-                    $account->update([
-                        'balance' => $account->balance + $request['montant'],
-                    ]);
+                    Account::whereKey($request['account_id'])->increment('balance', (float) $request['montant']);
                 }
 
                 $PurchaseReturn->update([
@@ -298,10 +295,7 @@ class PaymentPurchaseReturnsController extends BaseController
 
             if ($account) {
                 // Account exists, perform the update
-                $account = Account::find($payment->account_id);
-                $account->update([
-                    'balance' => $account->balance - $payment->montant,
-                ]);
+                Account::whereKey($payment->account_id)->decrement('balance', (float) $payment->montant);
             }
 
             $payment->update([
@@ -319,10 +313,7 @@ class PaymentPurchaseReturnsController extends BaseController
 
             if ($new_account) {
                 // Account exists, perform the update
-                $new_account = Account::find($request['account_id']);
-                $new_account->update([
-                    'balance' => $new_account->balance + $request['montant'],
-                ]);
+                Account::whereKey($request['account_id'])->increment('balance', (float) $request['montant']);
             }
 
             $PurchaseReturn->update([
@@ -373,10 +364,7 @@ class PaymentPurchaseReturnsController extends BaseController
 
             if ($account) {
                 // Account exists, perform the update
-                $account = Account::find($payment->account_id);
-                $account->update([
-                    'balance' => $account->balance - $payment->montant,
-                ]);
+                Account::whereKey($payment->account_id)->decrement('balance', (float) $payment->montant);
             }
 
             $PurchaseReturn->update([
@@ -461,6 +449,8 @@ class PaymentPurchaseReturnsController extends BaseController
     // -------------------Sms Notifications -----------------\\
     public function Send_SMS(Request $request)
     {
+        $this->authorizeForUser($request->user('api'), 'view', PaymentPurchaseReturns::class);
+
         $payment = PaymentPurchaseReturns::with('PurchaseReturn', 'PurchaseReturn.provider')->findOrFail($request->id);
         $settings = Setting::where('deleted_at', '=', null)->first();
         $gateway = sms_gateway::where('id', $settings->sms_gateway)

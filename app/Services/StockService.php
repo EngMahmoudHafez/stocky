@@ -23,6 +23,9 @@ use Illuminate\Validation\ValidationException;
  * - refuses to go below zero unless overselling is allowed in POS settings
  *   or the caller passes ['allow_negative' => true] (e.g. reversing a
  *   document whose stock has since been sold);
+ * - with ['respect_reservations' => true] (sales) the floor is the stock
+ *   held by pending online orders in that warehouse, not zero: a branch
+ *   cannot sell pieces an online customer was promised;
  * - applies the change with an atomic UPDATE;
  * - writes a stock_movements row (who, what document, delta, balance after).
  *
@@ -33,7 +36,7 @@ final class StockService
     /**
      * @param  float  $delta  signed base-unit quantity (+ adds stock, - removes it)
      * @param  string  $documentType  e.g. 'sale', 'sale_return', 'purchase', 'adjustment'
-     * @param  array{allow_negative?:bool, reason?:string, label?:string, create_missing?:bool}  $options
+     * @param  array{allow_negative?:bool, respect_reservations?:bool, reason?:string, label?:string, create_missing?:bool}  $options
      * @return float  balance after the move
      */
     public function move(int $warehouseId, int $productId, ?int $variantId, float $delta, string $documentType, ?int $documentId = null, array $options = []): float
@@ -62,8 +65,13 @@ final class StockService
 
         $current = (float) $row->qte;
         $managed = ! property_exists($row, 'manage_stock') || (int) ($row->manage_stock ?? 1) === 1;
-        if ($delta < 0 && $managed && $current + $delta < -1e-9 && ! $this->negativeAllowed($options)) {
-            $this->refuse($productId, $variantId, $current, -$delta, $options);
+        if ($delta < 0 && $managed && ! $this->negativeAllowed($options)) {
+            // Read after the row lock, with a locking read: the same order
+            // (stock row, then reservations) as StockReservationService::reserve().
+            $reserved = empty($options['respect_reservations']) ? 0.0 : $this->reservedIn($warehouseId, $productId, $variantId);
+            if ($current - $reserved + $delta < -1e-9) {
+                $this->refuse($productId, $variantId, max(0.0, $current - $reserved), -$delta, $options, $reserved);
+            }
         }
 
         DB::table('product_warehouse')->where('id', $row->id)->update([
@@ -131,6 +139,20 @@ final class StockService
         return ! empty($options['allow_negative']) || self::oversellingAllowed();
     }
 
+    /** Active online-order reservations in one warehouse (locking read). */
+    private function reservedIn(int $warehouseId, int $productId, ?int $variantId): float
+    {
+        return (float) DB::table('stock_reservations')
+            ->where('warehouse_id', $warehouseId)
+            ->where('product_id', $productId)
+            ->when($variantId, fn ($q) => $q->where('product_variant_id', $variantId), fn ($q) => $q->whereNull('product_variant_id'))
+            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get(['qty'])
+            ->sum('qty');
+    }
+
     private function lockedRow(int $warehouseId, int $productId, ?int $variantId): ?object
     {
         return $this->rowQuery($warehouseId, $productId, $variantId)->lockForUpdate()->first();
@@ -152,7 +174,7 @@ final class StockService
     }
 
     /** Throws a 422 naming the item, in Arabic and English. */
-    private function refuse(int $productId, ?int $variantId, float $available, float $wanted, array $options): void
+    private function refuse(int $productId, ?int $variantId, float $available, float $wanted, array $options, float $reserved = 0.0): void
     {
         $name = $options['label'] ?? (string) DB::table('products')->where('id', $productId)->value('name');
         if ($variantId) {
@@ -161,10 +183,15 @@ final class StockService
         }
         $fmt = fn ($n) => rtrim(rtrim(number_format($n, 3, '.', ''), '0'), '.');
 
+        $en = app()->getLocale() === 'en';
+        $held = $reserved > 1e-9
+            ? ($en ? " ({$fmt($reserved)} reserved for online orders)" : " (فيه {$fmt($reserved)} محجوز لطلبات أونلاين)")
+            : '';
+
         throw ValidationException::withMessages([
-            'stock' => app()->getLocale() === 'en'
-                ? "Not enough stock for {$name}: available {$fmt($available)}, requested {$fmt($wanted)}."
-                : "الكمية غير متاحة في المخزون: {$name} — المتاح {$fmt($available)}، المطلوب {$fmt($wanted)}.",
+            'stock' => $en
+                ? "Not enough stock for {$name}: available {$fmt($available)}{$held}, requested {$fmt($wanted)}."
+                : "الكمية غير متاحة في المخزون: {$name} — المتاح {$fmt($available)}{$held}، المطلوب {$fmt($wanted)}.",
         ]);
     }
 }

@@ -362,10 +362,7 @@ class PaymentSalesController extends BaseController
 
             if ($account) {
                 // Account exists, perform the update
-                $account = Account::find($payment->account_id);
-                $account->update([
-                    'balance' => $account->balance - $payment->montant,
-                ]);
+                Account::whereKey($payment->account_id)->decrement('balance', (float) $payment->montant);
             }
 
             try {
@@ -385,10 +382,7 @@ class PaymentSalesController extends BaseController
 
                     if ($new_account) {
                         // Account exists, perform the update
-                        $new_account = Account::find($request['account_id']);
-                        $new_account->update([
-                            'balance' => $new_account->balance + $request['montant'],
-                        ]);
+                        Account::whereKey($request['account_id'])->increment('balance', (float) $request['montant']);
                     }
 
                     $sale->update([
@@ -444,15 +438,13 @@ class PaymentSalesController extends BaseController
 
             // Model delete (soft): fires the event that reverses its journal entry.
             $payment->delete();
+            \App\Services\AuditLog::record('payment_sale.delete', $payment, ['before' => $payment->only(['sale_id', 'date', 'montant', 'payment_method_id', 'account_id']), 'warehouse_id' => $sale->warehouse_id, 'meta' => ['sale_ref' => $sale->Ref]]);
 
             $account = Account::where('id', $payment->account_id)->exists();
 
             if ($account) {
                 // Account exists, perform the update
-                $account = Account::find($payment->account_id);
-                $account->update([
-                    'balance' => $account->balance - $payment->montant,
-                ]);
+                Account::whereKey($payment->account_id)->decrement('balance', (float) $payment->montant);
             }
 
             $sale->update([

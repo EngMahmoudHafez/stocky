@@ -302,6 +302,14 @@ export const MIGRATED_ROUTES = {
     '/app/marketing/templates/email': '/marketing/templates/email',
     '/app/marketing/reports': '/marketing/reports',
     '/app/marketing/settings': '/marketing/settings',
+    // Phase 4 – W2-B (HR)
+    '/app/hrm/settings': '/hrm/settings',
+    '/app/my-account': '/my-account',
+    '/app/hrm/advances': '/hrm/advances',
+    '/app/hrm/adjustments': '/hrm/adjustments',
+    '/app/hrm/payroll-runs': '/hrm/payroll-runs',
+    '/app/hrm/targets': '/hrm/targets',
+    // End Phase 4 – W2-B
 };
 
 /**
@@ -327,6 +335,14 @@ export const MENU = [
         label: 'Cashier_Treasury',
         to: '/app/cashier-treasury',
         permissions: ['Pos_view', 'account', 'transfer_money', 'accounting_dashboard'],
+    },
+    // Phase 4 – W2-B: «حسابي» (own attendance with GPS clock-in, leave, payslips, advances)
+    {
+        key: 'my_account',
+        icon: 'map-pin',
+        label: 'My_Account',
+        to: '/app/my-account',
+        permissions: ['hr_self_service'],
     },
     {
         key: 'Store',
@@ -500,7 +516,7 @@ export const MENU = [
         key: 'hrm',
         icon: 'library',
         label: 'hrm',
-        permissions: ['company', 'department', 'designation', 'office_shift', 'view_employee', 'attendance', 'leave', 'holiday', 'payroll', 'contracts', 'knowledge_base_view'],
+        permissions: ['company', 'department', 'designation', 'office_shift', 'view_employee', 'attendance', 'leave', 'holiday', 'payroll', 'contracts', 'knowledge_base_view', 'hr_settings', 'hr_advances', 'hr_adjustments', 'hr_payroll_runs', 'hr_targets'],
         children: [
             { label: 'Company', to: '/app/hrm/company', permissions: ['company'] },
             { label: 'Departments', to: '/app/hrm/departments', permissions: ['department'] },
@@ -518,6 +534,13 @@ export const MENU = [
             },
             { label: 'Holidays', to: '/app/hrm/holidays', permissions: ['holiday'] },
             { label: 'Payroll', to: '/app/hrm/payrolls', permissions: ['payroll'] },
+            // Phase 4 – W2-B (HR)
+            { label: 'HR_Settings', to: '/app/hrm/settings', permissions: ['hr_settings'] },
+            { label: 'Employee_Advances', to: '/app/hrm/advances', permissions: ['hr_advances'] },
+            { label: 'Bonuses_Deductions', to: '/app/hrm/adjustments', permissions: ['hr_adjustments'] },
+            { label: 'Payroll_Runs', to: '/app/hrm/payroll-runs', permissions: ['hr_payroll_runs'] },
+            { label: 'Sales_Targets', to: '/app/hrm/targets', permissions: ['hr_targets'] },
+            // End Phase 4 – W2-B
             { label: 'Contracts', to: '/app/contracts', permissions: ['contracts'] },
             { label: 'Knowledge_Base', to: '/app/knowledge-base', permissions: ['knowledge_base_view'] },
             { label: 'Article Groups', to: '/app/knowledge-base/groups', permissions: ['knowledge_base_view'] },
@@ -909,6 +932,19 @@ export const MENU = [
         ],
     },
 ];
+
+// Phase 4 – W2-A (sales features): «سجل العمليات» under Settings, added
+// here in one place so the big lists above stay untouched.
+MIGRATED_ROUTES['/app/audit_log'] = '/audit-log';
+MIGRATED_ROUTES['/app/customer_tiers'] = '/customer-tiers';
+{
+    const settings = MENU.find(group => group.key === 'settings');
+    if (settings) {
+        settings.permissions.push('audit_log_view');
+        settings.children.push({ label: 'Audit_Log', to: '/app/audit_log', permissions: ['audit_log_view'] });
+        settings.children.push({ label: 'Customer_tiers', to: '/app/customer_tiers', permissions: ['setting_system'] });
+    }
+}
 
 /** Where a legacy sidebar path should actually go. */
 export function resolveTarget(to) {

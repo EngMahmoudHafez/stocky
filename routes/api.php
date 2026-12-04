@@ -1617,6 +1617,73 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     Route::post('webhooks/{id}/toggle', [\App\Http\Controllers\Webhooks\WebhooksController::class, 'toggle']);
     Route::apiResource('webhooks', \App\Http\Controllers\Webhooks\WebhooksController::class);
 
+    // Phase 4 – W1-A
+    Route::get('count_stock/{id}/download', 'ProductsController@download_count_stock')->whereNumber('id');
+
+    // Phase 4 – W1-C (invoice forms & product UX)
+    Route::get('search_clients', [\App\Http\Controllers\ClientSearchController::class, 'search']);
+    Route::get('product_tools/limits', [\App\Http\Controllers\ProductToolsController::class, 'limits']);
+    Route::post('product_tools/bulk_prices/preview', [\App\Http\Controllers\ProductToolsController::class, 'bulkPricesPreview']);
+    Route::post('product_tools/bulk_prices/apply', [\App\Http\Controllers\ProductToolsController::class, 'bulkPricesApply']);
+    Route::post('products/import/color-size', [\App\Http\Controllers\ProductToolsController::class, 'importColorSize']);
+
+    // Phase 4 – W1-B
+    // Close a rejected / short-received transfer: outstanding qty back to the source or written off.
+    Route::post('transfers/{id}/resolve', 'TransferController@resolve');
+
+    // Phase 4 – W2-B (HR: GPS attendance, advances, payroll runs, targets, «حسابي»)
+    Route::get('hr/settings', 'hrm\HrSettingsController@show');
+    Route::put('hr/settings', 'hrm\HrSettingsController@update');
+    Route::put('hr/branches/{id}/location', 'hrm\HrSettingsController@updateBranchLocation')->whereNumber('id');
+    Route::get('hr/me', 'hrm\SelfServiceController@profile');
+    Route::post('hr/me/clock', 'hrm\SelfServiceController@clock')->middleware('throttle:20,1');
+    Route::get('hr/me/attendance', 'hrm\SelfServiceController@attendance');
+    Route::get('hr/me/leaves', 'hrm\SelfServiceController@leaves');
+    Route::post('hr/me/leaves', 'hrm\SelfServiceController@storeLeave')->middleware('throttle:20,1');
+    Route::delete('hr/me/leaves/{id}', 'hrm\SelfServiceController@cancelLeave')->whereNumber('id');
+    Route::get('hr/me/payslips', 'hrm\SelfServiceController@payslips');
+    Route::get('hr/me/payslips/{id}', 'hrm\SelfServiceController@payslip')->whereNumber('id');
+    Route::get('hr/me/advances', 'hrm\SelfServiceController@advances');
+    Route::get('hr/advances', 'hrm\AdvancesController@index');
+    Route::post('hr/advances', 'hrm\AdvancesController@store');
+    Route::get('hr/advances/{id}', 'hrm\AdvancesController@show')->whereNumber('id');
+    Route::delete('hr/advances/{id}', 'hrm\AdvancesController@destroy')->whereNumber('id');
+    Route::get('hr/adjustments', 'hrm\AdjustmentsController@index');
+    Route::post('hr/adjustments', 'hrm\AdjustmentsController@store');
+    Route::put('hr/adjustments/{id}', 'hrm\AdjustmentsController@update')->whereNumber('id');
+    Route::delete('hr/adjustments/{id}', 'hrm\AdjustmentsController@destroy')->whereNumber('id');
+    Route::get('hr/payroll-runs', 'hrm\PayrollRunsController@index');
+    Route::post('hr/payroll-runs', 'hrm\PayrollRunsController@store');
+    Route::get('hr/payroll-runs/{id}', 'hrm\PayrollRunsController@show')->whereNumber('id');
+    Route::delete('hr/payroll-runs/{id}', 'hrm\PayrollRunsController@destroy')->whereNumber('id');
+    Route::post('hr/payroll-runs/{id}/recalculate', 'hrm\PayrollRunsController@recalculate')->whereNumber('id');
+    Route::post('hr/payroll-runs/{id}/approve', 'hrm\PayrollRunsController@approve')->whereNumber('id');
+    Route::post('hr/payroll-runs/{id}/unapprove', 'hrm\PayrollRunsController@unapprove')->whereNumber('id');
+    Route::post('hr/payroll-runs/{id}/pay', 'hrm\PayrollRunsController@pay')->whereNumber('id');
+    Route::put('hr/payroll-lines/{id}', 'hrm\PayrollRunsController@updateLine')->whereNumber('id');
+    Route::get('hr/payroll-lines/{id}/payslip', 'hrm\PayrollRunsController@payslip')->whereNumber('id');
+    Route::get('hr/targets', 'hrm\TargetsController@index');
+    Route::post('hr/targets', 'hrm\TargetsController@store');
+    Route::put('hr/targets/{id}', 'hrm\TargetsController@update')->whereNumber('id');
+    Route::delete('hr/targets/{id}', 'hrm\TargetsController@destroy')->whereNumber('id');
+
+    // Phase 4 – W2-C (storefront)
+    Route::get('store/stock-notify-requests', [\App\Http\Controllers\Api\Store\StockNotifyController::class, 'index']);
+    Route::patch('store/orders/{id}/tracking', [\App\Http\Controllers\Api\Store\OnlineOrdersApiController::class, 'tracking']);
+
+    // Phase 4 – W2-A (sales features)
+    Route::post('pos/exchange/preview', 'PosController@exchangePreview');
+    Route::post('pos/exchange', 'PosController@exchange');
+    Route::get('audit-logs', 'AuditLogController@index');
+    Route::get('discount-approvals/context', 'DiscountApprovalController@context');
+    Route::post('discount-approvals', 'DiscountApprovalController@store');
+    Route::post('approval-pin', 'DiscountApprovalController@setPin');
+    Route::get('customer-tiers', 'CustomerTierController@index');
+    Route::get('customer-tiers/client/{id}', 'CustomerTierController@forClient')->whereNumber('id');
+    Route::post('customer-tiers', 'CustomerTierController@store');
+    Route::put('customer-tiers/{id}', 'CustomerTierController@update')->whereNumber('id');
+    Route::delete('customer-tiers/{id}', 'CustomerTierController@destroy')->whereNumber('id');
+
 });
 
 // NEW FEATURE - SAFE ADDITION: Accounting V2 (isolated routes)

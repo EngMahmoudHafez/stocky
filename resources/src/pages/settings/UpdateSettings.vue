@@ -119,32 +119,17 @@
 
         <!-- ============================ Manual update ============================ -->
         <a-tab-pane key="manual" :tab="$t('Manual_Update')">
-          <h4>Please follow these steps, To Update your application</h4>
-          <a-alert type="error" style="margin: 8px 0" message="Note 1: If you have made any changes in the code manually then your changes will be lost." />
-          <a-alert type="error" style="margin-bottom: 16px" message='Note 2: only admin or user who has permission "system_setting" he can upgrade the system' />
+          <!-- The stock vendor package (CodeCanyon) would overwrite this
+               customised system (security, stock ledger, translations...).
+               Updates are delivered from the project repository instead. -->
+          <a-alert type="warning" show-icon style="margin-bottom: 16px"
+                   :message="$t('Update_vendor_warning_title')"
+                   :description="$t('Update_vendor_warning_body')" />
           <ol class="manual-steps">
-            <li>
-              Take back up of your database. Go to <router-link to="/settings/backup">Backup</router-link>, click Generate Backup —
-              you will find it in <strong>/storage/app/backups</strong> — or export your database from PhpMyAdmin and save it to your PC.
-            </li>
-            <li>Take back up of your files before updating.</li>
-            <li>Download the latest version from your CodeCanyon account and extract it.</li>
-            <li>
-              Remove the previous files, <strong>except</strong>:
-              <ul>
-                <li>file: <strong>.env</strong></li>
-                <li>folder: <strong>storage</strong></li>
-                <li>folder: <strong>/public/images</strong></li>
-              </ul>
-            </li>
-            <li>
-              Re-upload the files and folders from the new update, <strong>except</strong> the same three paths above.
-            </li>
-            <li>Visit <strong>http://your_app/update</strong> to update your database.</li>
-            <li>Hard-clear your browser cache.</li>
-            <li>You are done! Enjoy the updated application.</li>
+            <li>{{ $t('Update_step_backup') }} <router-link to="/settings/backup">{{ $t('Backup') }}</router-link></li>
+            <li>{{ $t('Update_step_developer') }}</li>
+            <li>{{ $t('Update_step_refresh') }}</li>
           </ol>
-          <a-alert type="error" message="Note: If any pages are not loading or blank, make sure you cleared your browser cache." />
         </a-tab-pane>
       </a-tabs>
     </a-card>

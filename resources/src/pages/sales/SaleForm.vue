@@ -20,14 +20,16 @@
           <a-col :xs="24" :md="8">
             <a-form-item :label="$t('Customer')" required>
               <div style="display: flex; gap: 8px">
-                <a-select
+                <ClientSearchSelect
                   v-model:value="sale.client_id"
-                  show-search option-filter-prop="label"
+                  :known="clients"
                   :placeholder="$t('Choose_Customer')"
-                  :options="clientOptions"
-                  style="flex: 1"
+                  style="flex: 1; min-width: 0"
                   @change="onClientChange"
                 />
+                <a-tooltip v-if="clientTier" :title="$t('Customer_tier')">
+                  <a-tag color="purple" style="align-self: center; margin: 0">{{ clientTier.name }}</a-tag>
+                </a-tooltip>
                 <a-tooltip :title="$t('Quick_Add_Customer')">
                   <a-button @click="quickAddClientOpen = true">
                     <template #icon><PlusOutlined /></template>
@@ -54,15 +56,14 @@
       <!-- Product search + lines -->
       <a-card size="small" :title="labels.items" style="margin-bottom: 16px">
         <div style="display: flex; gap: 8px; margin-bottom: 16px">
-          <a-select
-            v-model:value="searchValue"
-            show-search
-            :filter-option="filterProduct"
+          <ProductSearchSelect
+            :warehouse-id="sale.warehouse_id"
+            :params="productParams"
+            stock-field="qte"
             :placeholder="$t('Scan_Search_Product_by_Code_Name')"
-            style="flex: 1"
-            :options="productOptions"
             :disabled="!sale.warehouse_id"
-            @select="onProductPicked"
+            @pick="onProductPicked"
+            @scan="onScan"
           />
           <ProductScanModal :disabled="!sale.warehouse_id" @scan="onScan" />
         </div>
@@ -409,6 +410,8 @@
     </a-modal>
 
     <QuickAddParty v-model:open="quickAddClientOpen" type="client" @created="onClientCreated" />
+    <!-- Phase 4 – W2-A: manager PIN for a discount above the role limit. -->
+    <DiscountApprovalModal ref="discountApproval" />
   </div>
 </template>
 
@@ -420,7 +423,8 @@ import { apiError } from '../../lib/apiError';
  * - bootstrap create: GET sales/create → clients/warehouses/sales_agents/
  *   accounts/payment_methods; edit: GET sales/{id}/edit → + sale/details
  * - products for a warehouse: GET get_Products_by_warehouse/{id}
- *   ?stock=1&is_sale=1&product_service=1&product_combo=1 (client-side filter)
+ *   ?stock=1&is_sale=1&product_service=1&product_combo=1 + search/limit
+ *   (server search through ProductSearchSelect, 300 ms debounce)
  * - line data: GET show_product_data/{pid}/{vid}/{wid} — line stock is
  *   qte_sale, '---' for services; unit list GET get_units?id={product_id}
  * - math in lib/lineCalc.js, copied from legacy to the formula
@@ -453,11 +457,14 @@ import QuickAddParty from '../../components/QuickAddParty.vue';
 import SerialPicker from '../../components/SerialPicker.vue';
 import BatchAllocator from '../../components/BatchAllocator.vue';
 import ProductScanModal from '../../components/ProductScanModal.vue';
+import ProductSearchSelect from '../../components/ProductSearchSelect.vue';
+import ClientSearchSelect from '../../components/ClientSearchSelect.vue';
+import DiscountApprovalModal from '../../pos-compat/DiscountApprovalModal.vue';
 import { useFormat } from '../../composables/useFormat';
 import { useAuthStore } from '../../stores/auth';
 import { recomputeLine, computeTotals } from '../../lib/lineCalc';
 import { hasBatchSelectErrors, firstBatchSelectError } from '../../lib/batchValidation';
-import { resolveScan } from '../../lib/scanMatch';
+import { lookupScan } from '../../lib/productSearch';
 import http from '../../lib/http';
 
 const { t, locale } = useI18n();
@@ -492,12 +499,9 @@ const warehouses = ref([]);
 const agents = ref([]);
 const accounts = ref([]);
 const paymentMethods = ref([]);
-const products = ref([]);
 const lines = ref([]);
-// `null`, never `undefined`: antd's Select falls back to its own internal
-// selection whenever the bound value is undefined, so clearing it that way
-// leaves the last picked product on screen instead of the placeholder.
-const searchValue = ref(null);
+// Same filters the full list used; the picker adds search/limit.
+const productParams = { stock: 1, is_sale: 1, product_service: 1, product_combo: 1 };
 let nextDetailId = 1;
 
 // Overselling Control (get_pos_Settings.allow_overselling): when ON, every
@@ -583,8 +587,6 @@ const paymentChange = computed(() => {
   return over > 0 ? over : 0;
 });
 
-const clientOptions = computed(() => clients.value.map(c => ({ value: c.id, label: c.name })));
-
 // Quick Add Customer — legacy appends the new client, selects it, then runs
 // the same selection side effects as picking an existing one.
 const quickAddClientOpen = ref(false);
@@ -610,7 +612,10 @@ async function onClientChange(clientId) {
   sale.value.discount_Method = '2';
   selectedClientCreditLimit.value = 0;
   selectedClientNetBalance.value = 0;
-  if (!clientId) return;
+  if (!clientId) {
+    setClientTier(null);
+    return;
+  }
 
   try {
     const data = await http.get(`get_points_client/${clientId}`);
@@ -626,6 +631,42 @@ async function onClientChange(clientId) {
     selectedClientCreditLimit.value = parseFloat(brief?.credit_limit || 0);
     selectedClientNetBalance.value = parseFloat(brief?.netBalance || 0);
   } catch (e) { /* treated as no limit */ }
+
+  // Phase 4 – W2-A: customer price tier → tier prices on the lines.
+  try {
+    const data = await http.get(`customer-tiers/client/${clientId}`);
+    setClientTier(data?.tier || null);
+  } catch (e) {
+    setClientTier(null);
+  }
+}
+
+// ===== Phase 4 – W2-A: customer price tiers =====
+const clientTier = ref(null);
+
+/** Same formula as the server: base (retail / wholesale) − tier %, never below the minimum price. */
+function tierUnitPrice(line) {
+  const tier = clientTier.value;
+  if (!tier) return null;
+  const retail = Number(line.retail_unit_price) || 0;
+  const wholesale = Number(line.wholesale_unit_price) || 0;
+  const base = tier.price_type === 'wholesale' && wholesale > 0 ? wholesale : retail;
+  if (base <= 0) return null;
+  let price = Math.round(base * (1 - Math.min(100, Math.max(0, Number(tier.discount_pct) || 0)) / 100) * 100) / 100;
+  const min = Number(line.min_price) || 0;
+  if (min > 0 && price < min) price = Math.round(min * 100) / 100;
+  return price;
+}
+
+function setClientTier(tier) {
+  clientTier.value = tier;
+  for (const line of lines.value) {
+    // No tier: only lines that carried a tier price go back to normal.
+    if (!tier && !line.tier_applied) continue;
+    line.tier_off = false;
+    const pack = getSelectedPack(line);
+    if (!(pack && !pack.is_default)) applyPriceType(line);
+  }
 }
 
 /** Legacy clamps the input to whole points within the available balance. */
@@ -681,22 +722,6 @@ const agentOptions = computed(() => agents.value.map(a => ({ value: a.id, label:
 const accountOptions = computed(() => accounts.value.map(a => ({ value: a.id, label: a.account_name })));
 const paymentMethodOptions = computed(() => paymentMethods.value.map(m => ({ value: m.id, label: m.name })));
 
-const productOptions = computed(() =>
-  products.value.map((p, i) => ({
-    value: i,
-    label: `${p.code} — ${p.name}${p.qte !== undefined ? ` (${p.qte})` : ''}`,
-  }))
-);
-
-// A variant's label carries the VARIANT code, so also match the parent
-// product's code — otherwise typing the main code finds none of its variants.
-function filterProduct(input, option) {
-  const p = products.value[option.value];
-  return `${option.label} ${p?.product_code ?? ''}`
-    .toLowerCase()
-    .includes(String(input).toLowerCase());
-}
-
 const totals = computed(() =>
   computeTotals(lines.value, {
     discount: sale.value.discount,
@@ -738,45 +763,36 @@ const lineColumns = computed(() => [
 
 // ---------------- products / lines ----------------
 
-async function loadProducts() {
-  if (!sale.value.warehouse_id) return;
-  try {
-    products.value = await http.get(
-      `get_Products_by_warehouse/${sale.value.warehouse_id}`,
-      { stock: 1, is_sale: 1, product_service: 1, product_combo: 1 }
-    ) || [];
-  } catch (e) {
-    products.value = [];
-    message.error(apiError(e));
-  }
-}
-
 function onWarehouseChange() {
   // Prices/stock are per-warehouse; existing lines would be stale.
   lines.value = [];
-  loadProducts();
 }
 
-// Camera / handheld scan: match the code exactly as legacy search() did
-// (weighing-scale 13-digit codes included) and add the product, applying the
-// embedded weight as the quantity when the scale barcode carries one.
+// Camera / handheld scan (and Enter on a typed code): match the code exactly
+// as legacy search() did (weighing-scale 13-digit codes included) — now on the
+// server — and add the product, applying the embedded weight as the quantity
+// when the scale barcode carries one.
 async function onScan(code) {
-  const hit = resolveScan(products.value, code, { weighing: true });
+  let hit = null;
+  try {
+    hit = await lookupScan(sale.value.warehouse_id, productParams, code, { weighing: true });
+  } catch (e) {
+    message.error(apiError(e));
+    return;
+  }
   if (!hit) {
     message.warning(t('Product_Not_Found'));
     return;
   }
-  const p = products.value[hit.idx];
-  await onProductPicked(hit.idx);
-  if (hit.weight != null && p) {
+  const p = hit.product;
+  await onProductPicked(p);
+  if (hit.weight != null) {
     const line = lines.value.find(l => l.product_id === p.id);
     if (line) setQty(line, hit.weight);
   }
 }
 
-async function onProductPicked(idx) {
-  searchValue.value = null;
-  const p = products.value[idx];
+async function onProductPicked(p) {
   if (!p) return;
   const variantId = p.product_variant_id ?? 0;
 
@@ -843,6 +859,7 @@ async function onProductPicked(idx) {
       line.price_type = 'retail';
       applyPriceType(line);
     }
+    if (clientTier.value && !(getSelectedPack(line) && !getSelectedPack(line).is_default)) applyPriceType(line);
     lines.value.push(line);
   } catch (e) {
     message.error(apiError(e));
@@ -917,6 +934,12 @@ function applyPriceType(line) {
   if (wantsWholesale && hasWholesale) line.Unit_price = parseFloat(wholesale);
   else if (hasRetail) line.Unit_price = parseFloat(retail);
 
+  // Phase 4 – W2-A: a customer with a price tier gets the tier price.
+  // Lines loaded from a saved sale/quotation keep their price (it may already be a tier price).
+  const tierPrice = line.tier_off || line.tier_skip ? null : tierUnitPrice(line);
+  line.tier_applied = tierPrice !== null;
+  if (tierPrice !== null) line.Unit_price = tierPrice;
+
   recomputeLine(line);
 }
 
@@ -942,6 +965,13 @@ function applyPackPrice(line) {
 }
 
 function onChangePriceType(line, newType) {
+  if (line.tier_applied && clientTier.value) {
+    if (!auth.can('edit_product_sale')) {
+      message.warning(t('Tier_price_locked'));
+      return;
+    }
+    line.tier_off = true;
+  }
   if (newType) line.price_type = newType;
 
   const pack = getSelectedPack(line);
@@ -1210,6 +1240,10 @@ function detailsPayload() {
   }));
 }
 
+// Phase 4 – W2-A: single-use manager approval for a discount above the role limit.
+const discountApproval = ref(null);
+const discountApprovalToken = ref(null);
+
 async function submit() {
   if (!validateForm()) return;
   submitting.value = true;
@@ -1230,6 +1264,7 @@ async function submit() {
     details: detailsPayload(),
     discount_from_points: pointsState.value.discount_from_points,
     used_points: pointsState.value.used_points,
+    ...(discountApprovalToken.value ? { discount_approval_token: discountApprovalToken.value } : {}),
   };
 
   try {
@@ -1270,8 +1305,23 @@ async function submit() {
       });
       message.success(t('Successfully_Created'));
     }
+    discountApprovalToken.value = null;
     router.push('/sales');
   } catch (e) {
+    const need = e?.data?.approval_required;
+    if (need && discountApproval.value) {
+      discountApprovalToken.value = null;
+      submitting.value = false;
+      const token = await discountApproval.value.request({
+        linePct: need.line_pct, invoicePct: need.invoice_pct,
+        warehouseId: sale.value.warehouse_id, message: e?.data?.message,
+      });
+      if (token) {
+        discountApprovalToken.value = token;
+        return submit();
+      }
+      return;
+    }
     const errors = e?.data?.errors;
     if (errors) Object.values(errors).flat().forEach(msg => message.error(String(msg)));
     else message.error(e?.data?.message || t('InvalidData'));
@@ -1296,9 +1346,11 @@ onMounted(async () => {
       // The quotation payload carries the document + lines but NOT the
       // accounts / payment methods / points rate, which is why the legacy
       // converter's payment section threw the moment you touched it.
+      // clients=selected: only the default + the document's own customer;
+      // the picker searches the rest on the server (search_clients).
       const [conv, create] = await Promise.all([
-        http.get(`convert_to_sale_data/${id.value}`),
-        http.get('sales/create'),
+        http.get(`convert_to_sale_data/${id.value}`, { clients: 'selected' }),
+        http.get('sales/create', { clients: 'selected' }),
       ]);
       clients.value = conv.clients || create.clients || [];
       warehouses.value = conv.warehouses || create.warehouses || [];
@@ -1333,6 +1385,7 @@ onMounted(async () => {
           price_type: d.price_type || 'retail',
           retail_unit_price: d.Unit_price,
           wholesale_unit_price: d.Unit_price_wholesale,
+          tier_skip: true, // Phase 4 – W2-A: saved price, real retail base unknown
           packs: d.packs || [],
           product_pack_id: d.product_pack_id ?? null,
           pack_multiplier: d.pack_multiplier ?? 1,
@@ -1341,11 +1394,10 @@ onMounted(async () => {
         recomputeLine(line);
         return line;
       });
-      await loadProducts();
       // Status defaults to pending (unpaid): no payment line until the user
       // switches to paid/partial, which prefills via onPaymentStatusChange.
     } else if (isEdit.value) {
-      const data = await http.get(`sales/${id.value}/edit`);
+      const data = await http.get(`sales/${id.value}/edit`, { clients: 'selected' });
       clients.value = data.clients || [];
       warehouses.value = data.warehouses || [];
       agents.value = data.sales_agents || [];
@@ -1384,6 +1436,7 @@ onMounted(async () => {
           price_type: d.price_type || 'retail',
           retail_unit_price: d.retail_unit_price ?? d.Unit_price,
           wholesale_unit_price: d.wholesale_unit_price ?? d.Unit_price_wholesale,
+          tier_skip: true, // Phase 4 – W2-A: saved price, real retail base unknown
           packs: d.packs || [],
           product_pack_id: d.product_pack_id ?? null,
           pack_multiplier: d.pack_multiplier ?? 1,
@@ -1392,15 +1445,21 @@ onMounted(async () => {
         recomputeLine(line);
         return line;
       });
-      await loadProducts();
     } else {
-      const data = await http.get('sales/create');
+      const data = await http.get('sales/create', { clients: 'selected' });
       clients.value = data.clients || [];
       warehouses.value = data.warehouses || [];
       agents.value = data.sales_agents || [];
       accounts.value = data.accounts || [];
       paymentMethods.value = data.payment_methods || [];
       point_to_amount_rate.value = Number(data.point_to_amount_rate) || 0;
+      // Walk-in/default customer (settings) preselected; any other customer
+      // is one search away.
+      const walkIn = clients.value.find(c => c.is_default);
+      if (walkIn) {
+        sale.value.client_id = walkIn.id;
+        onClientChange(walkIn.id);
+      }
       // Status defaults to pending (unpaid): no payment line until the user
       // switches to paid/partial, which prefills via onPaymentStatusChange.
     }

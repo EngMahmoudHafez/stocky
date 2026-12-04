@@ -32,6 +32,8 @@
             <a-select-option value="">{{ $t('All_Status') }}</a-select-option>
             <a-select-option value="pending">{{ $t('pending') }}</a-select-option>
             <a-select-option value="confirmed">{{ $t('confirmed') }}</a-select-option>
+            <a-select-option value="shipped">{{ $t('Shipped') }}</a-select-option>
+            <a-select-option value="delivered">{{ $t('Delivered') }}</a-select-option>
             <a-select-option value="cancelled">{{ $t('cancelled') }}</a-select-option>
           </a-select>
         </a-col>
@@ -61,8 +63,9 @@
       >
         <template #bodyCell="{ column, record }">
           <template v-if="column.key === 'status'">
-            <a-tag :color="statusColor(record.status)">{{ record.status }}</a-tag>
+            <a-tag :color="statusColor(record.status)">{{ $t(statusKey(record.status)) }}</a-tag>
             <a-tag v-if="record.has_preorder_items" color="warning">{{ $t('PreOrder') }}</a-tag>
+            <a-tag v-if="record.is_guest" color="purple">{{ $t('Store_guest_order') }}</a-tag>
             <a-tooltip v-if="record.is_flagged" :title="record.flag_reason">
               <a-tag color="error"><FlagOutlined /> {{ $t('Flagged') }}</a-tag>
             </a-tooltip>
@@ -71,7 +74,7 @@
             <a-tag :color="paymentMethodColor(record.payment_method)">{{ paymentMethodLabel(record.payment_method) }}</a-tag>
           </template>
           <template v-else-if="column.key === 'payment_status'">
-            <a-tag :color="record.payment_status === 'paid' ? 'success' : 'warning'">{{ record.payment_status || 'pending' }}</a-tag>
+            <a-tag :color="record.payment_status === 'paid' ? 'success' : 'warning'">{{ $t(statusKey(record.payment_status || 'pending')) }}</a-tag>
           </template>
           <template v-else-if="column.key === 'total'">
             {{ currency(record.total) }}
@@ -211,6 +214,12 @@ function currency(n) {
     return `${code} ${Number(n || 0).toFixed(2)}`;
   }
 }
+// Order / payment status -> its translation key ('shipped' -> 'Shipped').
+function statusKey(s) {
+  const v = String(s || '');
+  return v.charAt(0).toUpperCase() + v.slice(1);
+}
+
 function statusColor(s) {
   return { pending: 'warning', confirmed: 'success', shipped: 'cyan', delivered: 'blue', cancelled: 'error' }[s] || 'default';
 }

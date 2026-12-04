@@ -614,13 +614,7 @@ class PurchasesController extends BaseController
 
         $Payment_purchase_data = PaymentPurchase::where('purchase_id', $id)->get();
         foreach ($Payment_purchase_data as $Payment_purchase) {
-            $account = Account::find($Payment_purchase->account_id);
-
-            if ($account) {
-                $account->update([
-                    'balance' => $account->balance + $Payment_purchase->montant,
-                ]);
-            }
+            Account::whereKey($Payment_purchase->account_id)->increment('balance', (float) $Payment_purchase->montant);
 
             $Payment_purchase->delete();
         }
@@ -1700,6 +1694,7 @@ class PurchasesController extends BaseController
     // purchase_send_whatsapp
     public function purchase_send_whatsapp(Request $request)
     {
+        $this->authorizeForUser($request->user('api'), 'view', Purchase::class);
 
         // purchase
         $purchase = Purchase::with('provider')->where('deleted_at', '=', null)->findOrFail($request->id);

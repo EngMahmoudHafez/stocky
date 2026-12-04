@@ -11,6 +11,10 @@
             <template #icon><FileExcelOutlined /></template>
             EXCEL
           </a-button>
+          <a-button v-if="auth.can('products_edit')" @click="bulkPriceOpen = true">
+            <template #icon><DollarOutlined /></template>
+            {{ $t('Bulk_Price_Update') }}
+          </a-button>
           <a-button v-if="auth.can('product_import')" @click="$router.push('/products/import')">
             <template #icon><UploadOutlined /></template>
             {{ $t('import_products') }}
@@ -243,6 +247,15 @@
       :product="fitmentDrawer.product"
       @close="fitmentDrawer.open = false"
     />
+
+    <BulkPriceModal
+      v-if="auth.can('products_edit')"
+      v-model:open="bulkPriceOpen"
+      :category-options="categoryOptions"
+      :brand-options="brandOptions"
+      :initial-filters="{ category_id: filters.category_id, brand_id: filters.brand_id, search: filters.name || filters.code }"
+      @applied="crud.reload()"
+    />
   </div>
 </template>
 
@@ -261,12 +274,13 @@ import {
   PlusOutlined, EyeOutlined, EditOutlined, DeleteOutlined, CopyOutlined,
   FilePdfOutlined, FileExcelOutlined, UploadOutlined, ExclamationCircleOutlined,
   CarOutlined, BarcodeOutlined, QrcodeOutlined,
-  AppstoreOutlined, UnorderedListOutlined,
+  AppstoreOutlined, UnorderedListOutlined, DollarOutlined,
 } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
 import CatalogFilters from '../../components/CatalogFilters.vue';
 import DataTable from '../../components/DataTable.vue';
 import ProductFitmentDrawer from '../../components/ProductFitmentDrawer.vue';
+import BulkPriceModal from './BulkPriceModal.vue';
 import { useCrudTable, PAGE_SIZE_OPTIONS, buildPageSizeOptionText } from '../../composables/useCrudTable';
 import { useFormat } from '../../composables/useFormat';
 import { useAuthStore } from '../../stores/auth';
@@ -282,6 +296,9 @@ const auth = useAuthStore();
 const filters = ref({
   code: '', name: '', category_id: undefined, brand_id: undefined, warehouse_id: undefined,
 });
+
+// Bulk price update (products_edit), seeded with the list's filters.
+const bulkPriceOpen = ref(false);
 
 const catalogFilters = ref({});
 const filterParams = () => ({

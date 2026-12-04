@@ -37,6 +37,8 @@ use App\Services\LoyaltyException;
 use App\Services\LoyaltyService;
 use App\Services\SaleGuard;
 use App\Services\SaleStock;
+use App\Services\StockReservationService;
+use App\Services\StockService;
 use App\utils\helpers;
 use Carbon\Carbon;
 use DB;
@@ -140,7 +142,9 @@ class PosController extends BaseController
         $guard = app(SaleGuard::class);
         $guard->assertWarehouse($request->user('api'), (int) $request->warehouse_id);
         $lines = array_values((array) $request->details);
+        $guard->forClient((int) $request->client_id); // Phase 4 – W2-A: customer price tier
         $guard->assertLinePrices($request->user('api'), $lines);
+        $auditOverrides = $guard->priceOverrides($lines);
         $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']));
         $orderInputs = [
             'discount' => $request->discount, 'discount_Method' => $request->input('discount_Method', '2'),
@@ -167,6 +171,12 @@ class PosController extends BaseController
         $calc = SaleGuard::totals($lines, $orderInputs + ['promotion_discount' => $promotionDiscount], $decimals);
         $guard->assertGrandTotal($request->GrandTotal, $calc['GrandTotal']);
         $grandTotal = $calc['GrandTotal'];
+
+        // Phase 4 – W2-A: role discount limit; above it a manager's approval token.
+        $discountApprovals = app(\App\Services\DiscountApproval::class);
+        $discountPercents = $guard->discountPercents($lines, $orderInputs);
+        $discountApproval = $discountApprovals->check($request->user('api'), $discountPercents,
+            $request->input('discount_approval_token'), (int) $request->warehouse_id, 'pos');
 
         $payments = collect($request->payments);
         $paymentMethodNames = PaymentMethod::whereIn('id', $payments->pluck('payment_method_id'))
@@ -206,7 +216,7 @@ class PosController extends BaseController
         }
 
         try {
-            $sale = \DB::transaction(function () use ($request, $totalPaid, $saleUuid, $promotionDiscount, $promotionCodeApplied, $appliedPromotions, $paymentMethodNames, $guard, $lines, $calc, $grandTotal, $saleDate) {
+            $sale = \DB::transaction(function () use ($request, $totalPaid, $saleUuid, $promotionDiscount, $promotionCodeApplied, $appliedPromotions, $paymentMethodNames, $guard, $lines, $calc, $grandTotal, $saleDate, $discountApprovals, $discountApproval, $discountPercents) {
                 $helpers = new helpers;
                 $user = Auth::user();
 
@@ -244,6 +254,7 @@ class PosController extends BaseController
                     $order->sale_uuid = $saleUuid;
                 }
                 $order->save();
+                $discountApprovals->consume($discountApproval, $order, $discountPercents, 'pos');
 
                 // Record one promotion_usages row per applied promotion so future
                 // checkouts can enforce total + per-customer caps and feed reports.
@@ -583,6 +594,9 @@ class PosController extends BaseController
 
         // ---------- AFTER COMMIT: commission (non-blocking) ----------
         app(\App\Services\CommissionService::class)->recalculateQuietly((int) $sale->id);
+        if ($auditOverrides) {
+            \App\Services\AuditLog::record('sale.price_override', $sale, ['meta' => ['lines' => $auditOverrides]]);
+        }
 
         // ---------- AFTER COMMIT: QBO sync (best effort, non-blocking) ----------
         $qboSync = 'skipped';
@@ -1227,6 +1241,7 @@ class PosController extends BaseController
         }
 
         $detail_id = 0;
+        // Draft lines show the stock the sale may take (qte − online reservations, see showAvailableStock).
         foreach ($draft_sale_data['details'] as $detail) {
 
             // check if detail has sale_unit_id Or Null
@@ -1252,6 +1267,9 @@ class PosController extends BaseController
                     ->where('product_variant_id', $detail->product_variant_id)
                     ->where('warehouse_id', $draft_sale_data->warehouse_id)
                     ->first();
+                if ($item_product) {
+                    $this->showAvailableStock(collect([$item_product]), (int) $draft_sale_data->warehouse_id);
+                }
 
                 $productsVariants = ProductVariant::where('product_id', $detail->product_id)
                     ->where('id', $detail->product_variant_id)->first();
@@ -1273,6 +1291,9 @@ class PosController extends BaseController
                 $item_product = product_warehouse::where('product_id', $detail->product_id)
                     ->where('deleted_at', '=', null)->where('warehouse_id', $draft_sale_data->warehouse_id)
                     ->where('product_variant_id', '=', null)->first();
+                if ($item_product) {
+                    $this->showAvailableStock(collect([$item_product]), (int) $draft_sale_data->warehouse_id);
+                }
 
                 $item_product ? $data['del'] = 0 : $data['del'] = 1;
                 $data['product_variant_id'] = null;
@@ -1388,8 +1409,10 @@ class PosController extends BaseController
 
         $data = [];
 
+        // Eager-loaded / bulk-loaded below: the loop used to run two queries
+        // per stock row (variant lookup + lazy productVariant).
         $product_warehouse_query = product_warehouse::where('warehouse_id', $request->warehouse_id)
-            ->with('product', 'product.unitSale')
+            ->with('product', 'product.unitSale', 'productVariant')
             ->where('deleted_at', '=', null)
             ->where(function ($query) use ($request) {
                 return $query->whereHas('product', function ($q) {
@@ -1438,6 +1461,14 @@ class PosController extends BaseController
 
         $product_warehouse_data = $product_warehouse_query->get();
 
+        $this->showAvailableStock($product_warehouse_data, (int) $request->warehouse_id);
+
+        // Live (not soft-deleted) variants of the listed rows, one query.
+        $variantsById = ProductVariant::whereIn('id', $product_warehouse_data->pluck('product_variant_id')->filter()->unique()->values())
+            ->where('deleted_at', null)
+            ->get()
+            ->keyBy('id');
+
         // Multi-Pack Selling: preload active packs (one query) when the feature
         // is enabled, keyed per (product, variant) — "productId:variantId" with 0
         // for the no-variant scope. Empty map otherwise, so POS is unchanged.
@@ -1466,10 +1497,11 @@ class PosController extends BaseController
 
         foreach ($product_warehouse_data as $product_warehouse) {
             if ($product_warehouse->product_variant_id) {
-                $productsVariants = ProductVariant::where('product_id', $product_warehouse->product_id)
-                    ->where('id', $product_warehouse->product_variant_id)
-                    ->where('deleted_at', null)
-                    ->first();
+                $productsVariants = $variantsById->get($product_warehouse->product_variant_id);
+                if (! $productsVariants || (int) $productsVariants->product_id !== (int) $product_warehouse->product_id) {
+                    // Stock row of a deleted variant: used to crash the whole list.
+                    continue;
+                }
 
                 $item['product_variant_id'] = $product_warehouse->product_variant_id;
                 $item['Variant'] = '['.$productsVariants->name.']'.$product_warehouse['product']->name;
@@ -1697,13 +1729,19 @@ class PosController extends BaseController
 
         if (!empty($since)) {
             try {
-                $query->where('updated_at', '>', $since);
+                // `since` is our own ISO-8601 server_time ("…T10:09:55+00:00").
+                // Compared raw, MySQL applies the offset in the session time
+                // zone (or compares it as text) and same-day changes were
+                // missed. Compare in the app time zone the rows are written in;
+                // >= so a change in the same second as server_time is not lost.
+                $query->where('updated_at', '>=', Carbon::parse($since)->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s'));
             } catch (\Throwable $e) {
                 // Ignore malformed since; fall through to full warehouse read.
             }
         }
 
         $rows = $query->get();
+        $this->showAvailableStock($rows, (int) $warehouseId);
         $data = [];
         foreach ($rows as $pw) {
             $formatted = $this->formatStockRow($pw);
@@ -1716,6 +1754,31 @@ class PosController extends BaseController
             'products' => $data,
             'server_time' => $serverTime,
         ]);
+    }
+
+    /**
+     * The POS shows what it may sell: qte − stock held by pending online
+     * orders in this warehouse (in memory only, nothing is saved). With
+     * overselling on, sales ignore reservations, so plain qte is shown.
+     * Creating / releasing a reservation touches product_warehouse.updated_at
+     * (StockReservationService), so get_products_pos_changes picks it up.
+     */
+    private function showAvailableStock($rows, int $warehouseId): void
+    {
+        if ($rows->isEmpty() || StockService::oversellingAllowed()) {
+            return;
+        }
+        $reserved = app(StockReservationService::class)
+            ->reservedMap([$warehouseId], $rows->pluck('product_id')->unique()->values()->all());
+        if (! $reserved) {
+            return;
+        }
+        foreach ($rows as $row) {
+            $held = $reserved[$row->product_id.':'.($row->product_variant_id ?? 'p')] ?? 0.0;
+            if ($held > 0) {
+                $row->qte = max(0.0, (float) $row->qte - $held);
+            }
+        }
     }
 
     // Shared helper: format a product_warehouse row for stock-only responses.
@@ -1879,5 +1942,98 @@ class PosController extends BaseController
         }
 
         return $code;
+    }
+
+    // ------------- Phase 4 – W2-A: exchange (استبدال) -----------\\
+
+    /** Server value of the returned lines the cashier picked (for the difference shown before paying). */
+    public function exchangePreview(Request $request)
+    {
+        $user = $request->user('api');
+        $this->authorizeForUser($user, 'Sales_pos', Sale::class);
+        $this->authorizeForUser($user, 'create', \App\Models\SaleReturn::class);
+        $request->validate([
+            'original_sale_id' => 'required|integer',
+            'warehouse_id' => 'required|integer',
+            'returned' => 'required|array|min:1',
+            'returned.*.sale_detail_id' => 'required|integer',
+            'returned.*.quantity' => 'required|numeric|min:0',
+        ]);
+        app(SaleGuard::class)->assertWarehouse($user, (int) $request->warehouse_id);
+
+        return response()->json(app(\App\Services\SaleExchangeService::class)
+            ->preview($user, (int) $request->original_sale_id, (int) $request->warehouse_id, (array) $request->returned));
+    }
+
+    /** One transaction: sale return + new POS sale + only the difference in money (SaleExchangeService). */
+    public function exchange(Request $request)
+    {
+        $user = $request->user('api');
+        $this->authorizeForUser($user, 'Sales_pos', Sale::class);
+        $this->authorizeForUser($user, 'create', \App\Models\SaleReturn::class);
+        $service = app(\App\Services\SaleExchangeService::class);
+
+        // A retried submit of a saved exchange answers with it, before any check.
+        if ($done = $service->existing($request->input('request_uuid'))) {
+            return response()->json($this->exchangeResponse($done));
+        }
+
+        $data = $request->validate([
+            'request_uuid' => 'required|string|max:64',
+            'original_sale_id' => 'required|integer',
+            'warehouse_id' => 'required|integer',
+            'reason' => 'required|string|max:500',
+            'returned' => 'required|array|min:1',
+            'returned.*.sale_detail_id' => 'required|integer',
+            'returned.*.quantity' => 'required|numeric|min:0',
+            'details' => 'required|array|min:1',
+            'details.*.product_id' => 'required|integer',
+            'details.*.quantity' => 'required|numeric|gt:0',
+            'details.*.Unit_price' => 'required|numeric|min:0',
+            'details.*.discount' => 'nullable|numeric|min:0',
+            'details.*.tax_percent' => 'nullable|numeric|min:0',
+            'GrandTotal' => 'required|numeric',
+            'expected_difference' => 'required|numeric',
+            'discount' => 'nullable|numeric|min:0',
+            'discount_Method' => 'nullable',
+            'tax_rate' => 'nullable|numeric|min:0',
+            'shipping' => 'nullable|numeric|min:0',
+            'used_points' => 'nullable|numeric|min:0',
+            'discount_from_points' => 'nullable|numeric|min:0',
+            'promotion_code' => 'nullable|string|max:100',
+            'notes' => 'nullable|string',
+            'payment_note' => 'nullable|string',
+            'payments' => 'nullable|array',
+            'payments.*.amount' => 'required|numeric|min:0',
+            'payments.*.payment_method_id' => 'required|integer|exists:payment_methods,id',
+            'payments.*.account_id' => 'nullable|integer|exists:accounts,id',
+            'refund_mode' => 'nullable|in:cash,credit',
+            'refund_payment_method_id' => 'nullable|integer',
+            'discount_approval_token' => 'nullable|string|max:100',
+        ], [
+            'reason.required' => __('sales_features.exchange_reason_required'),
+            'returned.required' => __('sales_features.exchange_no_returned'),
+            'details.required' => __('sales_features.exchange_no_new_items'),
+        ]);
+        // Keep the raw lines (extra keys such as price_type, pack data).
+        $data['details'] = array_values((array) $request->input('details'));
+
+        $exchange = $service->exchange($user, $data);
+
+        return response()->json($this->exchangeResponse($exchange));
+    }
+
+    private function exchangeResponse(\App\Models\SaleExchange $exchange): array
+    {
+        return [
+            'success' => true,
+            'exchange_id' => $exchange->id,
+            'id' => $exchange->new_sale_id,
+            'sale_return_id' => $exchange->sale_return_id,
+            'return_total' => $exchange->return_total,
+            'sale_total' => $exchange->sale_total,
+            'difference' => $exchange->difference,
+            'settlement' => $exchange->settlement,
+        ];
     }
 }

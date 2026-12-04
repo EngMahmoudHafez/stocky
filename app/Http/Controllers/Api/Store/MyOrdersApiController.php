@@ -50,6 +50,10 @@ class MyOrdersApiController extends Controller
                 'total' => (float) $o->total,
                 'payment_method' => $o->payment_method ?? 'cod',
                 'payment_status' => $o->payment_status ?? 'pending',
+                // Phase 4 – W2-C: shipment tracking
+                'carrier_name' => $o->carrier_name,
+                'tracking_number' => $o->tracking_number,
+                'tracking_url' => $o->tracking_url,
                 'created_at' => optional($o->created_at)->toDateTimeString() ?: (string) $o->date,
                 'warehouse_name' => optional($o->warehouse)->name,
             ];
@@ -122,8 +126,14 @@ class MyOrdersApiController extends Controller
             'tax_rate' => (float) $order->tax_rate,
             'shipping' => (float) $order->shipping_cost,
             'shipping_method_name' => $order->shipping_method_name,
-            'discount' => 0.0,
+            'discount' => (float) $order->discount,
+            'coupon_code' => $order->coupon_code,
             'total' => (float) $order->total,
+            // Phase 4 – W2-C: shipment tracking
+            'carrier_name' => $order->carrier_name,
+            'tracking_number' => $order->tracking_number,
+            'tracking_url' => $order->tracking_url,
+            'shipped_at' => optional($order->shipped_at)->toDateTimeString(),
             'payment_method' => $order->payment_method ?? 'cod',
             'payment_status' => $order->payment_status ?? 'pending',
 

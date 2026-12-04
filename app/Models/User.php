@@ -28,6 +28,8 @@ class User extends Authenticatable
      */
     protected $hidden = [
         'password', 'remember_token',
+        // Phase 4 – W2-A: manager approval PIN (hashed) and its lockout state.
+        'approval_pin', 'approval_pin_failures', 'approval_pin_locked_until',
     ];
 
     /**

@@ -25,7 +25,16 @@ class TransferDetail extends Model
         'product_variant_id' => 'integer',
         'dispatched_stock_quantity' => 'double',
         'received_quantity' => 'double',
+        'returned_quantity' => 'double',
+        'lost_quantity' => 'double',
+        'lost_value' => 'double',
     ];
+
+    /** Transfer-unit quantity neither received, returned to the source nor written off. */
+    public function outstandingQuantity(): float
+    {
+        return round($this->quantity - $this->received_quantity - (float) $this->returned_quantity - (float) $this->lost_quantity, 3);
+    }
 
     public function transfer()
     {

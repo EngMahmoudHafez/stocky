@@ -303,10 +303,7 @@ class PaymentSaleReturnsController extends BaseController
 
             if ($account) {
                 // Account exists, perform the update
-                $account = Account::find($payment->account_id);
-                $account->update([
-                    'balance' => $account->balance + $payment->montant,
-                ]);
+                Account::whereKey($payment->account_id)->increment('balance', (float) $payment->montant);
             }
 
             $payment->update([
@@ -323,10 +320,7 @@ class PaymentSaleReturnsController extends BaseController
 
             if ($new_account) {
                 // Account exists, perform the update
-                $new_account = Account::find($request['account_id']);
-                $new_account->update([
-                    'balance' => $new_account->balance - $request['montant'],
-                ]);
+                Account::whereKey($request['account_id'])->decrement('balance', (float) $request['montant']);
             }
 
             $SaleReturn->update([
@@ -374,15 +368,13 @@ class PaymentSaleReturnsController extends BaseController
 
             // Model delete (soft): fires the event that reverses its journal entry.
             $payment->delete();
+            \App\Services\AuditLog::record('payment_sale_return.delete', $payment, ['before' => $payment->only(['sale_return_id', 'date', 'montant', 'payment_method_id', 'account_id']), 'warehouse_id' => $SaleReturn->warehouse_id, 'meta' => ['return_ref' => $SaleReturn->Ref]]);
 
             $account = Account::where('id', $payment->account_id)->exists();
 
             if ($account) {
                 // Account exists, perform the update
-                $account = Account::find($payment->account_id);
-                $account->update([
-                    'balance' => $account->balance + $payment->montant,
-                ]);
+                Account::whereKey($payment->account_id)->increment('balance', (float) $payment->montant);
             }
 
             $SaleReturn->update([
@@ -469,6 +461,8 @@ class PaymentSaleReturnsController extends BaseController
     // -------------------Sms Notifications -----------------\\
     public function Send_SMS(Request $request)
     {
+        $this->authorizeForUser($request->user('api'), 'view', PaymentSaleReturns::class);
+
         $payment = PaymentSaleReturns::with('SaleReturn', 'SaleReturn.client')->findOrFail($request->id);
         $settings = Setting::where('deleted_at', '=', null)->first();
         $gateway = sms_gateway::where('id', $settings->sms_gateway)

@@ -1,0 +1,85 @@
+name: tests
+
+on:
+  push:
+    branches: [main, 'integration/**', 'phase*/**']
+  pull_request:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php:
+    name: PHP 8.3 (SQLite + MySQL 8)
+    runs-on: ubuntu-24.04
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: stocky_testing
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_USERNAME: root
+      DB_PASSWORD: root
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, intl, gd, zip, bcmath, exif, fileinfo, pdo_mysql, pdo_sqlite, sqlite3
+          coverage: none
+
+      - name: Prepare .env and storage
+        run: |
+          cp .env.example .env
+          mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views \
+                   storage/framework/testing storage/logs storage/app/public bootstrap/cache
+          # The app sends every request to /setup until this marker exists.
+          touch storage/app/public/installed
+
+      - name: Composer install
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: App key and Passport keys
+        run: |
+          php artisan key:generate --force
+          php artisan passport:keys --force
+
+      - name: SQLite suite
+        run: php artisan test
+
+      - name: MySQL suite
+        env:
+          DB_CONNECTION: mysql
+          DB_DATABASE: stocky_testing
+        run: php -d memory_limit=512M vendor/bin/phpunit -c phpunit.mysql.xml
+
+  frontend:
+    name: Front end builds
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      # Checks the Vue code compiles; the built public/js is not committed from CI.
+      - run: npm run build

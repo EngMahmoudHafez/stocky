@@ -117,6 +117,8 @@
             </a-button>
           </a-form>
         </a-card>
+        <!-- Phase 4 – W2-A: discount-approval PIN for managers. -->
+        <ApprovalPinCard v-if="auth.can('discount_approve')" />
       </a-col>
     </a-row>
   </div>
@@ -146,6 +148,7 @@ import {
   PhoneOutlined, LockOutlined,
 } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
+import ApprovalPinCard from '../sales/ApprovalPinCard.vue';
 import { useAuthStore } from '../../stores/auth';
 import { uploadForm } from '../../lib/upload';
 import http from '../../lib/http';

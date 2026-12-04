@@ -29,6 +29,7 @@ use App\Models\Warehouse;
 use App\Models\WarehouseLocation;
 use App\Models\ProductWarehouseLocation;
 use App\Services\ProductGalleryService;
+use App\Support\CountStockFiles;
 use App\utils\helpers;
 use Carbon\Carbon;
 use DB;
@@ -465,13 +466,12 @@ class ProductsController extends BaseController
             $productRules = [
                 'code' => [
                     'required',
-                    Rule::unique('products')->where(function ($query) {
-                        return $query->where('deleted_at', '=', null);
-                    }),
-
-                    Rule::unique('product_variants')->where(function ($query) {
-                        return $query->where('deleted_at', '=', null);
-                    }),
+                    // One code = one live product or variant, across both tables (Arabic message).
+                    function ($attribute, $value, $fail) {
+                        foreach (\App\Services\ProductCodes::productCodeErrors(trim((string) $value), null) as $error) {
+                            $fail($error);
+                        }
+                    },
                 ],
                 'name' => [
                     'required',
@@ -600,31 +600,10 @@ class ProductsController extends BaseController
                             return;
                         }
 
-                        // check if code Duplicate
-                        if (count(array_unique($codes)) !== count($codes)) {
-                            $fail('Duplicate codes found in variants array.');
-
-                            return;
-                        }
-
-                        // check for duplicate codes in product_variants table
-                        $duplicateCodes = DB::table('product_variants')
-                            ->whereIn('code', $codes)
-                            ->whereNull('deleted_at')
-                            ->pluck('code')
-                            ->toArray();
-                        if (! empty($duplicateCodes)) {
-                            $fail('This code : '.implode(', ', $duplicateCodes).' already used');
-                        }
-
-                        // check for duplicate codes in products table
-                        $duplicateCodes_products = DB::table('products')
-                            ->whereIn('code', $codes)
-                            ->whereNull('deleted_at')
-                            ->pluck('code')
-                            ->toArray();
-                        if (! empty($duplicateCodes_products)) {
-                            $fail('This code : '.implode(', ', $duplicateCodes_products).' already used');
+                        // Repeated in the request, same as the product code, or used
+                        // by another product / variant (Arabic messages).
+                        foreach (\App\Services\ProductCodes::variantCodeErrors($variants, trim((string) $request['code']), null) as $error) {
+                            $fail($error);
                         }
                     },
                 ];
@@ -1054,14 +1033,12 @@ class ProductsController extends BaseController
             $productRules = [
                 'code' => [
                     'required',
-
-                    Rule::unique('products')->ignore($id)->where(function ($query) {
-                        return $query->where('deleted_at', '=', null);
-                    }),
-
-                    Rule::unique('product_variants')->ignore($id, 'product_id')->where(function ($query) {
-                        return $query->where('deleted_at', '=', null);
-                    }),
+                    // One code = one live product or variant, across both tables (Arabic message).
+                    function ($attribute, $value, $fail) use ($id) {
+                        foreach (\App\Services\ProductCodes::productCodeErrors(trim((string) $value), (int) $id) as $error) {
+                            $fail($error);
+                        }
+                    },
                 ],
                 'name' => [
                     'required',
@@ -1186,35 +1163,11 @@ class ProductsController extends BaseController
                             return;
                         }
 
-                        // check if code Duplicate
-                        if (count(array_unique($codes)) !== count($codes)) {
-                            $fail('Duplicate codes found in variants array.');
-
-                            return;
-                        }
-
-                        // check for duplicate codes in product_variants table
-                        $duplicateCodes = DB::table('product_variants')
-                            ->where(function ($query) use ($id) {
-                                $query->where('product_id', '<>', $id);
-                            })
-                            ->whereIn('code', $codes)
-                            ->whereNull('deleted_at')
-                            ->pluck('code')
-                            ->toArray();
-                        if (! empty($duplicateCodes)) {
-                            $fail('This code : '.implode(', ', $duplicateCodes).' already used');
-                        }
-
-                        // check for duplicate codes in products table
-                        $duplicateCodes_products = DB::table('products')
-                            ->where('id', '!=', $id)
-                            ->whereIn('code', $codes)
-                            ->whereNull('deleted_at')
-                            ->pluck('code')
-                            ->toArray();
-                        if (! empty($duplicateCodes_products)) {
-                            $fail('This code : '.implode(', ', $duplicateCodes_products).' already used');
+                        // Repeated in the request, same as the product code, used by
+                        // another product / variant, or a code swap between own
+                        // variants (Arabic messages).
+                        foreach (\App\Services\ProductCodes::variantCodeErrors($variants, trim((string) $request['code']), (int) $id) as $error) {
+                            $fail($error);
                         }
                     },
                 ];
@@ -2016,7 +1969,7 @@ class ProductsController extends BaseController
         WarehouseAccess::authorize($request->user('api'), $id);
 
         $data = [];
-        $product_warehouse_data = product_warehouse::with('warehouse', 'product', 'productVariant')
+        $product_warehouse_query = product_warehouse::with('warehouse', 'product.unitSale', 'product.unitPurchase', 'productVariant')
             ->where(function ($query) use ($request, $id) {
                 return $query->where('warehouse_id', $id)
                     ->where('deleted_at', '=', null)
@@ -2056,7 +2009,16 @@ class ProductsController extends BaseController
                             return $query->where('manage_stock', true);
                         }
                     });
-            })->get();
+            });
+
+        // Invoice forms search on the server instead of downloading every row
+        // of the branch. Either param switches to the short, ranked list; with
+        // neither the full response stays as it was (Barcode.vue, older screens).
+        if ($request->filled('search') || $request->filled('limit')) {
+            $this->applyProductPickerSearch($product_warehouse_query, $request);
+        }
+
+        $product_warehouse_data = $product_warehouse_query->get();
 
         foreach ($product_warehouse_data as $product_warehouse) {
 
@@ -2212,6 +2174,61 @@ class ProductsController extends BaseController
         }
 
         return response()->json($data);
+    }
+
+    /**
+     * Product picker search for get_Products_by_warehouse: product name/code,
+     * the row's OWN variant code/name, or a GTIN. An exact code/GTIN hit ranks
+     * first (a scanned barcode must never be cut off by the limit), then rows
+     * of a product whose parent code matches exactly, then the rest by name.
+     */
+    private function applyProductPickerSearch($query, Request $request): void
+    {
+        $search = trim((string) $request->query('search', ''));
+        $limit = (int) $request->query('limit', 30);
+        $limit = $limit > 0 ? min($limit, 100) : 30;
+
+        if ($request->boolean('only_in_stock')) {
+            $query->where('product_warehouse.qte', '>', 0);
+        }
+
+        if ($search !== '') {
+            $like = '%'.addcslashes($search, '\\%_').'%';
+            $query->where(function ($q) use ($like, $search) {
+                $q->whereHas('product', function ($p) use ($like, $search) {
+                    $p->where('name', 'like', $like)
+                        ->orWhere('code', 'like', $like)
+                        ->orWhere('gtin', $search);
+                })->orWhereHas('productVariant', function ($v) use ($like, $search) {
+                    $v->where('code', 'like', $like)
+                        ->orWhere('name', 'like', $like)
+                        ->orWhere('gtin', $search);
+                });
+            });
+
+            $query->orderByRaw(
+                'CASE
+                    WHEN product_warehouse.product_variant_id IS NOT NULL AND EXISTS (
+                        SELECT 1 FROM product_variants pv_rank
+                        WHERE pv_rank.id = product_warehouse.product_variant_id AND (pv_rank.code = ? OR pv_rank.gtin = ?)
+                    ) THEN 0
+                    WHEN product_warehouse.product_variant_id IS NULL AND EXISTS (
+                        SELECT 1 FROM products p_rank
+                        WHERE p_rank.id = product_warehouse.product_id AND (p_rank.code = ? OR p_rank.gtin = ?)
+                    ) THEN 0
+                    WHEN EXISTS (
+                        SELECT 1 FROM products p_rank
+                        WHERE p_rank.id = product_warehouse.product_id AND p_rank.code = ?
+                    ) THEN 1
+                    ELSE 2
+                END',
+                [$search, $search, $search, $search, $search]
+            );
+        }
+
+        $query->orderBy(
+            Product::select('name')->whereColumn('products.id', 'product_warehouse.product_id')->limit(1)
+        )->orderBy('product_warehouse.id')->limit($limit);
     }
 
     public function show($id)
@@ -3927,8 +3944,13 @@ class ProductsController extends BaseController
         $dir = $request->SortType;
         $helpers = new helpers;
 
+        $user_auth = $request->user('api');
         $count_stock = CountStock::whereNull('deleted_at')
             ->with(['warehouse', 'user', 'category'])
+            // Branch users only see their own branches' sheets.
+            ->when(! $user_auth->is_all_warehouses, function ($query) use ($user_auth) {
+                $query->whereIn('warehouse_id', UserWarehouse::where('user_id', $user_auth->id)->pluck('warehouse_id'));
+            })
             ->where(function ($query) use ($request) {
                 $query->when($request->filled('search'), function ($query) use ($request) {
                     $search = $request->search;
@@ -3992,6 +4014,8 @@ class ProductsController extends BaseController
             'date' => 'required',
             'warehouse_id' => 'required',
         ]);
+        // The sheet lists every quantity in the branch.
+        WarehouseAccess::authorize($request->user('api'), $request->warehouse_id);
 
         $products = product_warehouse::join('products', 'product_warehouse.product_id', '=', 'products.id')
             ->leftJoin('categories', 'products.category_id', '=', 'categories.id')
@@ -4028,17 +4052,9 @@ class ProductsController extends BaseController
         // Create an instance of StockExport with the warehouse name
         $stockExport = new StockExport($stock);
 
-        $excelFileName = 'stock_export_'.now()->format('YmdHis').'.xlsx';
-        $excelFolderPath = public_path().'/images/count_stock/';
-        $excelFilePath = $excelFolderPath.$excelFileName;
-
-        // Check if the directory exists, if not, create it
-        if (! File::exists($excelFolderPath)) {
-            File::makeDirectory($excelFolderPath, 0755, true, true);
-        }
-
-        // Use File::put to store the file directly in the desired public directory
-        File::put($excelFilePath, Excel::raw($stockExport, \Maatwebsite\Excel\Excel::XLSX));
+        // Private folder + random name; served only by download_count_stock().
+        $excelFileName = CountStockFiles::newName();
+        CountStockFiles::write($excelFileName, Excel::raw($stockExport, \Maatwebsite\Excel\Excel::XLSX));
 
         // Save the file name in the count_stock table
         CountStock::create([
@@ -4051,6 +4067,24 @@ class ProductsController extends BaseController
 
         return response()->json(['success' => true]);
 
+    }
+
+    // ----------------- download_count_stock
+
+    public function download_count_stock(Request $request, $id)
+    {
+        $this->authorizeForUser($request->user('api'), 'count_stock', Product::class);
+
+        $sheet = CountStock::whereNull('deleted_at')->findOrFail($id);
+        $user = $request->user('api');
+        abort_unless($user->is_all_warehouses || WarehouseAccess::allows($user, $sheet->warehouse_id), 403, __('inventory.warehouse_denied'));
+
+        $path = CountStockFiles::resolve((string) $sheet->file_stock);
+        abort_unless($path, 404);
+
+        return response()->download($path, 'count_stock_'.$sheet->id.'_'.$sheet->date.'.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
     }
 
     // -------------- get_products_materiels ------------------\\

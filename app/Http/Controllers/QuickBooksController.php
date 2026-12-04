@@ -15,6 +15,16 @@ use QuickBooksOnline\API\DataService\DataService;
 
 class QuickBooksController extends Controller
 {
+    /**
+     * Every QuickBooks action (incl. the web connect/callback pair) changes or
+     * reveals the company integration: client secret in .env, OAuth tokens,
+     * customer sync. Restricted to the existing quickbooks_settings permission.
+     */
+    private function authorizeQuickBooks(): void
+    {
+        $this->authorizeForUser(request()->user(), 'quickbooks_settings', \App\Models\Sale::class);
+    }
+
     private function env(): string
     {
         $e = strtolower(trim(config('services.quickbooks.env', 'Development')));
@@ -52,6 +62,8 @@ class QuickBooksController extends Controller
     /** GET /quickbooks/connect (behind auth) */
     public function connect(Request $request)
     {
+        $this->authorizeQuickBooks();
+
         $env = $this->env();
         $redirect = $this->redirectUri();
 
@@ -98,6 +110,8 @@ class QuickBooksController extends Controller
     /** GET /quickbooks/callback (NO auth) */
     public function callback(Request $request)
     {
+        $this->authorizeQuickBooks();
+
         $env = $this->env();
         $redirect = $this->redirectUri();
         $code = $request->query('code');
@@ -219,6 +233,8 @@ class QuickBooksController extends Controller
     /** GET /quickbooks/status (behind auth) */
     public function status()
     {
+        $this->authorizeQuickBooks();
+
         $env = $this->env();
         $row = QuickBooksToken::where('environment', $env)->latest()->first();
 
@@ -238,6 +254,8 @@ class QuickBooksController extends Controller
     /** POST /quickbooks/disconnect (behind auth) */
     public function disconnect()
     {
+        $this->authorizeQuickBooks();
+
         $env = $this->env();
         $rows = QuickBooksToken::where('environment', $env)->get();
         foreach ($rows as $r) {
@@ -252,12 +270,16 @@ class QuickBooksController extends Controller
     /** GET /quickbooks/settings (behind auth) — read from .env only */
     public function quickbookgetSettings()
     {
+        $this->authorizeQuickBooks();
+
         return response()->json(config('services.quickbooks'));
     }
 
     /** POST /quickbooks/settings (behind auth) — write to .env */
     public function saveSettings(Request $request)
     {
+        $this->authorizeQuickBooks();
+
         $data = $request->validate([
             'client_id' => 'required|string',
             'client_secret' => 'required|string',
@@ -291,6 +313,8 @@ class QuickBooksController extends Controller
     /** Optional: GET /quickbooks/debug (behind auth) — kept for convenience */
     public function debug()
     {
+        $this->authorizeQuickBooks();
+
         $env = $this->env();
         $redirect = $this->redirectUri();
         $row = QuickBooksToken::where('environment', $env)->latest()->first();
@@ -331,6 +355,8 @@ class QuickBooksController extends Controller
 
     public function audits(Request $request)
     {
+        $this->authorizeQuickBooks();
+
         $level = $request->query('level'); // optional
         $q = QuickBooksAudit::query()->latest();
         if ($level) {
@@ -359,6 +385,8 @@ class QuickBooksController extends Controller
     // Count totals with both NULL and empty string
     public function clientsStats()
     {
+        $this->authorizeQuickBooks();
+
         $total = \App\Models\Client::where('deleted_at', '=', null)->count();
         $synced = \App\Models\Client::where('deleted_at', '=', null)->whereNotNull('quickbooks_id')
             ->where('quickbooks_id', '!=', '')
@@ -375,6 +403,8 @@ class QuickBooksController extends Controller
     // Paginated unsynced list with optional search
     public function clientsUnsynced(Request $request)
     {
+        $this->authorizeQuickBooks();
+
         $q = trim((string) $request->query('q', ''));
         $perPage = 10;
 
@@ -405,6 +435,8 @@ class QuickBooksController extends Controller
     // Sync all or selected clients
     public function syncClients(Request $request)
     {
+        $this->authorizeQuickBooks();
+
         /** @var \App\Services\QuickBooksService $qb */
         $qb = app(\App\Services\QuickBooksService::class);
 
