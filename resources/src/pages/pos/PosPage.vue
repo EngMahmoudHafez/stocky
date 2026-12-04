@@ -385,7 +385,7 @@
           <div v-else style="display: flex; flex-direction: column;">
             <div
               v-for="(item, index) in details"
-              :key="index"
+              :key="item.detail_id != null ? 'd' + item.detail_id : 'i' + index"
               class="pos-shell-cart-row"
               style="display: grid; grid-template-columns: 32px 1fr auto; gap: 8px; padding: 6px 8px; border-radius: 8px; margin-bottom: 2px; transition: background 120ms ease;">
 
@@ -407,7 +407,7 @@
                   border: (pos_settings.show_product_images && item.image) ? '1px solid #e6e6ec' : '0'
                 }">
                 <span v-if="!(pos_settings.show_product_images && item.image)">
-                  {{ (item.name || 'P').split(/[ ·]/).filter(Boolean).slice(0,2).map(w => w[0]).join('') }}
+                  {{ (String(item.name || '').replace(/^\[[^\]]*\]\s*/, '') || 'P').split(/[ ·]/).filter(Boolean).slice(0,2).map(w => w[0]).join('') }}
                 </span>
               </div>
 
@@ -429,7 +429,7 @@
                   <!-- qty stepper -->
                   <div style="display: inline-flex; align-items: center; border: 1px solid #e6e6ec; border-radius: 5px; height: 24px; background: #ffffff; flex-shrink: 0;">
                     <button @click="decrement(item, item.detail_id)" :title="$t('pos.Decrease')" style="width: 22px; height: 22px; background: transparent; border: 0; color: #54546a; font-size: 14px; cursor: pointer; padding: 0;">−</button>
-                    <input v-model.number="item.quantity" type="text" @change="Verified_Qty(item, item.detail_id)" style="width: 32px; height: 100%; border: 0; text-align: center; font-size: 12px; font-family: 'JetBrains Mono', monospace; background: transparent; color: #1f1f2c; outline: none; padding: 0;" />
+                    <input v-model.number="item.quantity" type="text" inputmode="decimal" @focus="$event.target.select()" @change="Verified_Qty(item, item.detail_id)" @keydown.enter.prevent="$event.target.blur(); focusCatalogSearch()" style="width: 32px; height: 100%; border: 0; text-align: center; font-size: 12px; font-family: 'JetBrains Mono', monospace; background: transparent; color: #1f1f2c; outline: none; padding: 0;" />
                     <button @click="increment(item.detail_id)" :title="$t('pos.Increase')" style="width: 22px; height: 22px; background: transparent; border: 0; color: #54546a; font-size: 14px; cursor: pointer; padding: 0;">+</button>
                   </div>
                   <!-- × unit price (darker + larger so the per-unit math reads at a glance) -->
@@ -699,7 +699,7 @@
               <lucide-icon name="x" />
             </button>
             <ul v-if="product_filter.length" class="pos-search-results">
-              <li v-for="product in product_filter" :key="product.id + ':' + product.code">
+              <li v-for="product in product_filter.slice(0, 50)" :key="product.id + ':' + product.code">
                 <button type="button" @click="SearchProduct(product)" class="pos-shell-autocomplete-item">
                   {{ getResultValue(product) }}
                 </button>
@@ -3514,7 +3514,7 @@
               type="button"
               class="cust-drawer-card"
               :class="{ active: selectedClientId === c.value }"
-              v-for="c in filteredCustomers"
+              v-for="c in visibleCustomers"
               :key="c.value"
               @click="selectCustomer(c.value)"
             >
@@ -3532,6 +3532,10 @@
                 <lucide-icon name="check" />
               </span>
             </button>
+
+            <div v-if="filteredCustomers.length > visibleCustomers.length" class="cust-drawer-more" role="status">
+              {{ $t('Pos_type_to_find_more_customers', { shown: visibleCustomers.length, total: filteredCustomers.length }) }}
+            </div>
 
             <div class="cust-drawer-empty" v-if="!filteredCustomers.length">
               <div class="cust-drawer-empty-icon"><lucide-icon name="users" /></div>
@@ -3887,6 +3891,8 @@ export default {
       registerEnabled: true,
       currentRegister: null,
       selectedClientId: "",
+      // Walk-in customer from the settings; Reset_Pos returns to it after each sale.
+      default_client_id: "",
       // Phase 4 – W2-A: exchange in progress (see PosExchangeModal), null for a normal sale.
       exchange: null,
       // Phase 4 – W2-A: { limits: { line, invoice }, can_approve } from the server (cached for offline).
@@ -4169,14 +4175,20 @@ export default {
 
     // Customers filtered by the drawer's search box (matches name OR phone)
     filteredCustomers() {
-      const q = (this.custDrawerSearch || '').trim().toLowerCase();
+      const q = this.normalizeDigits((this.custDrawerSearch || '').trim().toLowerCase());
       const list = this.customerOptions || [];
       if (!q) return list;
       return list.filter(c => {
         const name = (c.name || c.label || '').toLowerCase();
-        const phone = (c.phone || '').toLowerCase();
+        const phone = this.normalizeDigits(c.phone || '').toLowerCase();
         return name.includes(q) || phone.includes(q);
       });
+    },
+
+    // The drawer renders at most 100 cards (thousands of customers made it slow
+    // to open); the search box reaches the rest.
+    visibleCustomers() {
+      return this.filteredCustomers.slice(0, 100);
     },
 
     // Total pages for product list
@@ -4391,15 +4403,30 @@ export default {
   // twice, and in a JS object literal the second key silently replaced the
   // first, leaving the warehouse-change watcher dead. Merged here.
   watch: {
+    // The POS shell renders once the products are in: start with the cursor in the scan box.
+    productsReady(ready) {
+      if (ready) this.focusCatalogSearch();
+    },
+    custDrawerOpen(open) {
+      if (!open) return;
+      try {
+        if (!(window.matchMedia && window.matchMedia('(pointer: fine)').matches)) return;
+        this.$nextTick(() => { const el = this.$refs.custDrawerSearchInput; if (el) el.focus(); });
+      } catch (e) {}
+    },
     // When the warehouse changes (including being cleared), clear the current
     // checkout so we never mix products/stock from different warehouses.
     'sale.warehouse_id'(newVal, oldVal) {
       // Promotions are warehouse-scoped, so re-evaluate on every change.
       this.Schedule_Refresh_Promotions && this.Schedule_Refresh_Promotions();
 
+      // Opening a held sale sets its warehouse and its lines together: keep them.
+      const fromDraft = this._draftWarehouseLoad != null && String(this._draftWarehouseLoad) === String(newVal);
+      this._draftWarehouseLoad = null;
+
       // Only react when there was a previously selected warehouse and it
       // actually changed.
-      if (!oldVal || oldVal === newVal) {
+      if (!oldVal || String(oldVal) === String(newVal) || fromDraft) {
         return;
       }
 
@@ -4436,6 +4463,29 @@ export default {
   },
   mounted() {
     this.changeSidebarProperties();
+    // A USB/Bluetooth scanner "types" the barcode into whatever has focus.
+    // After a tap on a product tile or a button, focus is not in the search
+    // box and the scan was lost. Printable keys typed outside any field (no
+    // modal / drawer open) are sent to the scan box instead.
+    this._scanRedirectHandler = (e) => {
+      try {
+        if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+        if (!e.key || e.key.length !== 1 || e.key === ' ') return;
+        const t = e.target;
+        const tag = ((t && t.tagName) || '').toUpperCase();
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (t && t.isContentEditable)) return;
+        if (document.body.classList.contains('modal-open')) return;
+        if (this.catDrawerOpen || this.brandDrawerOpen || this.whDrawerOpen || this.custDrawerOpen) return;
+        const el = this.$refs.catalogSearch;
+        if (!el || el.offsetParent === null) return;
+        e.preventDefault();
+        el.focus();
+        this.search_input = (this.search_input || '') + e.key;
+        this.search();
+      } catch (err) {}
+    };
+    window.addEventListener('keydown', this._scanRedirectHandler);
+    this.focusCatalogSearch();
     this.paginate_products(this.product_perPage, 0);
     this.loadDiscountLimits();
     this.loadVehicleLookup();
@@ -4638,38 +4688,6 @@ export default {
         encodeURIComponent(seg).replace(/[()'"!*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())
       ).join('/');
       return `/images/products/${encoded}`;
-    },
-    getResultValue(result) {
-      return result.code + " (" + result.name + ")";
-    },
-
-    SearchProduct(result) {
-      if (this.load_product) {
-        this.load_product = false;
-        this.product = {};
-
-        if (result.product_type == 'is_service') {
-          this.product.quantity = 1;
-          this.product.code = result.code;
-        } else {
-          this.product.code = result.code;
-          this.product.current = result.qte_sale;
-          this.product.fix_stock = result.qte;
-          this.product.quantity = result.qte_sale < 1 ? result.qte_sale : 1;
-        }
-
-        this.product.product_variant_id = result.product_variant_id;
-        this.Get_Product_Details(result.id, result.product_variant_id, result);
-
-        this.search_input = '';
-        this.product_filter = [];
-      } else {
-        this.makeToast(
-          "warning",
-          this.$t("Please_wait_until_the_product_is_loaded"),
-          this.$t("Warning")
-        );
-      }
     },
     changeSidebarProperties() {}, changeThemeMode() {}, logout() { this.$store.dispatch("logout"); },
     // ... All methods from old_pos will be injected here
@@ -4883,6 +4901,8 @@ export default {
     Product_paginatePerPage() {
       // Always paginate from the full in‑memory list; backend now returns
       // the entire filtered collection and we handle pagination here.
+      // Keep the page indicator in step (it used to stay on the old page).
+      this.product_currentPage = 1;
       this.paginate_products(this.product_perPage, 0);
     },
     onProductPageItemClick(item) {
@@ -4984,6 +5004,7 @@ export default {
     },
 
     Submit_Draft() {
+      if (this.DraftProcessing) return;
       NProgress.start();
       NProgress.set(0.1);
       if (this.verifiedForm()) {
@@ -5644,7 +5665,7 @@ export default {
     add_product(code) {
       // Play sound only if barcode scanning sound is enabled
       if (this.pos_settings.barcode_scanning_sound) {
-        this.audio.play();
+        try { const p = this.audio.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
       }
       // 1) If product already exists in the list (ignore price_type), merge and just increase quantity
       const hasProductIds = this.product.product_id !== undefined && this.product.product_id !== null;
@@ -5785,7 +5806,7 @@ export default {
     increment_qty_scanner(code) {
       // Play sound only if barcode scanning sound is enabled
       if (this.pos_settings.barcode_scanning_sound) {
-        this.audio.play();
+        try { const p = this.audio.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
       }
       for (var i = 0; i < this.details.length; i++) {
         if (this.details[i].code === code) {
@@ -5831,6 +5852,7 @@ export default {
         .finally(() => {
           // Clear only if still the same key (guard against fast double clicks)
           if (this.uiLoadingProductId === key) this.uiLoadingProductId = null;
+          this.focusCatalogSearch();
         });
     },
 
@@ -5886,121 +5908,8 @@ export default {
       }
     },
 
-    // ---------- Edit Detail Logic (ported from old_pos) ----------
-    //------ Show Modal Update Detail Product
-    Modal_Updat_Detail(detail) {
-      this.detailLoading = true;
-      this.detail = {};
-      this.detail.name = detail.name;
-      this.$bvModal.show("form_Update_Detail");
-      this.get_units(detail.product_id)
-        .catch(() => {})
-        .finally(() => {
-          this.detail.detail_id = detail.detail_id;
-          this.detail.sale_unit_id = detail.sale_unit_id;
-          this.detail.product_type = detail.product_type;
-          this.detail.Unit_price = detail.Unit_price;
-          this.detail.price_type = detail.price_type || 'retail';
-          this.detail.retail_unit_price = detail.retail_unit_price !== undefined ? detail.retail_unit_price : detail.Unit_price;
-          this.detail.wholesale_unit_price = detail.wholesale_unit_price !== undefined ? detail.wholesale_unit_price : detail.Unit_price_wholesale;
-          this.detail.min_price = detail.min_price !== undefined ? detail.min_price : 0;
-          this.detail.fix_price = detail.fix_price;
-          this.detail.fix_stock = detail.fix_stock;
-          this.detail.current = detail.current;
-          this.detail.tax_method = detail.tax_method;
-          this.detail.discount_Method = detail.discount_Method;
-          this.detail.discount = detail.discount;
-          this.detail.quantity = detail.quantity;
-          this.detail.tax_percent = detail.tax_percent;
-          this.detail.is_imei = detail.is_imei;
-          this.detail.imei_number = detail.imei_number;
-          this.detailLoading = false;
-        });
-        console.log(detail);
-
-    },
-
-
-    //------ Submit Update Detail Product
-    submit_Update_Detail() {
-      for (var i = 0; i < this.details.length; i++) {
-        if (this.details[i].detail_id === this.detail.detail_id) {
-          // 1) Compute proposed pricing WITHOUT mutating the row yet
-          let proposedUnitPrice = this.detail.Unit_price;
-          const rawMinCandidate = (this.details[i].min_price !== undefined && this.details[i].min_price !== null)
-            ? this.details[i].min_price
-            : (this.detail.min_price || 0);
-          const minPriceRow = parseFloat(String(rawMinCandidate).toString().replace(/,/g, '')) || 0;
-          const unitPriceNum = parseFloat(String(proposedUnitPrice).toString().replace(/,/g, '')) || 0;
-          // 1.a) Block if unit price is not strictly greater than min price
-          if (minPriceRow > 0 && unitPriceNum <= minPriceRow) {
-            this.makeToast('warning', this.$t('Price_below_min_not_allowed'), this.$t('Warning'));
-            return;
-          }
-
-          let proposedDiscountNet = (this.detail.discount_Method == "2")
-            ? this.detail.discount
-            : parseFloat((proposedUnitPrice * this.detail.discount) / 100);
-          let proposedNet, proposedTax;
-          if (this.detail.tax_method == "1") {
-            proposedNet = parseFloat(proposedUnitPrice - proposedDiscountNet);
-            proposedTax = parseFloat((this.detail.tax_percent * (proposedUnitPrice - proposedDiscountNet)) / 100);
-          } else {
-            proposedTax = parseFloat((proposedUnitPrice - proposedDiscountNet) * (this.detail.tax_percent / 100));
-            proposedNet = parseFloat(proposedUnitPrice - proposedTax - proposedDiscountNet);
-          }
-
-          // 2) Enforce min price by net as a fallback: if invalid, show toast and ABORT update (keep modal open)
-          if (minPriceRow > 0 && proposedNet < minPriceRow) {
-            this.makeToast('warning', this.$t('Price_below_min_not_allowed'), this.$t('Warning'));
-            return;
-          }
-
-          // 3) Apply unit conversion now that price is valid (skip stock logic for services)
-          if (this.details[i].product_type !== 'is_service') {
-            for (var k = 0; k < this.units.length; k++) {
-              if (this.units[k].id == this.detail.sale_unit_id) {
-                if (this.units[k].operator == "/") {
-                  this.details[i].current = this.detail.fix_stock * this.units[k].operator_value;
-                  this.details[i].unitSale = this.units[k].ShortName;
-                } else {
-                  this.details[i].current = this.detail.fix_stock / this.units[k].operator_value;
-                  this.details[i].unitSale = this.units[k].ShortName;
-                }
-              }
-            }
-          }
-
-          // 4) Persist values to the row
-          this.details[i].Unit_price = proposedUnitPrice;
-          // update baseline for the NEWLY selected price type
-          if (this.detail.price_type === 'wholesale') {
-            this.details[i].wholesale_unit_price = proposedUnitPrice;
-          } else {
-            this.details[i].retail_unit_price = proposedUnitPrice;
-          }
-          this.details[i].price_type = this.detail.price_type;
-          this.details[i].tax_percent = this.detail.tax_percent;
-          this.details[i].tax_method = this.detail.tax_method;
-          this.details[i].discount_Method = this.detail.discount_Method;
-          this.details[i].discount = this.detail.discount;
-          this.details[i].sale_unit_id = this.detail.sale_unit_id;
-          this.details[i].imei_number = this.detail.imei_number;
-          this.details[i].product_type = this.detail.product_type;
-
-          // 5) Apply computed values
-          this.details[i].DiscountNet = proposedDiscountNet;
-          this.details[i].taxe = proposedTax;
-          this.details[i].Net_price = proposedNet;
-          this.details[i].Total_price = parseFloat(proposedNet + proposedTax);
-          this.$forceUpdate();
-        }
-      }
-      this.CalculTotal();
-      setTimeout(() => {
-        this.$bvModal.hide("form_Update_Detail");
-      }, 1000);
-    },
+    // Line edit: Modal_Updat_Detail / submit_Update_Detail / Update_Detail live
+    // further down (an older, never-used copy of the first two was removed).
 
     // Toggle between retail and wholesale price baselines and recompute amounts
     onChangePriceType(detail){
@@ -6219,25 +6128,18 @@ export default {
       this.promotionCodeMessage = "";
       try { this._cd_emit && this._cd_emit({ currency: (this.currentUser && this.currentUser.currency) || '', details: [], discount: 0, TaxNet: 0, GrandTotal: 0 }, true); } catch(e) {}
       
-      const client = this.clients.find(client => client.id === 1);
-      if (client) {
-        this.client_name = client.name;
-        this.selectedClientId = 1;
-
-        try {
-          const response = await axios.get(`/get_points_client/${this.selectedClientId}`);
-          const data = response.data;
-
-          if (data.is_royalty_eligible) {
-            this.selectedClientPoints = data.points;
-            this.clientIsEligible = true;
-          } else {
-            this.selectedClientPoints = 0;
-            this.clientIsEligible = false;
-          }
-        } catch (error) {
-        }
+      // Next sale: the walk-in customer from the settings (was always id 1,
+      // and when id 1 was missing the previous customer stayed selected).
+      // onClientSelected also resets the credit limit and loads the tier.
+      const walkInId = this.default_client_id || 1;
+      const walkIn = this.clients.find(c => String(c.id) === String(walkInId));
+      if (walkIn) {
+        await this.onClientSelected(walkIn.id);
+      } else {
+        await this.onClientSelected(null);
       }
+
+      this.focusCatalogSearch();
 
       // NOTE: We intentionally avoid the previous blanket re-fetch of the
       // full products list here. Stock for the items just sold has already
@@ -6253,6 +6155,28 @@ export default {
       }
     },
 
+    // Put the cursor back in the scan/search box so the next barcode scan
+    // lands there. Desktop (fine pointer) only, unless forced, so tablets
+    // don't pop the on-screen keyboard after every tap.
+    focusCatalogSearch(force = false) {
+      try {
+        if (!force && !(window.matchMedia && window.matchMedia('(pointer: fine)').matches)) return;
+        // After a sale the payment modal is still closing: wait for it (up to ~2 s).
+        const tryFocus = (left) => {
+          if (document.body.classList.contains('modal-open')) {
+            if (left > 0) setTimeout(() => tryFocus(left - 1), 250);
+            return;
+          }
+          const el = this.$refs.catalogSearch;
+          const active = document.activeElement;
+          const busy = active && active !== el && active !== document.body
+            && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName);
+          if (el && el.offsetParent !== null && active !== el && !busy) el.focus();
+        };
+        this.$nextTick(() => tryFocus(8));
+      } catch (e) {}
+    },
+
     // ==================== SEARCH METHODS ====================
     clearCatalogSearch() {
       this.search_input = '';
@@ -6264,7 +6188,7 @@ export default {
       clearTimeout(this.timer);
       this.catalogSearchComplete = false;
       this.product_filter = [];
-      const term = this.search_input.trim().toLowerCase();
+      const term = this.normalizeDigits(this.search_input.trim().toLowerCase());
       if (term.length < 2) return;
       if (!this.sale.warehouse_id) {
         if (submit) this.makeToast('warning', this.$t('SelectWarehouse'), this.$t('Warning'));
@@ -6295,6 +6219,12 @@ export default {
       if (!matches.length && /^\d{13}$/.test(term) && this.addWeightedBarcode(term, available)) return;
       this.product_filter = matches;
       this.catalogSearchComplete = true;
+    },
+
+    // Arabic-Indic / Persian digits (٠١٢ / ۰۱۲) → 0-9: an Arabic keypad on a
+    // tablet types them, while codes, barcodes and phones are stored in 0-9.
+    normalizeDigits(value) {
+      return String(value ?? '').replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch => String((ch.charCodeAt(0) & 0xF) % 10));
     },
 
     catalogSearchFields(product) {
@@ -6387,11 +6317,15 @@ export default {
 
     // ==================== DRAFT SALES METHODS (from old_pos) ====================
     Show_Draft_Sales() {
+      if (this._draftsOpening) return;
+      this._draftsOpening = true;
       this.draft_sales_page = 1;
-      this.get_Draft_Sales(1);
-      setTimeout(() => {
-        this.$bvModal.show("show_draft_sales");
-      }, 1000);
+      Promise.resolve(this.get_Draft_Sales(1))
+        .catch(() => {})
+        .finally(() => {
+          this._draftsOpening = false;
+          this.$bvModal.show("show_draft_sales");
+        });
     },
 
     onPageChangeDraftSales(page) {
@@ -6402,7 +6336,7 @@ export default {
     get_Draft_Sales(page) {
       NProgress.start();
       NProgress.set(0.1);
-      axios
+      return axios
         .get(
           "get_draft_sales?page=" +
             page +
@@ -6416,8 +6350,7 @@ export default {
           // If current page is empty but we have data and we're not on page 1, go to previous page
           if (this.draft_sales.length === 0 && this.totalRows_draft_sales > 0 && page > 1) {
             this.draft_sales_page = page - 1;
-            this.get_Draft_Sales(this.draft_sales_page);
-            return;
+            return this.get_Draft_Sales(this.draft_sales_page);
           }
           
           NProgress.done();
@@ -6465,9 +6398,15 @@ export default {
 
           // Sale-level fields
           const saleData = data.sale || {};
-          this.sale.warehouse_id = (data.warehouse_id !== undefined && data.warehouse_id !== null)
+          const previousWarehouse = this.sale.warehouse_id;
+          const draftWarehouse = (data.warehouse_id !== undefined && data.warehouse_id !== null)
             ? data.warehouse_id
             : (saleData.warehouse_id || this.sale.warehouse_id);
+          const warehouseChanged = String(draftWarehouse) !== String(previousWarehouse);
+          // The warehouse watcher clears the cart on a warehouse change; it
+          // runs after this handler and would wipe the draft's lines.
+          this._draftWarehouseLoad = warehouseChanged ? draftWarehouse : null;
+          this.sale.warehouse_id = draftWarehouse;
           this.sale.tax_rate = saleData.tax_rate || 0;
           this.sale.TaxNet = saleData.TaxNet || 0;
           this.sale.discount = saleData.discount || 0;
@@ -6531,10 +6470,16 @@ export default {
               .catch(() => { this.clientTier = null; });
           }
 
-          // Refresh product lists for the chosen warehouse (unified API)
-          if (this.sale.warehouse_id) {
+          // Another warehouse: reload its catalogue (unfiltered, so scanning
+          // finds every item). Same warehouse: the lists are current already
+          // (sale responses and the 30s delta sync keep stock fresh).
+          if (this.sale.warehouse_id && warehouseChanged) {
+            this.category_id = '';
+            this.brand_id = '';
             this.getProducts();
           }
+          // Credit limit / balance of the draft's customer (used by the payment check).
+          this.refreshClientBrief(this.selectedClientId);
 
           // Close draft list modal
           try { this.$bvModal.hide('show_draft_sales'); } catch (e) {}
@@ -6606,6 +6551,16 @@ export default {
       this.productsLoading = true;
       NProgress.start();
       NProgress.set(0.1);
+      // The grid follows the category/brand filter, but the scan/search list
+      // (products_pos) and the offline snapshot must hold the whole catalogue
+      // of the warehouse: with a filter on, scanning an item of another
+      // category used to say "no matching product". Only the latest response
+      // of each kind is applied, so a slow earlier answer can't overwrite a
+      // newer one.
+      const filtered = !!(this.category_id || this.brand_id);
+      const warehouseId = this.sale.warehouse_id;
+      const gridSeq = this._gridReqSeq = (this._gridReqSeq || 0) + 1;
+      const scanSeq = filtered ? null : (this._scanReqSeq = (this._scanReqSeq || 0) + 1);
       return axios
         .get(
           "pos/get_products_pos" +
@@ -6621,19 +6576,30 @@ export default {
         )
         .then(response => {
           const rawProducts = Array.isArray(response.data.products) ? response.data.products : [];
-          // Always show real backend stock in online mode;
-          // only apply shadow stock adjustments when we are offline.
-          this.products = rawProducts.map(p => ({ ...p }));
+          const sameWarehouse = String(warehouseId) === String(this.sale.warehouse_id);
+          const applyGrid = gridSeq === this._gridReqSeq && sameWarehouse;
+          const applyScan = scanSeq !== null && scanSeq === this._scanReqSeq && sameWarehouse;
+          if (!applyGrid && !applyScan) return;
+          if (applyGrid) {
+            // Always show real backend stock in online mode;
+            // only apply shadow stock adjustments when we are offline.
+            this.products = rawProducts.map(p => ({ ...p }));
+            this.product_totalRows = response.data.totalRows;
+            this.Product_paginatePerPage();
+          }
+          if (!applyScan) {
+            this.productsReady = true;
+            NProgress.done();
+            return;
+          }
           // Use the same unified list for barcode scanning / quick search.
           this.products_pos = rawProducts.map(p => ({ ...p }));
-          this.product_totalRows = response.data.totalRows;
           // Capture backend server time as the baseline for incremental delta
           // sync. If absent (older backend), fall back to null so delta sync
           // will stay disabled until the next successful call provides one.
           this.lastProductsSyncAt = response.data && response.data.server_time
             ? response.data.server_time
             : null;
-          this.Product_paginatePerPage();
           const reallyOffline = this.offlineSyncEnabled && ((!this.isOnline) || (typeof window !== 'undefined' && window.navigator && window.navigator.onLine === false));
           if (reallyOffline) {
             try {
@@ -6649,10 +6615,10 @@ export default {
               Util.offlinePos.cacheWarehouseSnapshot(this.sale.warehouse_id, {
                 products: rawProducts,
                 products_pos: rawProducts,
-                product_totalRows: this.product_totalRows,
+                product_totalRows: rawProducts.length,
                 lastLoadedPage: 1,
-                category_id: this.category_id,
-                brand_id: this.brand_id,
+                category_id: '',
+                brand_id: '',
                 lastSyncAt: this.lastProductsSyncAt
               });
             }
@@ -6750,7 +6716,7 @@ export default {
       // Only rewrite the offline snapshot when something actually changed or
       // the baseline timestamp moved — the snapshot can be several MB on
       // larger catalogs so we avoid needless localStorage churn.
-      if (changed > 0 || serverTime) {
+      if (changed > 0) {
         this.persistStockSnapshot();
       }
     },
@@ -6758,13 +6724,14 @@ export default {
     persistStockSnapshot() {
       try {
         if (Util && Util.offlinePos && Util.offlinePos.cacheWarehouseSnapshot && this.sale && this.sale.warehouse_id) {
+          // The full scan list, never the category-filtered grid.
           Util.offlinePos.cacheWarehouseSnapshot(this.sale.warehouse_id, {
-            products: this.products,
+            products: this.products_pos,
             products_pos: this.products_pos,
-            product_totalRows: this.product_totalRows,
-            lastLoadedPage: this.product_currentPage || 1,
-            category_id: this.category_id,
-            brand_id: this.brand_id,
+            product_totalRows: this.products_pos.length,
+            lastLoadedPage: 1,
+            category_id: '',
+            brand_id: '',
             lastSyncAt: this.lastProductsSyncAt
           });
         }
@@ -6822,7 +6789,10 @@ export default {
         return;
       }
 
-      // With unified API, a single call loads both grid and scan lists.
+      // With unified API, a single call loads both grid and scan lists; it
+      // must be unfiltered so the scan list holds the whole warehouse.
+      this.category_id = '';
+      this.brand_id = '';
       this.getProducts();
 
       // Refresh batch availability on existing batch-tracked cart lines (warehouse-specific).
@@ -7242,8 +7212,9 @@ export default {
                 }
               }
             }
-          if (this.details[i].current < this.details[i].quantity) {
-            this.details[i].quantity = this.details[i].current;
+          const _mult = Number(this.details[i].pack_multiplier) || 1;
+          if (!this.isOversellingAllowed && this.details[i].current < this.details[i].quantity * _mult) {
+            this.details[i].quantity = _mult > 1 ? Math.floor(this.details[i].current / _mult) : this.details[i].current;
           }
           }
         this.details[i].Unit_price = unitPriceNum;
@@ -7265,12 +7236,14 @@ export default {
         }
       }
       this.CalculTotal();
-      setTimeout(() => {
-        this.$bvModal.hide("form_Update_Detail");
-      }, 1000);
+      this.$bvModal.hide("form_Update_Detail");
+      this.focusCatalogSearch();
     },
 
     async onClientSelected(selectedClientId) {
+      // A newer selection wins: answers for a customer the cashier already
+      // switched away from must not re-price the cart or set their limit.
+      const seq = this._clientSelectSeq = (this._clientSelectSeq || 0) + 1;
       this.client_name = '';
       this.selectedClientPoints = 0;
       this.points_to_convert = 0;
@@ -7289,45 +7262,34 @@ export default {
         return;
       }
 
-      const client = this.clients.find(c => c.id === selectedClientId);
+      const client = this.clients.find(c => String(c.id) === String(selectedClientId));
       if (client) {
         this.client_name = client.name;
-        this.selectedClientId = selectedClientId;
+        this.selectedClientId = client.id;
 
-        try {
-          const response = await axios.get(`/get_points_client/${selectedClientId}`);
-          const data = response.data;
+        // Points, credit limit and price tier in parallel (were one after the other).
+        const [pointsRes, briefRes, tierRes] = await Promise.allSettled([
+          axios.get(`/get_points_client/${client.id}`),
+          axios.get(`/clients/${client.id}/brief`),
+          axios.get(`customer-tiers/client/${client.id}`),
+        ]);
+        if (seq !== this._clientSelectSeq) return;
 
-          if (data.is_royalty_eligible) {
-            this.selectedClientPoints = data.points;
-            this.clientIsEligible = true;
-          } else {
-            this.selectedClientPoints = 0;
-            this.clientIsEligible = false;
-          }
-        } catch (error) {
-          console.error('Error fetching client points:', error);
+        const points = pointsRes.status === 'fulfilled' ? (pointsRes.value.data || {}) : {};
+        if (points.is_royalty_eligible) {
+          this.selectedClientPoints = points.points;
+          this.clientIsEligible = true;
+        } else {
+          this.selectedClientPoints = 0;
+          this.clientIsEligible = false;
         }
 
-        // Fetch client credit limit and current balance
-        try {
-          const briefResponse = await axios.get(`/clients/${selectedClientId}/brief`);
-          const briefData = briefResponse.data;
-          this.selectedClientCreditLimit = parseFloat(briefData.credit_limit || 0);
-          this.selectedClientNetBalance = parseFloat(briefData.netBalance || 0);
-        } catch (error) {
-          console.error('Error fetching client credit limit:', error);
-          this.selectedClientCreditLimit = 0;
-          this.selectedClientNetBalance = 0;
-        }
+        const brief = briefRes.status === 'fulfilled' ? (briefRes.value.data || {}) : {};
+        this.selectedClientCreditLimit = parseFloat(brief.credit_limit || 0);
+        this.selectedClientNetBalance = parseFloat(brief.netBalance || 0);
 
         // Phase 4 – W2-A: customer price tier → tier prices on the cart.
-        try {
-          const tierResponse = await axios.get(`customer-tiers/client/${selectedClientId}`);
-          this.setClientTier((tierResponse.data && tierResponse.data.tier) || null);
-        } catch (error) {
-          this.setClientTier(null);
-        }
+        this.setClientTier(tierRes.status === 'fulfilled' ? ((tierRes.value.data && tierRes.value.data.tier) || null) : null);
 
       } else {
         this.selectedClientId = "";
@@ -7337,6 +7299,22 @@ export default {
       }
 
       this.CalculTotal();
+    },
+
+    // Credit limit and balance of a customer chosen without onClientSelected
+    // (an opened held sale). Without it the payment check used the previous
+    // customer's limit.
+    async refreshClientBrief(clientId) {
+      const seq = this._clientSelectSeq = (this._clientSelectSeq || 0) + 1;
+      this.selectedClientCreditLimit = 0;
+      this.selectedClientNetBalance = 0;
+      if (!clientId) return;
+      try {
+        const { data } = await axios.get(`/clients/${clientId}/brief`);
+        if (seq !== this._clientSelectSeq) return;
+        this.selectedClientCreditLimit = parseFloat((data && data.credit_limit) || 0);
+        this.selectedClientNetBalance = parseFloat((data && data.netBalance) || 0);
+      } catch (e) {}
     },
 
     convertPointsToDiscount() {
@@ -8436,6 +8414,7 @@ export default {
           this.$refs.product_autocomplete.value = "";
         }
         this.product_filter = [];
+        this.focusCatalogSearch();
       } else {
         this.makeToast(
           "warning",
@@ -8785,6 +8764,7 @@ export default {
           this.default_payment_method_id = response.data.default_payment_method_id ?? null;
           this.sale.warehouse_id = response.data.defaultWarehouse;
           this.selectedClientId = response.data.defaultClient;
+          this.default_client_id = response.data.defaultClient || '';
           this.client_name = response.data.default_client_name;
           this.clientIsEligible = response.data.default_client_eligible === true || response.data.default_client_eligible === 1;
           this.selectedClientPoints = this.clientIsEligible ? parseFloat(response.data.default_client_points) : 0;
@@ -8899,6 +8879,7 @@ export default {
               if (!this.selectedClientId && cached.defaultClient) {
                 this.selectedClientId = cached.defaultClient;
               }
+              this.default_client_id = cached.defaultClient || '';
               if (!this.client_name && cached.default_client_name) {
                 this.client_name = cached.default_client_name;
               }
@@ -9141,7 +9122,11 @@ export default {
         if (ps.cash_drawer_auto_open && payments.length > 0 && this.payment_methods && this.payment_methods.length) {
           const hasCash = payments.some(p => {
             const method = this.payment_methods.find(m => String(m.id) === String(p.payment_method_id));
-            return method && method.name && String(method.name).toLowerCase().includes('cash');
+            if (!method) return false;
+            // Same rule as ModernPaymentModal: the is_cash flag, else the name (cash / نقد / كاش).
+            return method.is_cash === undefined || method.is_cash === null
+              ? /cash|نقد|كاش/i.test(String(method.name || ''))
+              : !!Number(method.is_cash);
           });
           if (hasCash) {
             const printerName = (ps.cash_drawer_printer_name && String(ps.cash_drawer_printer_name).trim()) || '';
@@ -9958,7 +9943,7 @@ export default {
     // Vue 3: component-instance $on is gone — the template's
     // @payment-success handler chains Reset_Pos instead (see
     // onModernPaymentSuccess, end of method).
-    Fire.$on("pay_now", () => {
+    this._onPayNow = () => {
       setTimeout(() => {
         // Guard: prevent opening legacy payment modal if total is negative
         if (Number(this.GrandTotal) < 0) {
@@ -9978,9 +9963,10 @@ export default {
         // Complete the animation of theprogress bar.
         NProgress.done();
       }, 500);
-    });
+    };
+    Fire.$on("pay_now", this._onPayNow);
 
-    Fire.$on("event_delete_draft_sale", () => {
+    this._onDraftDeleted = () => {
       // Calculate if current page would be empty after deletion
       const itemsOnCurrentPage = this.draft_sales.length;
       let pageToLoad = this.draft_sales_page;
@@ -9994,7 +9980,8 @@ export default {
       this.get_Draft_Sales(pageToLoad);
       // Complete the animation of theprogress bar.
       setTimeout(() => NProgress.done(), 500);
-    });
+    };
+    Fire.$on("event_delete_draft_sale", this._onDraftDeleted);
 
     // Listen for global auto-sync result so we can display the same
     // feedback as when the user clicks the offline sync button.
@@ -10032,6 +10019,12 @@ export default {
       if (typeof document !== 'undefined' && document.documentElement) {
         document.documentElement.classList.remove('pos-active');
       }
+    } catch (e) {}
+    // Fire is a module-level bus: without $off each POS visit left its handlers behind.
+    try { Fire.$off("pay_now", this._onPayNow); } catch (e) {}
+    try { Fire.$off("event_delete_draft_sale", this._onDraftDeleted); } catch (e) {}
+    try {
+      if (this._scanRedirectHandler) window.removeEventListener('keydown', this._scanRedirectHandler);
     } catch (e) {}
     try {
       if (typeof window !== 'undefined') {
@@ -13715,6 +13708,12 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /* Empty */
+.cust-drawer-more {
+  padding: 10px 12px;
+  font-size: 12px;
+  color: #8d8da0;
+  text-align: center;
+}
 .cust-drawer-empty {
   text-align: center;
   padding: 36px 16px 24px;

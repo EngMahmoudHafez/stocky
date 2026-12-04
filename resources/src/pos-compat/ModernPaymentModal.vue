@@ -9,6 +9,7 @@
       id="modern_payment_modal"
       class="payment-modal-wrapper premium-payment-modal-large"
       centered
+      :no-close-on-esc="isSubmitting"
       @hidden="resetForm"
       body-class="modal-body-custom"
       modal-class="premium-modal"
@@ -132,7 +133,7 @@
                               step="0.01"
                               min="0"
                               inputmode="decimal"
-                              pattern="\\d*(\\.\\d*)?"
+                              pattern="[0-9]*([.][0-9]*)?"
                               :disabled="Number(paymentForm.amountDue) === 0"
                               placeholder="0.00"
                               class="form-input" 
@@ -730,6 +731,9 @@ export default {
     },
     // Keep template hook but delegate to CreatePOS to mirror old logic
     async submitPayment() {
+      // Enter in the amount box submits the form even while the button is
+      // disabled: a second Enter used to start a second CreatePOS.
+      if (this.isSubmitting) return;
       await this.CreatePOS();
     },
 
