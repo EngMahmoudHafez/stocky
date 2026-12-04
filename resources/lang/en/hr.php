@@ -33,4 +33,5 @@ return [
 
     'leave_not_pending' => 'Only a request still under review can be cancelled.',
     'leave_insufficient' => 'Not enough leave balance (:remaining days left).',
+    'leave_no_working_days' => 'This period has none of your working days.',
 ];

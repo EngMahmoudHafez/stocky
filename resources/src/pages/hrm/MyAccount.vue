@@ -36,7 +36,7 @@
             </a-card>
             <a-card v-if="me.targets?.length" size="small" :title="$t('Sales_Targets')" style="margin-bottom: 16px">
               <div v-for="tg in me.targets" :key="tg.target_id" class="target">
-                <div class="muted small">{{ $t(tg.scope === 'employee' ? 'My_Target' : 'Branch_Target') }}: {{ money(tg.achieved) }} / {{ money(tg.target) }}</div>
+                <div class="muted small">{{ $t(tg.scope === 'employee' ? 'My_Target' : 'Branch_Target') }}<template v-if="tg.scope === 'employee'">: {{ money(tg.achieved) }} / {{ money(tg.target) }}</template></div>
                 <a-progress :percent="Math.min(100, tg.percent)" :status="tg.percent >= 100 ? 'success' : 'active'" :format="() => `${tg.percent}%`" />
                 <div v-if="tg.bonus > 0" class="small" style="color: #389e0d">{{ $t('Target_Bonus') }}: {{ money(tg.bonus) }}</div>
               </div>

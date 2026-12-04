@@ -38,4 +38,5 @@ return [
     // حسابي
     'leave_not_pending' => 'مينفعش تلغي غير الطلب اللي لسه تحت المراجعة.',
     'leave_insufficient' => 'رصيد إجازاتك مش كفاية (الباقي :remaining يوم).',
+    'leave_no_working_days' => 'الفترة دي مفيهاش أيام شغل ليك.',
 ];

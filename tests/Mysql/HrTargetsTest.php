@@ -140,6 +140,21 @@ class HrTargetsTest extends FinanceTestCase
         $this->assertEqualsWithDelta(540, $slip->json('line.target_bonus'), 0.01);
     }
 
+    public function test_just_under_the_threshold_earns_no_bonus_even_when_the_percent_rounds_up(): void
+    {
+        $this->novSale(9996); // 99.96% shows as 100.0%
+        $this->target(['scope' => 'warehouse', 'warehouse_id' => $this->b['warehouse'], 'target_amount' => 10000,
+            'bonus_threshold_percent' => 100, 'bonus_type' => 'fixed', 'bonus_value' => 500])->assertOk();
+
+        $row = $this->dashboard()[0];
+        $this->assertFalse($row['reached']);
+        $this->assertEqualsWithDelta(0, $row['bonus'], 0.01);
+        $this->assertEqualsWithDelta(99.9, $row['percent'], 0.001);
+
+        $this->novSale(4);
+        $this->assertTrue($this->dashboard()[0]['reached']);
+    }
+
     public function test_targets_need_the_permission_and_are_limited_to_visible_branches(): void
     {
         $this->target(['scope' => 'warehouse', 'warehouse_id' => $this->b['warehouse'], 'target_amount' => 1000])->assertOk();

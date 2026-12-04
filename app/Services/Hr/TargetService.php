@@ -86,10 +86,12 @@ class TargetService
         }
         $achieved = $linked ? $this->netSales($from, $to, $userId !== null ? (int) $userId : null,
             $target->scope === 'warehouse' ? (int) $target->warehouse_id : null) : 0.0;
-        $percent = $target->target_amount > 0 ? round($achieved / $target->target_amount * 100, 1) : 0.0;
+        // Rounded down so a screen never shows 100% for a target that was missed.
+        $percent = $target->target_amount > 0 ? floor(round($achieved / $target->target_amount * 1000, 6)) / 10 : 0.0;
 
-        $reached = $target->bonus_type && $target->bonus_threshold_percent !== null
-            && $percent >= (float) $target->bonus_threshold_percent;
+        // Compare amounts, not the rounded percent (99.96% must not count as 100%).
+        $reached = $target->bonus_type && $target->bonus_threshold_percent !== null && $target->target_amount > 0
+            && round($achieved, 2) >= round($target->target_amount * (float) $target->bonus_threshold_percent / 100, 2);
         $bonus = 0.0;
         if ($reached) {
             $bonus = $target->bonus_type === 'percent'

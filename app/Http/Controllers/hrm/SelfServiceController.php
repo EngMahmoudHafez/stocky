@@ -73,9 +73,12 @@ class SelfServiceController extends Controller
                 'today' => $today ? ['clock_in' => $today->clock_in, 'clock_out' => $today->clock_out, 'late_time' => $today->late_time, 'total_work' => $today->total_work] : null,
                 'gps_enforced' => app(HrSettings::class)->get('gps_enforced') === 1,
             ],
-            // This month's own and branch targets with progress so far.
+            // This month's own and branch targets with progress so far. Branch
+            // sales figures are not the employee's own data: percent and own bonus only.
             'targets' => Schema::hasTable('hr_targets')
-                ? app(TargetService::class)->bonusFor($employee, Carbon::today()->startOfMonth())['items']
+                ? array_map(fn ($item) => $item['scope'] === 'employee' ? $item
+                    : array_diff_key($item, ['achieved' => 1, 'target' => 1]),
+                    app(TargetService::class)->bonusFor($employee, Carbon::today()->startOfMonth())['items'])
                 : [],
         ]);
     }
@@ -155,6 +158,9 @@ class SelfServiceController extends Controller
                 if (in_array(strtolower($date->format('l')), $workDays, true)) {
                     $days++;
                 }
+            }
+            if ($days === 0) {
+                throw ValidationException::withMessages(['start_date' => __('hr.leave_no_working_days')]);
             }
             $available = (int) $locked->remaining_leave - $this->pendingDays($employee->id);
             if ($days > $available) {

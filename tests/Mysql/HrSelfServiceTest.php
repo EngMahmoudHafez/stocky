@@ -75,6 +75,10 @@ class HrSelfServiceTest extends FinanceTestCase
         $this->postJson('/api/hr/me/leaves', ['leave_type_id' => $this->leaveType, 'start_date' => '2026-12-19', 'end_date' => '2026-12-20'],
             ['X-Locale' => 'ar'])
             ->assertStatus(422)->assertJsonPath('errors.start_date.0', __('hr.leave_insufficient', ['remaining' => 1], 'ar'));
+        // A Friday only: no working day to take off.
+        $this->postJson('/api/hr/me/leaves', ['leave_type_id' => $this->leaveType, 'start_date' => '2026-12-11', 'end_date' => '2026-12-11'],
+            ['X-Locale' => 'ar'])
+            ->assertStatus(422)->assertJsonPath('errors.start_date.0', __('hr.leave_no_working_days', [], 'ar'));
     }
 
     public function test_cancel_only_own_pending_leave(): void
@@ -139,12 +143,18 @@ class HrSelfServiceTest extends FinanceTestCase
             'scope_key' => 'e:'.$this->me['employee'], 'target_amount' => 10000]);
         DB::table('hr_targets')->insert(['month' => '2026-12-01', 'scope' => 'employee', 'employee_id' => $this->colleague['employee'],
             'scope_key' => 'e:'.$this->colleague['employee'], 'target_amount' => 10000]);
+        DB::table('hr_targets')->insert(['month' => '2026-12-01', 'scope' => 'warehouse', 'warehouse_id' => $this->b['warehouse'],
+            'scope_key' => 'w:'.$this->b['warehouse'], 'target_amount' => 20000]);
         $this->sale($this->b, [], ['user_id' => $this->me['user']->id, 'GrandTotal' => 2500, 'date' => '2026-12-03']);
 
-        $targets = $this->getJson('/api/hr/me')->assertOk()->json('targets');
-        $this->assertCount(1, $targets);
-        $this->assertEqualsWithDelta(2500, $targets[0]['achieved'], 0.01);
-        $this->assertEqualsWithDelta(25.0, $targets[0]['percent'], 0.01);
+        $targets = collect($this->getJson('/api/hr/me')->assertOk()->json('targets'))->keyBy('scope');
+        $this->assertCount(2, $targets);
+        $this->assertEqualsWithDelta(2500, $targets['employee']['achieved'], 0.01);
+        $this->assertEqualsWithDelta(25.0, $targets['employee']['percent'], 0.01);
+        // Branch progress as a percent only — no branch sales amounts.
+        $this->assertEqualsWithDelta(12.5, $targets['warehouse']['percent'], 0.01);
+        $this->assertArrayNotHasKey('achieved', $targets['warehouse']);
+        $this->assertArrayNotHasKey('target', $targets['warehouse']);
     }
 
     public function test_a_login_without_an_employee_gets_not_linked(): void
