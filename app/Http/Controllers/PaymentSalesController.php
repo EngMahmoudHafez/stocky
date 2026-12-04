@@ -438,6 +438,7 @@ class PaymentSalesController extends BaseController
 
             // Model delete (soft): fires the event that reverses its journal entry.
             $payment->delete();
+            \App\Services\AuditLog::record('payment_sale.delete', $payment, ['before' => $payment->only(['sale_id', 'date', 'montant', 'payment_method_id', 'account_id']), 'warehouse_id' => $sale->warehouse_id, 'meta' => ['sale_ref' => $sale->Ref]]);
 
             $account = Account::where('id', $payment->account_id)->exists();
 

@@ -1078,6 +1078,7 @@ class TransferController extends BaseController
             $transfer = $this->lockedTransfer($id);
             $this->authorizeWarehouse($user, $transfer->from_warehouse_id);
             $receiving->resolve($transfer, $user->id, $resolution);
+            \App\Services\AuditLog::record('transfer.resolve', $transfer, ['warehouse_id' => $transfer->from_warehouse_id, 'meta' => ['lines' => $resolution['lines'], 'notes' => $resolution['notes'] ?? null, 'to_warehouse_id' => $transfer->to_warehouse_id]]);
         }, 5);
 
         return response()->json(['success' => true]);

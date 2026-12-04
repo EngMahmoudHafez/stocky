@@ -9,7 +9,6 @@ use App\Models\ProductVariant;
 use Excel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -99,17 +98,12 @@ class ProductToolsController extends Controller
         });
 
         if ($result['updated']) {
-            Log::info('Bulk price update', [
+            // Phase 4 – W2-A: in «سجل العمليات» instead of the server log.
+            \App\Services\AuditLog::record('product.bulk_price', null, [
                 'user_id' => $user->id,
-                'rows' => count($result['updated']),
-                'price' => $params['price'],
-                'cost' => $params['cost'],
-                'rounding' => $params['rounding'],
-                'changes' => array_map(fn ($r) => [
-                    'key' => $r['key'], 'code' => $r['code'],
-                    'price' => [$r['old_price'], $r['new_price']],
-                    'cost' => [$r['old_cost'], $r['new_cost']],
-                ], $result['updated']),
+                'before' => array_map(fn ($r) => ['key' => $r['key'], 'code' => $r['code'], 'price' => $r['old_price'], 'cost' => $r['old_cost']], $result['updated']),
+                'after' => array_map(fn ($r) => ['key' => $r['key'], 'code' => $r['code'], 'price' => $r['new_price'], 'cost' => $r['new_cost']], $result['updated']),
+                'meta' => ['rows' => count($result['updated']), 'price' => $params['price'], 'cost' => $params['cost'], 'rounding' => $params['rounding']],
             ]);
         }
 

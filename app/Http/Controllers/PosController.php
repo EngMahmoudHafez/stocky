@@ -142,7 +142,9 @@ class PosController extends BaseController
         $guard = app(SaleGuard::class);
         $guard->assertWarehouse($request->user('api'), (int) $request->warehouse_id);
         $lines = array_values((array) $request->details);
+        $guard->forClient((int) $request->client_id); // Phase 4 – W2-A: customer price tier
         $guard->assertLinePrices($request->user('api'), $lines);
+        $auditOverrides = $guard->priceOverrides($lines);
         $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']));
         $orderInputs = [
             'discount' => $request->discount, 'discount_Method' => $request->input('discount_Method', '2'),
@@ -169,6 +171,12 @@ class PosController extends BaseController
         $calc = SaleGuard::totals($lines, $orderInputs + ['promotion_discount' => $promotionDiscount], $decimals);
         $guard->assertGrandTotal($request->GrandTotal, $calc['GrandTotal']);
         $grandTotal = $calc['GrandTotal'];
+
+        // Phase 4 – W2-A: role discount limit; above it a manager's approval token.
+        $discountApprovals = app(\App\Services\DiscountApproval::class);
+        $discountPercents = $guard->discountPercents($lines, $orderInputs);
+        $discountApproval = $discountApprovals->check($request->user('api'), $discountPercents,
+            $request->input('discount_approval_token'), (int) $request->warehouse_id, 'pos');
 
         $payments = collect($request->payments);
         $paymentMethodNames = PaymentMethod::whereIn('id', $payments->pluck('payment_method_id'))
@@ -208,7 +216,7 @@ class PosController extends BaseController
         }
 
         try {
-            $sale = \DB::transaction(function () use ($request, $totalPaid, $saleUuid, $promotionDiscount, $promotionCodeApplied, $appliedPromotions, $paymentMethodNames, $guard, $lines, $calc, $grandTotal, $saleDate) {
+            $sale = \DB::transaction(function () use ($request, $totalPaid, $saleUuid, $promotionDiscount, $promotionCodeApplied, $appliedPromotions, $paymentMethodNames, $guard, $lines, $calc, $grandTotal, $saleDate, $discountApprovals, $discountApproval, $discountPercents) {
                 $helpers = new helpers;
                 $user = Auth::user();
 
@@ -246,6 +254,7 @@ class PosController extends BaseController
                     $order->sale_uuid = $saleUuid;
                 }
                 $order->save();
+                $discountApprovals->consume($discountApproval, $order, $discountPercents, 'pos');
 
                 // Record one promotion_usages row per applied promotion so future
                 // checkouts can enforce total + per-customer caps and feed reports.
@@ -585,6 +594,9 @@ class PosController extends BaseController
 
         // ---------- AFTER COMMIT: commission (non-blocking) ----------
         app(\App\Services\CommissionService::class)->recalculateQuietly((int) $sale->id);
+        if ($auditOverrides) {
+            \App\Services\AuditLog::record('sale.price_override', $sale, ['meta' => ['lines' => $auditOverrides]]);
+        }
 
         // ---------- AFTER COMMIT: QBO sync (best effort, non-blocking) ----------
         $qboSync = 'skipped';
@@ -1930,5 +1942,98 @@ class PosController extends BaseController
         }
 
         return $code;
+    }
+
+    // ------------- Phase 4 – W2-A: exchange (استبدال) -----------\\
+
+    /** Server value of the returned lines the cashier picked (for the difference shown before paying). */
+    public function exchangePreview(Request $request)
+    {
+        $user = $request->user('api');
+        $this->authorizeForUser($user, 'Sales_pos', Sale::class);
+        $this->authorizeForUser($user, 'create', \App\Models\SaleReturn::class);
+        $request->validate([
+            'original_sale_id' => 'required|integer',
+            'warehouse_id' => 'required|integer',
+            'returned' => 'required|array|min:1',
+            'returned.*.sale_detail_id' => 'required|integer',
+            'returned.*.quantity' => 'required|numeric|min:0',
+        ]);
+        app(SaleGuard::class)->assertWarehouse($user, (int) $request->warehouse_id);
+
+        return response()->json(app(\App\Services\SaleExchangeService::class)
+            ->preview($user, (int) $request->original_sale_id, (int) $request->warehouse_id, (array) $request->returned));
+    }
+
+    /** One transaction: sale return + new POS sale + only the difference in money (SaleExchangeService). */
+    public function exchange(Request $request)
+    {
+        $user = $request->user('api');
+        $this->authorizeForUser($user, 'Sales_pos', Sale::class);
+        $this->authorizeForUser($user, 'create', \App\Models\SaleReturn::class);
+        $service = app(\App\Services\SaleExchangeService::class);
+
+        // A retried submit of a saved exchange answers with it, before any check.
+        if ($done = $service->existing($request->input('request_uuid'))) {
+            return response()->json($this->exchangeResponse($done));
+        }
+
+        $data = $request->validate([
+            'request_uuid' => 'required|string|max:64',
+            'original_sale_id' => 'required|integer',
+            'warehouse_id' => 'required|integer',
+            'reason' => 'required|string|max:500',
+            'returned' => 'required|array|min:1',
+            'returned.*.sale_detail_id' => 'required|integer',
+            'returned.*.quantity' => 'required|numeric|min:0',
+            'details' => 'required|array|min:1',
+            'details.*.product_id' => 'required|integer',
+            'details.*.quantity' => 'required|numeric|gt:0',
+            'details.*.Unit_price' => 'required|numeric|min:0',
+            'details.*.discount' => 'nullable|numeric|min:0',
+            'details.*.tax_percent' => 'nullable|numeric|min:0',
+            'GrandTotal' => 'required|numeric',
+            'expected_difference' => 'required|numeric',
+            'discount' => 'nullable|numeric|min:0',
+            'discount_Method' => 'nullable',
+            'tax_rate' => 'nullable|numeric|min:0',
+            'shipping' => 'nullable|numeric|min:0',
+            'used_points' => 'nullable|numeric|min:0',
+            'discount_from_points' => 'nullable|numeric|min:0',
+            'promotion_code' => 'nullable|string|max:100',
+            'notes' => 'nullable|string',
+            'payment_note' => 'nullable|string',
+            'payments' => 'nullable|array',
+            'payments.*.amount' => 'required|numeric|min:0',
+            'payments.*.payment_method_id' => 'required|integer|exists:payment_methods,id',
+            'payments.*.account_id' => 'nullable|integer|exists:accounts,id',
+            'refund_mode' => 'nullable|in:cash,credit',
+            'refund_payment_method_id' => 'nullable|integer',
+            'discount_approval_token' => 'nullable|string|max:100',
+        ], [
+            'reason.required' => __('sales_features.exchange_reason_required'),
+            'returned.required' => __('sales_features.exchange_no_returned'),
+            'details.required' => __('sales_features.exchange_no_new_items'),
+        ]);
+        // Keep the raw lines (extra keys such as price_type, pack data).
+        $data['details'] = array_values((array) $request->input('details'));
+
+        $exchange = $service->exchange($user, $data);
+
+        return response()->json($this->exchangeResponse($exchange));
+    }
+
+    private function exchangeResponse(\App\Models\SaleExchange $exchange): array
+    {
+        return [
+            'success' => true,
+            'exchange_id' => $exchange->id,
+            'id' => $exchange->new_sale_id,
+            'sale_return_id' => $exchange->sale_return_id,
+            'return_total' => $exchange->return_total,
+            'sale_total' => $exchange->sale_total,
+            'difference' => $exchange->difference,
+            'settlement' => $exchange->settlement,
+        ];
     }
 }

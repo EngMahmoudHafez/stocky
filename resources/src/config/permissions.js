@@ -1548,6 +1548,27 @@ export const PERMISSION_GROUPS = [
                 "f": "Monthly sales targets"
             }
         ]
+    },
+    // Phase 4 – W2-A (sales features)
+    {
+        "label": "Sales_controls",
+        "items": [
+            {
+                "v": "exchange_credit",
+                "l": "exchange_credit",
+                "f": "Exchange difference as customer credit"
+            },
+            {
+                "v": "audit_log_view",
+                "l": "Audit_Log",
+                "f": "Activity log"
+            },
+            {
+                "v": "discount_approve",
+                "l": "discount_approve",
+                "f": "Approve discounts above the role limit (manager PIN)"
+            }
+        ]
     }
 ];
 

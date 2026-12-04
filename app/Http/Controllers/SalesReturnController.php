@@ -211,6 +211,12 @@ class SalesReturnController extends BaseController
             $sale = $request->filled('sale_id')
                 ? Sale::whereKey((int) $request->sale_id)->whereNull('deleted_at')->lockForUpdate()->firstOrFail()
                 : null;
+            // Phase 4 – W2-A fix: stock comes back into (and a refund leaves)
+            // the sale's branch — only for users who work in that branch.
+            $returnWarehouse = (int) ($sale ? $sale->warehouse_id : $request->warehouse_id);
+            if (! app(\App\Services\CashRegisterAccess::class)->warehouseIds($request->user('api'))->contains($returnWarehouse)) {
+                abort(403, __('sales_features.return_other_branch'));
+            }
             $calc = app(SaleReturnRules::class)->compute($sale, $lines, $request->only(['discount', 'tax_rate', 'shipping']));
 
             $order = new SaleReturn;
@@ -292,6 +298,7 @@ class SalesReturnController extends BaseController
         }, 10);
 
         $this->recalculateCommission([(int) $order->id]);
+        \App\Services\AuditLog::record('sale_return.create', $order, ['after' => ['sale_id' => $order->sale_id, 'GrandTotal' => (float) $order->GrandTotal, 'lines' => count($lines)]]);
 
         // id + server total: the POS refunds exactly this amount.
         return response()->json(['success' => true, 'id' => $order->id, 'GrandTotal' => (float) $order->GrandTotal]);
@@ -304,6 +311,8 @@ class SalesReturnController extends BaseController
 
         $this->authorizeForUser($request->user('api'), 'update', SaleReturn::class);
         app(\App\Services\CashRegisterService::class)->assertReturnMutable((int) $id);
+        \App\Models\SaleExchange::assertReturnMutable((int) $id);
+        $auditBefore = SaleReturn::find($id)?->only(['Ref', 'warehouse_id', 'GrandTotal', 'statut', 'discount', 'shipping']) ?? [];
 
         request()->validate([
             'details' => 'required|array|min:1',
@@ -478,6 +487,8 @@ class SalesReturnController extends BaseController
         }, 10);
 
         $this->recalculateCommission([(int) $id]);
+        $saleReturn = SaleReturn::find($id);
+        \App\Services\AuditLog::record('sale_return.update', $saleReturn, \App\Services\AuditLog::diff($auditBefore, $saleReturn?->only(array_keys($auditBefore)) ?? []));
 
         return response()->json(['success' => true]);
     }
@@ -488,6 +499,8 @@ class SalesReturnController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'delete', SaleReturn::class);
         app(\App\Services\CashRegisterService::class)->assertReturnMutable((int) $id);
+        \App\Models\SaleExchange::assertReturnMutable((int) $id);
+        $auditBefore = SaleReturn::find($id)?->only(['Ref', 'sale_id', 'warehouse_id', 'GrandTotal', 'paid_amount', 'statut']) ?? [];
 
         \DB::transaction(function () use ($id, $request) {
             $user = Auth::user();
@@ -562,6 +575,7 @@ class SalesReturnController extends BaseController
         }, 10);
 
         $this->recalculateCommission([(int) $id]);
+        \App\Services\AuditLog::record('sale_return.delete', ['sale_return', (int) $id], ['before' => $auditBefore, 'warehouse_id' => $auditBefore['warehouse_id'] ?? null, 'ref' => $auditBefore['Ref'] ?? null]);
 
         return response()->json(['success' => true]);
     }
@@ -581,6 +595,7 @@ class SalesReturnController extends BaseController
             $selectedIds = $request->selectedIds;
             foreach ($selectedIds as $SaleReturn_id) {
                 app(\App\Services\CashRegisterService::class)->assertReturnMutable((int) $SaleReturn_id);
+                \App\Models\SaleExchange::assertReturnMutable((int) $SaleReturn_id);
 
                 $current_SaleReturn = SaleReturn::findOrFail($SaleReturn_id);
 

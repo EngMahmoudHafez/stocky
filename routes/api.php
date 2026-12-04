@@ -1671,6 +1671,19 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     Route::get('store/stock-notify-requests', [\App\Http\Controllers\Api\Store\StockNotifyController::class, 'index']);
     Route::patch('store/orders/{id}/tracking', [\App\Http\Controllers\Api\Store\OnlineOrdersApiController::class, 'tracking']);
 
+    // Phase 4 – W2-A (sales features)
+    Route::post('pos/exchange/preview', 'PosController@exchangePreview');
+    Route::post('pos/exchange', 'PosController@exchange');
+    Route::get('audit-logs', 'AuditLogController@index');
+    Route::get('discount-approvals/context', 'DiscountApprovalController@context');
+    Route::post('discount-approvals', 'DiscountApprovalController@store');
+    Route::post('approval-pin', 'DiscountApprovalController@setPin');
+    Route::get('customer-tiers', 'CustomerTierController@index');
+    Route::get('customer-tiers/client/{id}', 'CustomerTierController@forClient')->whereNumber('id');
+    Route::post('customer-tiers', 'CustomerTierController@store');
+    Route::put('customer-tiers/{id}', 'CustomerTierController@update')->whereNumber('id');
+    Route::delete('customer-tiers/{id}', 'CustomerTierController@destroy')->whereNumber('id');
+
 });
 
 // NEW FEATURE - SAFE ADDITION: Accounting V2 (isolated routes)

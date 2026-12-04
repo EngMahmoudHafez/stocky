@@ -6,6 +6,7 @@ use App\Mail\CustomEmail;
 use App\Services\BatchService;
 use App\Services\DocumentSequence;
 use App\Services\LoyaltyService;
+use App\Services\AuditLog;
 use App\Services\SaleGuard;
 use App\Services\SaleStock;
 use App\Services\SerialNumberService;
@@ -259,7 +260,9 @@ class SalesController extends BaseController
         $guard = app(SaleGuard::class);
         $guard->assertWarehouse($request->user('api'), (int) $request->warehouse_id);
         $lines = array_values((array) $request->details);
+        $guard->forClient((int) $request->client_id); // Phase 4 – W2-A: customer price tier
         $guard->assertLinePrices($request->user('api'), $lines);
+        $auditOverrides = $guard->priceOverrides($lines);
         $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']));
         $calc = SaleGuard::totals($lines, [
             'discount' => $request->discount, 'discount_Method' => $request->input('discount_Method', '2'),
@@ -268,7 +271,13 @@ class SalesController extends BaseController
         ]);
         $guard->assertGrandTotal($request->GrandTotal, $calc['GrandTotal']);
 
-        $sale = \DB::transaction(function () use ($request, $guard, $lines, $calc) {
+        // Phase 4 – W2-A: role discount limit; above it a manager's approval token.
+        $discountApprovals = app(\App\Services\DiscountApproval::class);
+        $discountPercents = $guard->discountPercents($lines, $request->only(['discount', 'discount_Method']));
+        $discountApproval = $discountApprovals->check($request->user('api'), $discountPercents,
+            $request->input('discount_approval_token'), (int) $request->warehouse_id, 'sale');
+
+        $sale = \DB::transaction(function () use ($request, $guard, $lines, $calc, $discountApprovals, $discountApproval, $discountPercents) {
             $helpers = new helpers;
 
             // Converting a quotation: lock it so a double click / two users
@@ -302,6 +311,7 @@ class SalesController extends BaseController
             $order->user_id = Auth::user()->id;
             $order->sales_agent_id = $request->sales_agent_id ?? null;
             $order->save();
+            $discountApprovals->consume($discountApproval, $order, $discountPercents, 'sale');
 
             // Sale created from a quotation: remember the link so the
             // quotations list can flag it and hide "Convert to Invoice".
@@ -484,6 +494,9 @@ class SalesController extends BaseController
 
         // Commissions (reads the committed sale: paid_amount was written on another instance).
         app(\App\Services\CommissionService::class)->recalculateQuietly((int) $sale->id);
+        if ($auditOverrides) {
+            AuditLog::record('sale.price_override', $sale, ['meta' => ['lines' => $auditOverrides]]);
+        }
 
         // (at the very end of your store() method, after the transaction)
         $qboSync = 'skipped';
@@ -561,6 +574,7 @@ class SalesController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'update', Sale::class);
         app(\App\Services\CashRegisterService::class)->assertSaleMutable((int) $id);
+        \App\Models\SaleExchange::assertSaleMutable((int) $id);
 
         request()->validate([
             'warehouse_id' => 'required|integer',
@@ -584,7 +598,11 @@ class SalesController extends BaseController
         $guard->assertWarehouse($request->user('api'), (int) $request->warehouse_id);
         $saved = Sale::findOrFail($id);
         $lines = array_values((array) $request->details);
-        $guard->assertLinePrices($request->user('api'), $lines, SaleDetail::where('sale_id', $id)->get()->toArray());
+        $savedLines = SaleDetail::where('sale_id', $id)->get()->toArray();
+        $guard->forClient((int) $request->client_id); // Phase 4 – W2-A: customer price tier
+        $guard->assertLinePrices($request->user('api'), $lines, $savedLines);
+        $auditBefore = $this->auditSnapshot((int) $id);
+        $auditOverrides = $guard->priceOverrides($lines, $savedLines);
         $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']), $saved);
         $calc = SaleGuard::totals($lines, [
             'discount' => $request->discount, 'discount_Method' => $request->input('discount_Method', '2'),
@@ -593,7 +611,13 @@ class SalesController extends BaseController
         ]);
         $guard->assertGrandTotal($request->GrandTotal, $calc['GrandTotal']);
 
-        $sale = \DB::transaction(function () use ($request, $id, $guard, $lines, $calc) {
+        // Phase 4 – W2-A: unchanged lines / order discount need no new approval.
+        $discountApprovals = app(\App\Services\DiscountApproval::class);
+        $discountPercents = $guard->discountPercents($lines, $request->only(['discount', 'discount_Method']), $savedLines, $saved);
+        $discountApproval = $discountApprovals->check($request->user('api'), $discountPercents,
+            $request->input('discount_approval_token'), (int) $request->warehouse_id, 'sale_edit');
+
+        $sale = \DB::transaction(function () use ($request, $id, $guard, $lines, $calc, $discountApprovals, $discountApproval, $discountPercents) {
 
             $user = Auth::user();
             // New way: Check user's record_view field (user-level boolean)
@@ -796,6 +820,8 @@ class SalesController extends BaseController
                 $current_Sale->update(['discount_from_points' => $applied['used'] > 0 ? (float) ($request['discount_from_points'] ?? 0) : 0]);
             }
 
+            $discountApprovals->consume($discountApproval, $current_Sale, $discountPercents, 'sale_edit');
+
             return $current_Sale;
 
         }, 10);
@@ -843,6 +869,12 @@ class SalesController extends BaseController
             $qboSync = 'failed';
         }
 
+        // Phase 4 – W2-A: audit log (what changed, manual prices).
+        AuditLog::record('sale.update', Sale::find($sale->id), AuditLog::diff($auditBefore, $this->auditSnapshot((int) $sale->id)));
+        if ($auditOverrides) {
+            AuditLog::record('sale.price_override', Sale::find($sale->id), ['meta' => ['lines' => $auditOverrides]]);
+        }
+
         return response()->json([
             'success' => true,
             'sale_id' => $sale->id,
@@ -856,6 +888,8 @@ class SalesController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'delete', \App\Models\Sale::class);
         app(\App\Services\CashRegisterService::class)->assertSaleMutable((int) $id);
+        \App\Models\SaleExchange::assertSaleMutable((int) $id);
+        $auditBefore = $this->auditSnapshot((int) $id);
 
         // We’ll capture QBO identifiers before deletion so we can sync after commit
         $qboInfo = [
@@ -1002,6 +1036,8 @@ class SalesController extends BaseController
             $qboSync = 'failed';
         }
 
+        AuditLog::record('sale.delete', ['sale', (int) $id], ['before' => $auditBefore, 'warehouse_id' => $auditBefore['warehouse_id'] ?? null, 'ref' => $auditBefore['Ref'] ?? null]);
+
         return response()->json(['success' => true, 'qbo_sync' => $qboSync]);
     }
 
@@ -1011,6 +1047,7 @@ class SalesController extends BaseController
     {
 
         $this->authorizeForUser($request->user('api'), 'delete', Sale::class);
+        $auditBefore = collect((array) $request->selectedIds)->mapWithKeys(fn ($saleId) => [(int) $saleId => $this->auditSnapshot((int) $saleId)])->all();
 
         \DB::transaction(function () use ($request) {
             $user = Auth::user();
@@ -1020,6 +1057,7 @@ class SalesController extends BaseController
             $selectedIds = $request->selectedIds;
             foreach ($selectedIds as $sale_id) {
                 app(\App\Services\CashRegisterService::class)->assertSaleMutable((int) $sale_id);
+                \App\Models\SaleExchange::assertSaleMutable((int) $sale_id);
 
                 if (SaleReturn::where('sale_id', $sale_id)->where('deleted_at', '=', null)->exists()) {
                     throw \Illuminate\Validation\ValidationException::withMessages(['sale' => app()->getLocale() === 'en' ? 'This sale has a return: delete the return first.' : 'لهذه الفاتورة مرتجع: احذف المرتجع أولاً.']);
@@ -1102,8 +1140,30 @@ class SalesController extends BaseController
         }, 10);
 
         app(\App\Services\CommissionService::class)->recalculateQuietly(...array_map('intval', (array) $request->selectedIds));
+        foreach ($auditBefore as $saleId => $before) {
+            AuditLog::record('sale.delete', ['sale', $saleId], ['before' => $before, 'warehouse_id' => $before['warehouse_id'] ?? null, 'ref' => $before['Ref'] ?? null]);
+        }
 
         return response()->json(['success' => true]);
+    }
+
+    /** Phase 4 – W2-A: the sale as the audit log shows it (header + lines). */
+    private function auditSnapshot(int $saleId): array
+    {
+        $sale = Sale::find($saleId);
+        if (! $sale) {
+            return [];
+        }
+        $lines = SaleDetail::where('sale_id', $saleId)->orderBy('id')->get()
+            ->map(fn ($d) => $d->product_id.':'.($d->product_variant_id ?? 0).' × '.(float) $d->quantity.' @ '.(float) $d->price.($d->discount > 0 ? ' -'.(float) $d->discount.($d->discount_method === '1' ? '%' : '') : ''))
+            ->all();
+
+        return [
+            'Ref' => $sale->Ref, 'client_id' => (int) $sale->client_id, 'warehouse_id' => (int) $sale->warehouse_id,
+            'statut' => $sale->statut, 'GrandTotal' => (float) $sale->GrandTotal, 'paid_amount' => (float) $sale->paid_amount,
+            'discount' => (float) $sale->discount, 'discount_Method' => (string) $sale->discount_Method,
+            'tax_rate' => (float) $sale->tax_rate, 'shipping' => (float) $sale->shipping, 'lines' => $lines,
+        ];
     }
 
     // ---------------- Get Details Sale-----------------\\
@@ -1391,8 +1451,44 @@ class SalesController extends BaseController
             'details' => $details,
             'zatca_qr' => $zatcaQr,
             'public_invoice_url' => $publicInvoiceUrl,
+            // Phase 4 – W2-A: exchange receipt (returned lines + difference), null for a normal sale.
+            'exchange' => $this->exchangeReceipt((int) $sale->id),
         ]);
 
+    }
+
+    /** Phase 4 – W2-A: what came back in an exchange, for the POS receipt of its new sale. */
+    private function exchangeReceipt(int $saleId): ?array
+    {
+        $exchange = \App\Models\SaleExchange::where('new_sale_id', $saleId)->first();
+        if (! $exchange) {
+            return null;
+        }
+        $decimals = helpers::price_decimals();
+        $returned = \App\Models\SaleReturnDetails::with('product:id,name,code')->where('sale_return_id', $exchange->sale_return_id)->get()
+            ->map(function ($d) use ($decimals) {
+                $variant = $d->product_variant_id ? ProductVariant::find($d->product_variant_id) : null;
+
+                return [
+                    'name' => $variant ? '['.$variant->name.']'.optional($d->product)->name : optional($d->product)->name,
+                    'code' => $variant ? $variant->code : optional($d->product)->code,
+                    'quantity' => number_format((float) $d->quantity, $decimals, '.', ''),
+                    'total' => number_format((float) $d->total, $decimals, '.', ''),
+                ];
+            })->values()->all();
+
+        return [
+            'original_ref' => (string) Sale::whereKey($exchange->original_sale_id)->value('Ref'),
+            'return_ref' => (string) SaleReturn::whereKey($exchange->sale_return_id)->value('Ref'),
+            'returned' => $returned,
+            'return_total' => number_format($exchange->return_total, $decimals, '.', ''),
+            'sale_total' => number_format($exchange->sale_total, $decimals, '.', ''),
+            'difference' => number_format($exchange->difference, $decimals, '.', ''),
+            'paid_now' => number_format($exchange->paid_now, $decimals, '.', ''),
+            'refunded_now' => number_format($exchange->refunded_now, $decimals, '.', ''),
+            'settlement' => $exchange->settlement,
+            'reason' => $exchange->reason,
+        ];
     }
 
     // ------------- DIRECT NETWORK PRINT (RAW / port 9100) -----------\\

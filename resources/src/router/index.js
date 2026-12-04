@@ -786,6 +786,9 @@ const routes = [
             { path: 'settings/system', name: 'system-settings', component: SystemSettings, meta: { title: 'System Settings', permission: 'setting_system' } },
             { path: 'settings/quickbooks', name: 'quickbooks-sync', component: QuickBooksSync, meta: { title: 'QuickBooks Sync', permission: 'quickbooks_settings' } },
             { path: 'woocommerce', name: 'woocommerce-settings', component: WooCommerceSettings, meta: { title: 'WooCommerce', permission: 'woocommerce_settings' } },
+            // Phase 4 – W2-A (sales features)
+            { path: 'audit-log', name: 'audit-log', component: lazy('AuditLog', () => import('../pages/audit/AuditLog.vue')), meta: { title: 'Audit_Log', permission: 'audit_log_view' } },
+            { path: 'customer-tiers', name: 'customer-tiers', component: lazy('CustomerTiers', () => import('../pages/sales/CustomerTiers.vue')), meta: { title: 'Customer_tiers', permission: 'setting_system' } },
             { path: ':pathMatch(.*)*', name: 'not-found', component: NotFound, meta: { title: 'Not found' } },
         ],
     },

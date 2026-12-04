@@ -143,6 +143,7 @@ class DamageController extends BaseController
             $stock = new StockBatch('damage', $order->id);
             $this->addDamageStock($stock, (int) $order->warehouse_id, $persistedDetails, -1);
             $stock->apply(['reason' => 'create', 'strict' => true]);
+            \App\Services\AuditLog::record('damage.create', $order, ['after' => ['notes' => $order->notes, 'lines' => array_map(fn ($l) => $l['product_id'].':'.($l['product_variant_id'] ?? 0).' × '.$l['quantity'], array_values((array) $data))]]);
 
             // Pharmacy: debit user-picked batches alongside the warehouse-stock change
             // we just made above so the per-batch ledger stays consistent.
@@ -314,6 +315,7 @@ class DamageController extends BaseController
             $stock = new StockBatch('damage', (int) $id);
             $this->addDamageStock($stock, (int) $current_damage->warehouse_id, $old_details, +1);
             $stock->apply(['reason' => 'delete']);
+            \App\Services\AuditLog::record('damage.delete', $current_damage, ['before' => ['lines' => $old_details->map(fn ($l) => $l->product_id.':'.($l->product_variant_id ?? 0).' × '.(float) $l->quantity)->all()]]);
 
             $current_damage->details()->delete();
 
