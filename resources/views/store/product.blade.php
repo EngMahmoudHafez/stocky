@@ -126,7 +126,7 @@
   if ($p->pack_size) $specs[] = [__('messages.PackSize'), $p->pack_size];
 
   $returnDays = (int) ($s->return_window_days ?? 14);
-  $productUrl = route('store.product.show', $p->id);
+  $productUrl = route('store.product.show', \App\Services\StoreUrls::productParam($p));
   // Phase 4 – W2-C: the floating WhatsApp button (layout) mentions this product.
   $waProduct = ['name' => $p->name, 'url' => $productUrl];
 @endphp
@@ -140,7 +140,7 @@
     <a href="{{ route('store.shop') }}" class="hover:text-accent-500">{{ __('messages.Shop') }}</a>
     @if($p->category)
       <x-store.icon name="chevron-right" class="w-4 h-4" />
-      <a href="{{ route('store.shop', ['category' => $p->category_id]) }}" class="hover:text-accent-500">{{ $p->category->name }}</a>
+      <a href="{{ route('store.category.show', \App\Services\StoreUrls::categoryParam($p->category)) }}" class="hover:text-accent-500">{{ $p->category->name }}</a>
     @endif
     <x-store.icon name="chevron-right" class="w-4 h-4" />
     <span class="text-fg-secondary truncate">{{ $p->name }}</span>
@@ -387,7 +387,7 @@
         @if($p->category)
           <div>
             <span class="text-fg-muted">{{ __('messages.Category') }}:</span>
-            <a href="{{ route('store.shop', ['category' => $p->category_id]) }}" class="text-accent-500 hover:underline">{{ $p->category->name }}</a>
+            <a href="{{ route('store.category.show', \App\Services\StoreUrls::categoryParam($p->category)) }}" class="text-accent-500 hover:underline">{{ $p->category->name }}</a>
             @if($p->subCategory)
               , <a href="{{ route('store.shop', ['category' => $p->category_id, 'sub_category' => $p->sub_category_id]) }}" class="text-accent-500 hover:underline">{{ $p->subCategory->name }}</a>
             @endif

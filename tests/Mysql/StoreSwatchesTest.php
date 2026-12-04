@@ -38,7 +38,7 @@ class StoreSwatchesTest extends MysqlTestCase
 
     private function page(): string
     {
-        return $this->get("/online_store/product/{$this->product}")->assertOk()->getContent();
+        return $this->followingRedirects()->get("/online_store/product/{$this->product}")->assertOk()->getContent();
     }
 
     private function button(string $html, string $attr, string $value): string
@@ -119,7 +119,7 @@ class StoreSwatchesTest extends MysqlTestCase
         ]);
         DB::table('product_warehouse')->insert(['product_id' => $simple, 'warehouse_id' => $this->b['warehouse'], 'qte' => 0, 'manage_stock' => 1]);
 
-        $html = $this->get("/online_store/product/{$simple}")->assertOk()->getContent();
+        $html = $this->followingRedirects()->get("/online_store/product/{$simple}")->assertOk()->getContent();
 
         $this->assertMatchesRegularExpression('/<form id="pdpNotify" class="(?![^"]*hidden)[^"]*"/', $html);
     }

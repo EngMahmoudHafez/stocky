@@ -79,6 +79,9 @@
   }
   $seoDesc      = $seo['description'] ?? ($s->seo_meta_description ?? '');
   $seoCanonical = $seo['canonical'] ?? $s->storeUrl(ltrim(request()->getPathInfo(), '/'));
+  // Phase 4 – W2-C: one URL per language (default language plain, the other ?lang=xx).
+  $seoAlternates = \App\Services\StoreUrls::languageAlternates($seoCanonical, $s);
+  $seoCanonical = $seoAlternates[app()->getLocale()] ?? $seoCanonical;
   $seoType      = $seo['type'] ?? 'website';
   $ogImgRaw     = $seo['image'] ?? ($s->logo_path ?: ($s->hero_image_path ?: null));
   $seoImage     = $ogImgRaw ? (Str::startsWith($ogImgRaw, ['http://','https://']) ? $ogImgRaw : asset($ogImgRaw)) : null;
@@ -130,7 +133,11 @@
   <meta name="description" content="{{ $seoDesc }}" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <link rel="canonical" href="{{ $seoCanonical }}" />
-  @if($seoNoindex)<meta name="robots" content="noindex, nofollow" />@endif
+  @if($seoNoindex)<meta name="robots" content="noindex, nofollow" />@else
+  @foreach($seoAlternates as $hl => $hlUrl)
+  <link rel="alternate" hreflang="{{ $hl }}" href="{{ $hlUrl }}" />
+  @endforeach
+  @endif
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="currency" content="{{ $s->currency_code ?? '$' }}">
   <meta name="price-decimals" content="{{ \App\utils\helpers::price_decimals() }}">
@@ -348,8 +355,8 @@
             </button>
             <div x-show="open" x-cloak x-transition
                  class="absolute end-0 mt-1 w-36 bg-bg-elevated border border-line-subtle rounded-md shadow-lg py-1 z-50">
-              <a class="block px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted" href="{{ route('lang.switch', 'en') }}">English</a>
-              <a class="block px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted" href="{{ route('lang.switch', 'ar') }}">العربية</a>
+              <a class="block px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted" href="{{ \App\Services\StoreUrls::switchLanguageUrl('en') }}" hreflang="en">English</a>
+              <a class="block px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted" href="{{ \App\Services\StoreUrls::switchLanguageUrl('ar') }}" hreflang="ar">العربية</a>
             </div>
           </div>
 
@@ -423,7 +430,7 @@
           <ul class="flex flex-wrap items-center gap-1 py-2">
             @foreach($categories as $category)
               <li class="relative group shrink-0">
-                <a href="{{ route('store.shop', ['category' => $category->id]) }}"
+                <a href="{{ route('store.category.show', \App\Services\StoreUrls::categoryParam($category)) }}"
                    class="px-3 h-9 inline-flex items-center gap-1 text-sm rounded-md transition-colors {{ request('category') == $category->id ? 'text-accent-500 bg-accent-500/10' : 'text-fg-secondary hover:text-fg-primary hover:bg-bg-muted' }}">
                   {{ $category->name }}
                   @if(($category->subcategories ?? collect())->count())
@@ -506,7 +513,7 @@
               @foreach($categories as $category)
                 <li>
                   <div class="flex items-center">
-                    <a href="{{ route('store.shop', ['category' => $category->id]) }}"
+                    <a href="{{ route('store.category.show', \App\Services\StoreUrls::categoryParam($category)) }}"
                        class="flex-1 px-4 py-3 text-sm font-medium text-fg-primary hover:bg-bg-muted">
                       {{ $category->name }}
                     </a>

@@ -71,7 +71,7 @@
 @endphp
 
 <article class="product-card">
-  <a href="{{ route('store.product.show', $p->id) }}" class="product-media"
+  <a href="{{ route('store.product.show', \App\Services\StoreUrls::productParam($p)) }}" class="product-media"
      aria-label="{{ $p->name }}">
     <img src="{{ $imgUrl }}" alt="{{ $p->name }}" loading="lazy">
 
@@ -112,7 +112,7 @@
 
   <div class="product-body">
     <h3 class="product-title" title="{{ $p->name }}">
-      <a href="{{ route('store.product.show', $p->id) }}" class="hover:text-accent-500">{{ $p->name }}</a>
+      <a href="{{ route('store.product.show', \App\Services\StoreUrls::productParam($p)) }}" class="hover:text-accent-500">{{ $p->name }}</a>
     </h3>
 
     @php

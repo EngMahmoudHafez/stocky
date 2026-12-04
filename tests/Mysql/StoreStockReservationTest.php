@@ -51,7 +51,7 @@ class StoreStockReservationTest extends MysqlTestCase
     {
         $this->placeOrder($this->storeCustomer(), [$this->line()])->assertCreated();
 
-        $product = $this->get("/online_store/product/{$this->item['product']}")->assertOk()->viewData('product');
+        $product = $this->followingRedirects()->get("/online_store/product/{$this->item['product']}")->assertOk()->viewData('product');
 
         $this->assertSame(0.0, (float) $product->variants->firstWhere('id', $this->item['variant'])->stock);
     }

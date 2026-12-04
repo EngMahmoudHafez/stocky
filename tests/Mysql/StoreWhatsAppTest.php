@@ -69,7 +69,7 @@ class StoreWhatsAppTest extends MysqlTestCase
         DB::table('products')->where('id', $this->item['product'])->update(['name' => 'قميص كتان & شورت']);
         DB::table('store_settings')->update(['whatsapp_number' => '201001234567']);
 
-        $html = $this->get("/online_store/product/{$this->item['product']}")->assertOk()->getContent();
+        $html = $this->followingRedirects()->get("/online_store/product/{$this->item['product']}")->assertOk()->getContent();
         preg_match('#href="(https://wa\.me/201001234567\?text=[^"]+)"#', $html, $m);
         $this->assertNotEmpty($m, 'wa.me link missing');
 

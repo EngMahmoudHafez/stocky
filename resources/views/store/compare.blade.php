@@ -71,10 +71,10 @@
                   <button type="button" class="cmp-remove absolute -top-1 -right-1 text-fg-muted hover:text-danger" data-id="{{ $p->id }}" aria-label="{{ __('messages.Remove') }}">
                     <x-store.icon name="x" class="w-4 h-4" />
                   </button>
-                  <a href="{{ route('store.product.show', $p->id) }}">
+                  <a href="{{ route('store.product.show', \App\Services\StoreUrls::productParam($p)) }}">
                     <img src="{{ $img }}" alt="{{ $p->name }}" class="w-full h-32 object-contain mb-2">
                   </a>
-                  <a href="{{ route('store.product.show', $p->id) }}" class="font-medium text-fg-primary hover:text-accent-500 line-clamp-2">{{ $p->name }}</a>
+                  <a href="{{ route('store.product.show', \App\Services\StoreUrls::productParam($p)) }}" class="font-medium text-fg-primary hover:text-accent-500 line-clamp-2">{{ $p->name }}</a>
                   <div class="text-lg font-bold mt-1">{{ $currency }}{{ number_format($price, $dec, '.', ',') }}</div>
                   <button type="button"
                           class="js-add-to-cart btn btn-primary btn-sm btn-block mt-2"
