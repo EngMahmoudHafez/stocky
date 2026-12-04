@@ -63,7 +63,8 @@
     <a-card size="small" :title="'Expected file format'">
       <template #extra>
         <span style="font-size: 12px; color: #8c8c8c">
-          One row per {{ importType === 'variant' ? 'variant' : 'product' }} ·
+          <template v-if="importType === 'color_size'">{{ $t('Color_Size_Import_Hint') }} ·</template>
+          <template v-else>One row per {{ importType === 'variant' ? 'variant' : 'product' }} ·</template>
           <a-tag color="green" style="margin: 0">green *</a-tag> = required
         </span>
       </template>
@@ -92,6 +93,7 @@
  */
 import { ref, computed } from 'vue';
 import { useRouter } from 'vue-router';
+import { useI18n } from 'vue-i18n';
 import { notification } from 'ant-design-vue';
 import { DownloadOutlined } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
@@ -100,16 +102,20 @@ import { uploadForm } from '../../lib/upload';
 import { start as startProgress, done as doneProgress } from '../../lib/progress';
 
 const router = useRouter();
+const { t } = useI18n();
 
 const singleEndpoint = 'products/import/single';
 const variantEndpoint = 'products/import/variants';
 const serviceEndpoint = 'products/import/service';
+// Phase 4: one row per colour/size; rows sharing product_code make one product.
+const colorSizeEndpoint = 'products/import/color-size';
 
 const importType = ref('single');
 const typeOptions = [
   { label: 'Single Products', value: 'single' },
   { label: 'Variant Products', value: 'variant' },
   { label: 'Service Products', value: 'service' },
+  { label: t('Color_Size_Products'), value: 'color_size' },
 ];
 const file = ref(null);
 const uploading = ref(false);
@@ -162,7 +168,31 @@ const serviceGuide = [
   { key: 'note', label: 'note', required: false },
 ];
 
+// Mirrors ProductImport::COLOR_SIZE_COLUMNS. Only the first row of a product
+// needs the product columns; later rows may leave them blank.
+const colorSizeGuide = [
+  { key: 'product_name', label: 'product_name', required: true },
+  { key: 'product_code', label: 'product_code', required: false },
+  { key: 'category', label: 'category', required: true },
+  { key: 'sub_category', label: 'sub_category', required: false },
+  { key: 'unit', label: 'unit', required: true },
+  { key: 'brand', label: 'brand', required: false },
+  { key: 'material', label: 'material', required: false },
+  { key: 'season', label: 'season', required: false },
+  { key: 'color', label: 'color', required: true },
+  { key: 'size', label: 'size', required: true },
+  { key: 'variant_name', label: 'variant_name', required: false },
+  { key: 'variant_code', label: 'variant_code', required: false },
+  { key: 'cost', label: 'cost', required: true },
+  { key: 'price', label: 'price', required: true },
+  { key: 'variant_cost', label: 'variant_cost', required: false },
+  { key: 'variant_price', label: 'variant_price', required: false },
+  { key: 'variant_wholesale', label: 'variant_wholesale', required: false },
+  { key: 'variant_min_price', label: 'variant_min_price', required: false },
+];
+
 const activeGuide = computed(() => {
+  if (importType.value === 'color_size') return colorSizeGuide;
   if (importType.value === 'variant') return variantsGuide;
   if (importType.value === 'service') return serviceGuide;
   return singlesGuide;
@@ -209,6 +239,21 @@ const EXAMPLES = {
       { __k: 1, name: 'Delivery Service', code: 'SRV-DELIV', retail: '25.00', category: 'Services', sub_category: '', unit: 'pc', wholesale: '20.00', min: '18.00', brand: '', note: 'Same-day delivery' },
     ],
   },
+  color_size: {
+    columns: [
+      { title: 'product_name *', dataIndex: 'pname' }, { title: 'product_code', dataIndex: 'pcode' },
+      { title: 'category *', dataIndex: 'category' }, { title: 'unit *', dataIndex: 'unit' },
+      { title: 'brand', dataIndex: 'brand' }, { title: 'color *', dataIndex: 'color' },
+      { title: 'size *', dataIndex: 'size' }, { title: 'variant_code', dataIndex: 'vcode' },
+      { title: 'cost *', dataIndex: 'cost' }, { title: 'price *', dataIndex: 'price' },
+      { title: 'variant_price', dataIndex: 'vprice' }, { title: 'variant_min_price', dataIndex: 'vmin' },
+    ],
+    rows: [
+      { __k: 1, pname: 'تيشيرت بولو قطن', pcode: 'POLO-100', category: 'تيشيرتات', unit: 'قطعة', brand: 'العراقي', color: 'أسود', size: 'M', vcode: '', cost: '150', price: '349', vprice: '', vmin: '300' },
+      { __k: 2, pname: 'تيشيرت بولو قطن', pcode: 'POLO-100', category: '', unit: '', brand: '', color: 'أسود', size: 'L', vcode: '', cost: '', price: '', vprice: '', vmin: '300' },
+      { __k: 3, pname: 'تيشيرت بولو قطن', pcode: 'POLO-100', category: '', unit: '', brand: '', color: 'أبيض', size: 'XL', vcode: 'POLO-100-WXL', cost: '', price: '', vprice: '379', vmin: '320' },
+    ],
+  },
 };
 const activeExample = computed(() => EXAMPLES[importType.value] || EXAMPLES.single);
 
@@ -216,6 +261,7 @@ const canSubmit = computed(() => !!file.value && errorMessages.value.length === 
 const exampleHref = computed(() => {
   if (importType.value === 'single') return '/import/exemples/single_products.xlsx';
   if (importType.value === 'service') return '/import/exemples/service_products.xlsx';
+  if (importType.value === 'color_size') return '/import/exemples/color_size_products.xlsx';
   return '/import/exemples/variant_products.xlsx';
 });
 
@@ -317,6 +363,7 @@ async function submit() {
     let endpoint = singleEndpoint;
     if (importType.value === 'variant') endpoint = variantEndpoint;
     else if (importType.value === 'service') endpoint = serviceEndpoint;
+    else if (importType.value === 'color_size') endpoint = colorSizeEndpoint;
 
     const resp = await uploadForm(endpoint, fd, (p) => { progress.value = p; });
     const data = resp ? resp.data : null;
@@ -329,7 +376,14 @@ async function submit() {
       return;
     }
 
-    toast('Imported successfully.', 'Success', 'success');
+    if (importType.value === 'color_size') {
+      toast(t('Color_Size_Imported', {
+        products: data.products || 0, extended: data.extended || 0,
+        variants: data.variants || 0, skipped: data.skipped || 0,
+      }), t('Success'), 'success');
+    } else {
+      toast('Imported successfully.', 'Success', 'success');
+    }
     router.push('/products');
   } catch (err) {
     errorMessages.value = err && err.message ? [String(err.message)] : ['Something went wrong while uploading. Please try again.'];

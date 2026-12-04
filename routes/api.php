@@ -1622,6 +1622,7 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     Route::get('product_tools/limits', [\App\Http\Controllers\ProductToolsController::class, 'limits']);
     Route::post('product_tools/bulk_prices/preview', [\App\Http\Controllers\ProductToolsController::class, 'bulkPricesPreview']);
     Route::post('product_tools/bulk_prices/apply', [\App\Http\Controllers\ProductToolsController::class, 'bulkPricesApply']);
+    Route::post('products/import/color-size', [\App\Http\Controllers\ProductToolsController::class, 'importColorSize']);
 
 });
 

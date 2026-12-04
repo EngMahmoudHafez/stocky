@@ -64,6 +64,17 @@ return new class extends Migration
         'Bulk_Applied' => ['ar' => 'اتعدّل {n} صنف/تركيبة', 'en' => '{n} rows updated'],
         'Bulk_Rejected_N' => ['ar' => '{n} صف اترفض (السعر أقل من أقل سعر بيع أو بالسالب)', 'en' => '{n} rows refused (below the minimum price or negative)'],
         'Unchanged' => ['ar' => 'بدون تغيير', 'en' => 'Unchanged'],
+
+        // Product import with colour / size
+        'Color_Size_Products' => ['ar' => 'أصناف بألوان ومقاسات', 'en' => 'Colour / size products'],
+        'Color_Size_Import_Hint' => [
+            'ar' => 'سطر لكل لون ومقاس؛ السطور اللي ليها نفس كود الصنف بتبقى صنف واحد',
+            'en' => 'One row per colour and size; rows with the same product code become one product',
+        ],
+        'Color_Size_Imported' => [
+            'ar' => 'اتضاف {products} صنف جديد، واتكمّل {extended} صنف موجود، و{variants} تركيبة جديدة. {skipped} تركيبة كانت موجودة قبل كده.',
+            'en' => '{products} new products, {extended} existing products extended, {variants} new variants. {skipped} variants already existed.',
+        ],
     ];
 
     public function up(): void

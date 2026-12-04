@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Imports\ProductImport;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use Excel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -115,6 +117,23 @@ class ProductToolsController extends Controller
             'unchanged' => $result['unchanged'],
             'rejected' => $result['rejected'],
         ]);
+    }
+
+    /**
+     * POST products/import/color-size — Excel rows sharing a product code with
+     * colour/size columns become one variant product (see ProductImport for
+     * the template). The single/variant/service importers are unchanged.
+     */
+    public function importColorSize(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'product_import', Product::class);
+        $request->validate(['products' => 'required|file|mimes:xls,xlsx|max:20480']);
+        @set_time_limit(600);
+
+        $rows = Excel::toArray(new ProductImport, $request->file('products'))[0] ?? [];
+        $result = ProductImport::importColorSize($rows);
+
+        return response()->json(['status' => true] + $result);
     }
 
     private function validateBulk(Request $request, bool $apply): array
