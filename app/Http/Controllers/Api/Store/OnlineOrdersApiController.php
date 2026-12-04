@@ -163,6 +163,7 @@ class OnlineOrdersApiController extends Controller
             'tracking_url' => $order->tracking_url,
             'shipped_at' => optional($order->shipped_at)->toDateTimeString(),
             'carriers' => app(ShipmentTracking::class)->carriers(),
+            'whatsapp_confirm_url' => app(\App\Services\StoreWhatsApp::class)->confirmUrl($order),
 
             'payment_method' => $order->payment_method ?? 'cod',
             'payment_status' => $order->payment_status ?? 'pending',

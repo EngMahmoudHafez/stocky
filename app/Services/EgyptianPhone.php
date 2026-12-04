@@ -44,6 +44,24 @@ class EgyptianPhone
     }
 
     /**
+     * wa.me digits for any number: an Egyptian mobile (201XXXXXXXXX), else an
+     * international number written with + or 00 (8–15 digits). Null otherwise.
+     */
+    public static function whatsappAny(?string $raw): ?string
+    {
+        if ($eg = self::whatsapp($raw)) {
+            return $eg;
+        }
+        $digits = self::digits($raw);
+        if (! str_starts_with($digits, '00')) {
+            return null;
+        }
+        $digits = substr($digits, 2);
+
+        return preg_match('/^[1-9]\d{7,14}$/', $digits) ? $digits : null;
+    }
+
+    /**
      * The ways the same number may already be stored on a client row
      * (for an exact-match lookup that can use the phone index).
      *

@@ -127,6 +127,8 @@
 
   $returnDays = (int) ($s->return_window_days ?? 14);
   $productUrl = route('store.product.show', $p->id);
+  // Phase 4 – W2-C: the floating WhatsApp button (layout) mentions this product.
+  $waProduct = ['name' => $p->name, 'url' => $productUrl];
 @endphp
 
 <div class="container py-6 lg:py-8">

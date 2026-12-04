@@ -54,4 +54,17 @@ return [
     'shipped_mail_subject' => 'Your order :ref has shipped',
     'shipped_mail_title' => 'Your order is on its way',
     'shipped_mail_body' => 'Your order :ref from :store has been shipped. Shipment details are below.',
+    // WhatsApp
+    'wa_button' => 'Chat with us on WhatsApp',
+    'wa_general_message' => 'Hello :store, I have a question.',
+    'wa_product_message' => 'Hello, I have a question about this product: :product',
+    'whatsapp_invalid' => 'The WhatsApp number is not valid. Use 01001234567 or the country code, e.g. +966…',
+    'wa_confirm_hello' => 'Hello :name,',
+    'wa_confirm_customer' => 'there',
+    'wa_confirm_intro' => 'This is :store. We would like to confirm your order :ref:',
+    'wa_confirm_items' => 'Items: :count',
+    'wa_confirm_total' => 'Total: :total :currency',
+    'wa_confirm_cod' => '(cash on delivery)',
+    'wa_confirm_address' => 'Address: :address',
+    'wa_confirm_ask' => 'If everything is correct, reply "OK" and we will prepare it for shipping.',
 ];

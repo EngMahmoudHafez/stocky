@@ -24,7 +24,7 @@ class StoreSetting extends Model
         'seo_meta_title', 'seo_meta_description', 'store_domain', 'seo_title_template',
         'topbar_text_left', 'topbar_text_right', 'footer_text',
         // Phase 4 – W2-C (storefront)
-        'color_swatches', 'guest_checkout_enabled', 'guest_daily_order_cap', 'shipping_carriers',
+        'color_swatches', 'guest_checkout_enabled', 'guest_daily_order_cap', 'shipping_carriers', 'whatsapp_number',
     ];
 
     protected $casts = [

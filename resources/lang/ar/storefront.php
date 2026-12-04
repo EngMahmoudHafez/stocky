@@ -54,4 +54,17 @@ return [
     'shipped_mail_subject' => 'طلبك :ref اتشحن',
     'shipped_mail_title' => 'طلبك في الطريق ليك',
     'shipped_mail_body' => 'طلبك رقم :ref من :store خرج للشحن. هتلاقي بيانات الشحنة تحت.',
+    // WhatsApp
+    'wa_button' => 'كلّمنا على واتساب',
+    'wa_general_message' => 'أهلاً :store، عندي استفسار.',
+    'wa_product_message' => 'أهلاً، عندي استفسار عن المنتج ده: :product',
+    'whatsapp_invalid' => 'رقم الواتساب مش مظبوط. اكتبه زي 01001234567 أو بكود الدولة زي +966…',
+    'wa_confirm_hello' => 'أهلاً :name،',
+    'wa_confirm_customer' => 'يا فندم',
+    'wa_confirm_intro' => 'معاك :store. حابين نأكد طلبك رقم :ref:',
+    'wa_confirm_items' => 'عدد القطع: :count',
+    'wa_confirm_total' => 'الإجمالي: :total :currency',
+    'wa_confirm_cod' => '(الدفع عند الاستلام)',
+    'wa_confirm_address' => 'العنوان: :address',
+    'wa_confirm_ask' => 'لو البيانات مظبوطة ابعتلنا «تمام» ونجهّز الطلب للشحن.',
 ];

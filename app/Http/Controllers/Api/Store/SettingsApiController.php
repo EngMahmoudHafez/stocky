@@ -265,6 +265,7 @@ class SettingsApiController extends Controller
             'guest_checkout_enabled' => 'nullable|in:0,1',
             'guest_daily_order_cap' => 'nullable|integer|min:1|max:50',
             'shipping_carriers' => 'nullable',
+            'whatsapp_number' => 'nullable|string|max:30',
         ]);
 
         // Phase 4 – W2-C: colour name → hex map, only valid #rrggbb values kept.
@@ -274,6 +275,16 @@ class SettingsApiController extends Controller
         // Carriers: name + optional http(s) tracking template containing {number}.
         if (array_key_exists('shipping_carriers', $data)) {
             $data['shipping_carriers'] = \App\Services\ShipmentTracking::sanitizeCarriers($data['shipping_carriers']) ?: null;
+        }
+        // WhatsApp: stored as wa.me digits; Egyptian mobiles in any common form.
+        if (array_key_exists('whatsapp_number', $data) && trim((string) $data['whatsapp_number']) !== '') {
+            $wa = \App\Services\EgyptianPhone::whatsappAny($data['whatsapp_number']);
+            if (! $wa) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['whatsapp_number' => __('storefront.whatsapp_invalid')]);
+            }
+            $data['whatsapp_number'] = $wa;
+        } elseif (array_key_exists('whatsapp_number', $data)) {
+            $data['whatsapp_number'] = null;
         }
 
         // Gateway secrets: blank means "keep the stored one" (never echoed back).
