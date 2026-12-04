@@ -138,7 +138,7 @@ class WiringNumberingTest extends MysqlTestCase
         $this->assertSame('SL_0004', app(\App\Http\Controllers\SalesController::class)->getNumberOrder());
     }
 
-    public function test_online_order_refs_come_from_a_daily_counter(): void
+    public function test_online_order_refs_come_from_the_locked_counter(): void
     {
         $prefix = 'SO-'.now()->format('Ymd').'-';
         $first = $this->pendingOrder($this->b['client'], $this->b['warehouse'], []);
@@ -146,6 +146,6 @@ class WiringNumberingTest extends MysqlTestCase
 
         $this->assertStringStartsWith($prefix, $first->ref);
         $this->assertSame((int) substr($first->ref, -4) + 1, (int) substr($second->ref, -4));
-        $this->assertDatabaseHas('document_sequences', ['name' => 'online_order:'.rtrim($prefix, '-')]);
+        $this->assertDatabaseHas('document_sequences', ['name' => 'online_order']);
     }
 }

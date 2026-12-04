@@ -91,9 +91,10 @@ class WiringStockWritesTest extends MysqlTestCase
         $link->entity_type = 'variant';
         $link->local_id = $item['variant'];
 
+        app('auth')->forgetGuards(); // a sync job runs with no signed-in user
         (new \App\Services\Shopify\SyncService($store))->writeLocalStock($link, $this->b['warehouse'], 13);
 
         $this->assertSame(13.0, $this->stockOf($item['product'], $item['variant'], $this->b['warehouse']));
-        $this->assertDatabaseHas('stock_movements', ['product_variant_id' => $item['variant'], 'document_type' => 'shopify_sync', 'quantity' => 3, 'quantity_after' => 13]);
+        $this->assertDatabaseHas('stock_movements', ['product_variant_id' => $item['variant'], 'document_type' => 'shopify_sync', 'quantity' => 3, 'quantity_after' => 13, 'user_id' => null]);
     }
 }

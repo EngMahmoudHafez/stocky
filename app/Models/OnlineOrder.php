@@ -108,10 +108,14 @@ class OnlineOrder extends Model
         });
     }
 
-    /** SO-YYYYMMDD-0001: a locked daily counter, so two checkouts never share a ref. */
+    /**
+     * SO-YYYYMMDD-0154: the date of the order + one locked counter (one series,
+     * not one per day: a series' first use is the only moment two checkouts
+     * could race to create its row). Used numbers are skipped.
+     */
     public static function generateRef(): string
     {
         return app(\App\Services\DocumentSequence::class)
-            ->prefixedRef('online_order:SO-'.now()->format('Ymd'), 'online_orders', 'SO-'.now()->format('Ymd'), 4, '-', 'ref');
+            ->prefixedRef('online_order', 'online_orders', 'SO-'.now()->format('Ymd'), 4, '-', 'ref');
     }
 }
