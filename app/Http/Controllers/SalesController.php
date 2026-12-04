@@ -2494,7 +2494,7 @@ if ((int) $user_auth->is_all_warehouses === 1) {
     }
 }
 
-        $clients = Client::where('deleted_at', '=', null)->get(['id', 'name']);
+        $clients = \App\Services\ClientLookup::formList($request);
         $accounts = Account::where('deleted_at', '=', null)->get(['id', 'account_name']);
         $payment_methods = PaymentMethod::whereNull('deleted_at')->get(['id', 'name']);
         $sales_agents = SalesAgent::where('deleted_at', '=', null)->get(['id', 'name']);
@@ -2745,7 +2745,7 @@ if ((int) $user_auth->is_all_warehouses === 1) {
                 $warehouses = Warehouse::where('deleted_at', '=', null)->whereIn('id', $warehouses_id)->get(['id', 'name']);
             }
 
-            $clients = Client::where('deleted_at', '=', null)->get(['id', 'name']);
+            $clients = \App\Services\ClientLookup::formList($request, $Sale_data->client_id);
             $sales_agents = SalesAgent::where('deleted_at', '=', null)->get(['id', 'name']);
             $settings = Setting::where('deleted_at', '=', null)->first();
 
@@ -2936,7 +2936,7 @@ if ((int) $user_auth->is_all_warehouses === 1) {
             $warehouses = Warehouse::where('deleted_at', '=', null)->whereIn('id', $warehouses_id)->get(['id', 'name']);
         }
 
-        $clients = Client::where('deleted_at', '=', null)->get(['id', 'name']);
+        $clients = \App\Services\ClientLookup::formList($request, $Quotation->client_id);
         $sales_agents = SalesAgent::where('deleted_at', '=', null)->get(['id', 'name']);
 
         return response()->json([

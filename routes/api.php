@@ -1617,6 +1617,9 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     Route::post('webhooks/{id}/toggle', [\App\Http\Controllers\Webhooks\WebhooksController::class, 'toggle']);
     Route::apiResource('webhooks', \App\Http\Controllers\Webhooks\WebhooksController::class);
 
+    // Phase 4 – W1-C (invoice forms & product UX)
+    Route::get('search_clients', [\App\Http\Controllers\ClientSearchController::class, 'search']);
+
 });
 
 // NEW FEATURE - SAFE ADDITION: Accounting V2 (isolated routes)
