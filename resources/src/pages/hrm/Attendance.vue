@@ -11,7 +11,21 @@
 
     <DataTable :crud="crud" :columns="columns" selectable>
       <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'actions'">
+        <template v-if="column.key === 'clock_out'">
+          <a-tag v-if="record.open" color="processing">{{ $t('Still_Clocked_In') }}</a-tag>
+          <span v-else>{{ record.clock_out }}</span>
+        </template>
+        <template v-else-if="column.key === 'location'">
+          <a-space direction="vertical" size="small">
+            <a v-if="mapLink(record.clock_in_lat, record.clock_in_lng)" :href="mapLink(record.clock_in_lat, record.clock_in_lng)" target="_blank" rel="noopener">
+              {{ $t('Time_In') }}<span v-if="record.clock_in_distance !== null"> · {{ Math.round(record.clock_in_distance) }} m</span>
+            </a>
+            <a v-if="mapLink(record.clock_out_lat, record.clock_out_lng)" :href="mapLink(record.clock_out_lat, record.clock_out_lng)" target="_blank" rel="noopener">
+              {{ $t('Time_Out') }}<span v-if="record.clock_out_distance !== null"> · {{ Math.round(record.clock_out_distance) }} m</span>
+            </a>
+          </a-space>
+        </template>
+        <template v-else-if="column.key === 'actions'">
           <a-space>
             <a-tooltip :title="$t('Edit')">
               <a-button type="text" size="small" @click="openEdit(record)">
@@ -92,6 +106,8 @@ import PageHeader from '../../components/PageHeader.vue';
 import DataTable from '../../components/DataTable.vue';
 import { useCrudTable } from '../../composables/useCrudTable';
 import http from '../../lib/http';
+import { apiError } from '../../lib/apiError';
+import { mapLink } from '../../composables/useGeolocation';
 
 const { t } = useI18n();
 
@@ -105,6 +121,10 @@ const columns = computed(() => [
   { title: t('Time_In'), dataIndex: 'clock_in', key: 'clock_in' },
   { title: t('Time_Out'), dataIndex: 'clock_out', key: 'clock_out' },
   { title: t('Work_Duration'), dataIndex: 'total_work', key: 'total_work' },
+  { title: t('Late_Time'), dataIndex: 'late_time', key: 'late_time' },
+  { title: t('Branch'), dataIndex: 'warehouse_name', key: 'warehouse_name' },
+  // GPS points only come back for roles with attendance_location.
+  ...(crud.payload.value?.show_location ? [{ title: t('GPS_Location'), key: 'location' }] : []),
   { title: t('Action'), key: 'actions', width: 110, align: 'center' },
 ]);
 
@@ -190,7 +210,7 @@ async function save() {
     modalOpen.value = false;
     crud.fetchRows();
   } catch (e) {
-    message.error(e?.data?.message || t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     saving.value = false;
   }

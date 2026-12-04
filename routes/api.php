@@ -1631,6 +1631,46 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     // Close a rejected / short-received transfer: outstanding qty back to the source or written off.
     Route::post('transfers/{id}/resolve', 'TransferController@resolve');
 
+    // Phase 4 – W2-B (HR: GPS attendance, advances, payroll runs, targets, «حسابي»)
+    Route::get('hr/settings', 'hrm\HrSettingsController@show');
+    Route::put('hr/settings', 'hrm\HrSettingsController@update');
+    Route::put('hr/branches/{id}/location', 'hrm\HrSettingsController@updateBranchLocation')->whereNumber('id');
+    Route::get('hr/me', 'hrm\SelfServiceController@profile');
+    Route::post('hr/me/clock', 'hrm\SelfServiceController@clock')->middleware('throttle:20,1');
+    Route::get('hr/me/attendance', 'hrm\SelfServiceController@attendance');
+    Route::get('hr/me/leaves', 'hrm\SelfServiceController@leaves');
+    Route::post('hr/me/leaves', 'hrm\SelfServiceController@storeLeave')->middleware('throttle:20,1');
+    Route::delete('hr/me/leaves/{id}', 'hrm\SelfServiceController@cancelLeave')->whereNumber('id');
+    Route::get('hr/me/payslips', 'hrm\SelfServiceController@payslips');
+    Route::get('hr/me/payslips/{id}', 'hrm\SelfServiceController@payslip')->whereNumber('id');
+    Route::get('hr/me/advances', 'hrm\SelfServiceController@advances');
+    Route::get('hr/advances', 'hrm\AdvancesController@index');
+    Route::post('hr/advances', 'hrm\AdvancesController@store');
+    Route::get('hr/advances/{id}', 'hrm\AdvancesController@show')->whereNumber('id');
+    Route::delete('hr/advances/{id}', 'hrm\AdvancesController@destroy')->whereNumber('id');
+    Route::get('hr/adjustments', 'hrm\AdjustmentsController@index');
+    Route::post('hr/adjustments', 'hrm\AdjustmentsController@store');
+    Route::put('hr/adjustments/{id}', 'hrm\AdjustmentsController@update')->whereNumber('id');
+    Route::delete('hr/adjustments/{id}', 'hrm\AdjustmentsController@destroy')->whereNumber('id');
+    Route::get('hr/payroll-runs', 'hrm\PayrollRunsController@index');
+    Route::post('hr/payroll-runs', 'hrm\PayrollRunsController@store');
+    Route::get('hr/payroll-runs/{id}', 'hrm\PayrollRunsController@show')->whereNumber('id');
+    Route::delete('hr/payroll-runs/{id}', 'hrm\PayrollRunsController@destroy')->whereNumber('id');
+    Route::post('hr/payroll-runs/{id}/recalculate', 'hrm\PayrollRunsController@recalculate')->whereNumber('id');
+    Route::post('hr/payroll-runs/{id}/approve', 'hrm\PayrollRunsController@approve')->whereNumber('id');
+    Route::post('hr/payroll-runs/{id}/unapprove', 'hrm\PayrollRunsController@unapprove')->whereNumber('id');
+    Route::post('hr/payroll-runs/{id}/pay', 'hrm\PayrollRunsController@pay')->whereNumber('id');
+    Route::put('hr/payroll-lines/{id}', 'hrm\PayrollRunsController@updateLine')->whereNumber('id');
+    Route::get('hr/payroll-lines/{id}/payslip', 'hrm\PayrollRunsController@payslip')->whereNumber('id');
+    Route::get('hr/targets', 'hrm\TargetsController@index');
+    Route::post('hr/targets', 'hrm\TargetsController@store');
+    Route::put('hr/targets/{id}', 'hrm\TargetsController@update')->whereNumber('id');
+    Route::delete('hr/targets/{id}', 'hrm\TargetsController@destroy')->whereNumber('id');
+
+    // Phase 4 – W2-C (storefront)
+    Route::get('store/stock-notify-requests', [\App\Http\Controllers\Api\Store\StockNotifyController::class, 'index']);
+    Route::patch('store/orders/{id}/tracking', [\App\Http\Controllers\Api\Store\OnlineOrdersApiController::class, 'tracking']);
+
     // Phase 4 – W2-A (sales features)
     Route::post('pos/exchange/preview', 'PosController@exchangePreview');
     Route::post('pos/exchange', 'PosController@exchange');

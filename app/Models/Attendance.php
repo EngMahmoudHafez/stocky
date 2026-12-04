@@ -16,6 +16,9 @@ class Attendance extends Model
         'clock_in_ip', 'clock_out_ip',
         'clock_in_out', 'depart_early', 'late_time', 'clock_out',
         'overtime', 'total_work', 'total_rest', 'status',
+        // Phase 4 – W2-B: GPS attendance
+        'warehouse_id', 'clock_in_lat', 'clock_in_lng', 'clock_in_accuracy', 'clock_in_distance',
+        'clock_out_lat', 'clock_out_lng', 'clock_out_accuracy', 'clock_out_distance',
 
     ];
 

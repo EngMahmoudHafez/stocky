@@ -103,6 +103,37 @@
               />
             </a-form-item>
           </a-col>
+
+          <!-- Phase 4 – W2-B: branch (GPS attendance, payroll per branch) and login («حسابي») -->
+          <a-col :xs="24" :md="12">
+            <a-form-item :label="$t('Employee_Branch')" name="warehouse_id" :extra="$t('Employee_Branch_Hint')">
+              <a-select
+                v-model:value="form.warehouse_id"
+                :placeholder="$t('Choose_Warehouse')"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                :options="warehouseOptions"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col :xs="24" :md="12">
+            <a-form-item :label="$t('Employee_Login')" name="user_id" :extra="$t('Employee_Login_Hint')">
+              <a-select
+                v-model:value="form.user_id"
+                :placeholder="$t('Employee_Login')"
+                allow-clear
+                show-search
+                option-filter-prop="label"
+                :options="userOptions"
+              />
+            </a-form-item>
+          </a-col>
+          <a-col v-if="!isEdit" :xs="24" :md="12">
+            <a-form-item :label="$t('Basic_salary')" name="basic_salary">
+              <a-input-number v-model:value="form.basic_salary" :min="0" style="width: 100%" />
+            </a-form-item>
+          </a-col>
         </a-row>
 
         <a-space style="margin-top: 8px">
@@ -148,18 +179,23 @@ const companies = ref([]);
 const departments = ref([]);
 const designations = ref([]);
 const officeShifts = ref([]);
+const users = ref([]);
+const warehouses = ref([]);
 
 const form = ref({
   firstname: '', lastname: '', gender: undefined, birth_date: null,
   email: '', country: '', phone: '', joining_date: null,
   company_id: undefined, department_id: undefined,
   designation_id: undefined, office_shift_id: undefined,
+  warehouse_id: undefined, user_id: undefined, basic_salary: null,
 });
 
 const companyOptions = computed(() => companies.value.map(c => ({ value: c.id, label: c.name })));
 const departmentOptions = computed(() => departments.value.map(d => ({ value: d.id, label: d.department })));
 const designationOptions = computed(() => designations.value.map(d => ({ value: d.id, label: d.designation })));
 const officeShiftOptions = computed(() => officeShifts.value.map(s => ({ value: s.id, label: s.name })));
+const warehouseOptions = computed(() => warehouses.value.map(w => ({ value: w.id, label: w.name })));
+const userOptions = computed(() => users.value.map(u => ({ value: u.id, label: `${u.username} (${[u.firstname, u.lastname].filter(Boolean).join(' ')})` })));
 
 const rules = computed(() => ({
   firstname: [{ required: true, message: t('Field_is_required') }],
@@ -215,7 +251,8 @@ async function submit() {
     return;
   }
   submitting.value = true;
-  const payload = { ...form.value };
+  const payload = { ...form.value, user_id: form.value.user_id ?? null, warehouse_id: form.value.warehouse_id ?? null };
+  if (isEdit.value) delete payload.basic_salary; // salary is edited from the employee details page
   try {
     if (isEdit.value) {
       await http.put(`employees/${id.value}`, payload);
@@ -228,7 +265,7 @@ async function submit() {
   } catch (e) {
     const errors = e?.data?.errors;
     if (errors) Object.values(errors).flat().forEach(msg => message.error(String(msg)));
-    else message.error(e?.data?.message || t('InvalidData'));
+    else message.error(apiError(e));
   } finally {
     submitting.value = false;
   }
@@ -243,6 +280,8 @@ async function bootstrap() {
       departments.value = data.departments || [];
       designations.value = data.designations || [];
       officeShifts.value = data.office_shifts || [];
+      users.value = data.users || [];
+      warehouses.value = data.warehouses || [];
       const e = data.employee || {};
       form.value = {
         firstname: e.firstname || '', lastname: e.lastname || '',
@@ -251,10 +290,13 @@ async function bootstrap() {
         joining_date: e.joining_date || null,
         company_id: e.company_id || undefined, department_id: e.department_id || undefined,
         designation_id: e.designation_id || undefined, office_shift_id: e.office_shift_id || undefined,
+        warehouse_id: e.warehouse_id || undefined, user_id: e.user_id || undefined, basic_salary: null,
       };
     } else {
       const data = await http.get('employees/create');
       companies.value = data.companies || [];
+      users.value = data.users || [];
+      warehouses.value = data.warehouses || [];
     }
   } catch (e) {
     if (isEdit.value) {

@@ -14,6 +14,7 @@ class Payroll extends Model
     protected $fillable = [
         'user_id', 'date', 'employee_id', 'account_id', 'amount', 'payment_method_id', 'payment_status', 'Ref',
         'created_at', 'updated_at', 'deleted_at',
+        'payroll_run_line_id', // Phase 4 – W2-B: paid by a payroll run (read-only on the old screen)
     ];
 
     protected $casts = [

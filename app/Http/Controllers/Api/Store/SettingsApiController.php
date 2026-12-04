@@ -135,7 +135,7 @@ class SettingsApiController extends Controller
                 'enabled' => (int) filter_var($request->input('enabled'), FILTER_VALIDATE_BOOLEAN),
             ]);
         }
-        foreach (['registration_enabled', 'require_invite_code', 'require_admin_approval', 'require_email_verification', 'allow_cancellations', 'auto_approve_reviews', 'cookie_consent_enabled', 'wallet_enabled', 'wallet_allow_negative', 'wallet_withdrawal_enabled', 'payment_cod_enabled', 'payment_mobile_money_enabled', 'paypal_enabled', 'paypal_test_mode', 'paystack_enabled', 'flutterwave_enabled', 'razorpay_enabled'] as $regField) {
+        foreach (['registration_enabled', 'require_invite_code', 'require_admin_approval', 'require_email_verification', 'allow_cancellations', 'auto_approve_reviews', 'cookie_consent_enabled', 'wallet_enabled', 'wallet_allow_negative', 'wallet_withdrawal_enabled', 'payment_cod_enabled', 'payment_mobile_money_enabled', 'paypal_enabled', 'paypal_test_mode', 'paystack_enabled', 'flutterwave_enabled', 'razorpay_enabled', 'guest_checkout_enabled'] as $regField) {
             if ($request->has($regField)) {
                 $request->merge([
                     $regField => (int) filter_var($request->input($regField), FILTER_VALIDATE_BOOLEAN),
@@ -259,7 +259,36 @@ class SettingsApiController extends Controller
             'logo' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:4096',
             'favicon' => 'nullable|file|mimes:jpg,jpeg,png,webp,ico|mimetypes:image/png,image/jpeg,image/webp,image/x-icon,image/vnd.microsoft.icon|max:2048',
             'hero_image' => 'nullable|file|mimes:jpg,jpeg,png,webp|max:8192',
+
+            // Phase 4 – W2-C (storefront)
+            'color_swatches' => 'nullable',
+            'guest_checkout_enabled' => 'nullable|in:0,1',
+            'guest_daily_order_cap' => 'nullable|integer|min:1|max:50',
+            'shipping_carriers' => 'nullable',
+            'whatsapp_number' => 'nullable|string|max:30',
         ]);
+
+        // Phase 4 – W2-C: colour name → hex map, only valid #rrggbb values kept.
+        if (array_key_exists('color_swatches', $data)) {
+            $data['color_swatches'] = \App\Services\StoreSwatches::sanitize($data['color_swatches']) ?: null;
+        }
+        // Carriers: name + optional http(s) tracking template containing {number}.
+        if (array_key_exists('shipping_carriers', $data)) {
+            $data['shipping_carriers'] = \App\Services\ShipmentTracking::sanitizeCarriers($data['shipping_carriers']) ?: null;
+        }
+        // WhatsApp: stored as wa.me digits; Egyptian mobiles in any common form.
+        if (array_key_exists('whatsapp_number', $data) && trim((string) $data['whatsapp_number']) !== '') {
+            $raw = trim((string) $data['whatsapp_number']);
+            // Bare international digits (e.g. the stored 9665…) are taken as +9665….
+            $wa = \App\Services\EgyptianPhone::whatsappAny($raw)
+                ?: (preg_match('/^[1-9]\d{7,14}$/', $raw) ? \App\Services\EgyptianPhone::whatsappAny('+'.$raw) : null);
+            if (! $wa) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['whatsapp_number' => __('storefront.whatsapp_invalid')]);
+            }
+            $data['whatsapp_number'] = $wa;
+        } elseif (array_key_exists('whatsapp_number', $data)) {
+            $data['whatsapp_number'] = null;
+        }
 
         // Gateway secrets: blank means "keep the stored one" (never echoed back).
         foreach (['paypal_client_secret', 'paystack_secret_key', 'flutterwave_secret_key', 'flutterwave_secret_hash', 'razorpay_key_secret', 'razorpay_webhook_secret'] as $secretField) {

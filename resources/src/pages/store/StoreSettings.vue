@@ -178,6 +178,21 @@
             </a-form-item>
           </a-col>
         </a-row>
+
+        <!-- Phase 4 – W2-C: guest checkout (cash on delivery, no account) -->
+        <a-divider orientation="left">{{ $t('Store_guest_checkout') }}</a-divider>
+        <a-row :gutter="[16, 8]">
+          <a-col :xs="24" :md="12">
+            <a-form-item :label="$t('Store_guest_checkout')" :extra="$t('Store_guest_checkout_help')">
+              <a-switch v-model:checked="form.guest_checkout_enabled" />
+            </a-form-item>
+          </a-col>
+          <a-col :xs="24" :md="12">
+            <a-form-item :label="$t('Store_guest_daily_cap')" :extra="$t('Store_guest_daily_cap_help')">
+              <a-input-number v-model:value="form.guest_daily_order_cap" :min="1" :max="50" :disabled="!form.guest_checkout_enabled" style="width: 100%" />
+            </a-form-item>
+          </a-col>
+        </a-row>
           </a-card>
         </a-tab-pane>
 
@@ -199,6 +214,14 @@
           <a-col :xs="24" :md="8">
             <a-form-item :label="$t('Contact_Address')">
               <a-input v-model:value="form.contact_address" />
+            </a-form-item>
+          </a-col>
+          <!-- Phase 4 – W2-C: WhatsApp click-to-chat -->
+          <a-col :xs="24" :md="8">
+            <a-form-item :label="$t('Store_whatsapp_number')" :extra="$t('Store_whatsapp_number_help')">
+              <a-input v-model:value="form.whatsapp_number" dir="ltr" placeholder="01001234567" allow-clear>
+                <template #prefix><WhatsAppOutlined /></template>
+              </a-input>
             </a-form-item>
           </a-col>
         </a-row>
@@ -326,6 +349,51 @@
           </a-card>
         </a-tab-pane>
 
+        <!-- ===== Phase 4 – W2-C: shipping carriers (tracking links) ===== -->
+        <a-tab-pane key="carriers">
+          <template #tab><span class="stab"><CarOutlined /> {{ $t('Store_shipping_carriers') }}</span></template>
+          <a-card size="small" :bordered="false">
+            <template #extra>
+              <a-button size="small" @click="form.shipping_carriers.push({ name: '', tracking_url: '' })">
+                <template #icon><PlusOutlined /></template>
+                {{ $t('Store_add_carrier') }}
+              </a-button>
+            </template>
+            <a-alert type="info" show-icon :message="$t('Store_shipping_carriers_help', { number: '{number}' })" style="margin-bottom: 12px" />
+            <a-empty v-if="!form.shipping_carriers.length" :description="$t('No_items')" />
+            <div v-for="(c, i) in form.shipping_carriers" :key="'car-' + i" class="social-row">
+              <a-input v-model:value="c.name" :placeholder="$t('Store_carrier')" :maxlength="100" style="flex: 1" />
+              <a-input v-model:value="c.tracking_url" :placeholder="'https://…/{number}'" dir="ltr" style="flex: 2" />
+              <a-button danger @click="form.shipping_carriers.splice(i, 1)">
+                <template #icon><DeleteOutlined /></template>
+              </a-button>
+            </div>
+          </a-card>
+        </a-tab-pane>
+
+        <!-- ===== Phase 4 – W2-C: colour swatches ===== -->
+        <a-tab-pane key="swatches">
+          <template #tab><span class="stab"><BgColorsOutlined /> {{ $t('Store_color_swatches') }}</span></template>
+          <a-card size="small" :bordered="false">
+            <template #extra>
+              <a-button size="small" @click="form.color_swatches.push({ name: '', hex: '#000000' })">
+                <template #icon><PlusOutlined /></template>
+                {{ $t('Store_add_color') }}
+              </a-button>
+            </template>
+            <a-alert type="info" show-icon :message="$t('Store_color_swatches_help')" style="margin-bottom: 12px" />
+            <a-empty v-if="!form.color_swatches.length" :description="$t('No_items')" />
+            <div v-for="(c, i) in form.color_swatches" :key="'sw-' + i" class="social-row">
+              <a-input v-model:value="c.name" :placeholder="$t('Store_color_name')" :maxlength="100" style="flex: 2" />
+              <input v-model="c.hex" type="color" class="color-input" style="flex: 0 0 64px" />
+              <a-input v-model:value="c.hex" dir="ltr" :maxlength="7" style="flex: 1" />
+              <a-button danger @click="form.color_swatches.splice(i, 1)">
+                <template #icon><DeleteOutlined /></template>
+              </a-button>
+            </div>
+          </a-card>
+        </a-tab-pane>
+
         <!-- ===== Homepage blocks ===== -->
         <a-tab-pane key="homepage">
           <template #tab><span class="stab"><AppstoreOutlined /> {{ $t('Homepage_Blocks') }}</span></template>
@@ -422,7 +490,7 @@ import { useI18n } from 'vue-i18n';
 import {
   PlusOutlined, DeleteOutlined, UploadOutlined, ShopOutlined, PhoneOutlined,
   BgColorsOutlined, PictureOutlined, SearchOutlined, LayoutOutlined,
-  ShareAltOutlined, AppstoreOutlined,
+  ShareAltOutlined, AppstoreOutlined, CarOutlined, WhatsAppOutlined,
 } from '@ant-design/icons-vue';
 import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
@@ -445,6 +513,7 @@ const QUICK_LINKS = [
   { to: '/store/quote-requests', label: 'Quote_Requests' },
   { to: '/store/coupons', label: 'Coupons' },
   { to: '/store/returns', label: 'Returns_Requests' },
+  { to: '/store/stock-notify-requests', label: 'Store_back_in_stock_requests' }, // Phase 4 – W2-C
 ];
 const quickLinks = computed(() => QUICK_LINKS.filter(link => auth.adminPathEnabled(link.to)));
 
@@ -501,6 +570,12 @@ const form = ref({
   custom_css: '',
   custom_js: '',
   store_slug: 'online_store',
+  // Phase 4 – W2-C
+  guest_checkout_enabled: false,
+  guest_daily_order_cap: 3,
+  whatsapp_number: '',
+  shipping_carriers: [],
+  color_swatches: [],
 });
 
 function asset(p) {
@@ -684,6 +759,19 @@ async function fetch() {
     merged.hide_out_of_stock = normalizeBool(s && s.hide_out_of_stock);
     merged.hide_prices_for_guests = normalizeBool(s && s.hide_prices_for_guests);
     merged.show_stock = normalizeBool(s && (s.show_stock ?? true));
+    // Phase 4 – W2-C
+    merged.guest_checkout_enabled = normalizeBool(s && s.guest_checkout_enabled);
+    merged.guest_daily_order_cap = Number((s && s.guest_daily_order_cap) || 3);
+    merged.whatsapp_number = (s && s.whatsapp_number) ? `+${s.whatsapp_number}` : '';
+    const carriersRaw = s && s.shipping_carriers;
+    const carriers = Array.isArray(carriersRaw) ? carriersRaw : (tryParseJson(carriersRaw) || []);
+    merged.shipping_carriers = (Array.isArray(carriers) ? carriers : [])
+      .map(c => ({ name: (c && c.name) || '', tracking_url: (c && c.tracking_url) || '' }));
+    const swRaw = s && s.color_swatches;
+    const sw = (swRaw && typeof swRaw === 'object') ? swRaw : (tryParseJson(swRaw) || {});
+    merged.color_swatches = Array.isArray(sw)
+      ? sw.map(r => ({ name: (r && r.name) || '', hex: (r && r.hex) || '#000000' }))
+      : Object.keys(sw).map(name => ({ name, hex: sw[name] }));
 
     if (merged.default_warehouse_id != null) merged.default_warehouse_id = Number(merged.default_warehouse_id);
     else if (warehouses.value.length) merged.default_warehouse_id = Number(warehouses.value[0].id);
@@ -755,7 +843,7 @@ async function save() {
 
     // 3) FormData: booleans 1/0, JSON fields stringified, null → ''
     const fd = new FormData();
-    const jsonFields = ['menus', 'social_links', 'homepage_lineup', 'warehouse_ids'];
+    const jsonFields = ['menus', 'social_links', 'homepage_lineup', 'warehouse_ids', 'shipping_carriers', 'color_swatches'];
     Object.keys(form.value).forEach(k => {
       const v = form.value[k];
       if (typeof v === 'boolean') {

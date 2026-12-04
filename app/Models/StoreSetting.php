@@ -23,6 +23,8 @@ class StoreSetting extends Model
         'contact_email', 'contact_phone', 'contact_address',
         'seo_meta_title', 'seo_meta_description', 'store_domain', 'seo_title_template',
         'topbar_text_left', 'topbar_text_right', 'footer_text',
+        // Phase 4 – W2-C (storefront)
+        'color_swatches', 'guest_checkout_enabled', 'guest_daily_order_cap', 'shipping_carriers', 'whatsapp_number',
     ];
 
     protected $casts = [
@@ -54,6 +56,11 @@ class StoreSetting extends Model
         'social_links' => 'array',
         'menus' => 'array',
         'warehouse_ids' => 'array',
+        // Phase 4 – W2-C (storefront)
+        'color_swatches' => 'array',
+        'guest_checkout_enabled' => 'boolean',
+        'guest_daily_order_cap' => 'integer',
+        'shipping_carriers' => 'array',
     ];
 
     /** Never serialized into API/storefront responses. */

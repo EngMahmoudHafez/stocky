@@ -308,7 +308,7 @@ async function save() {
     modalOpen.value = false;
     crud.fetchRows();
   } catch (e) {
-    message.error(e?.data?.message || t('InvalidData'));
+    message.error(apiError(e));
   } finally {
     saving.value = false;
   }
