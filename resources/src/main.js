@@ -2,8 +2,6 @@ import { createApp, defineAsyncComponent } from 'vue';
 import { createPinia } from 'pinia';
 
 import 'ant-design-vue/dist/reset.css';
-// Icon font only (.bi-* classes) — category icons are stored as these classes.
-import 'bootstrap-icons/font/bootstrap-icons.css';
 import './assets/theme.css';
 
 import App from './App.vue';
