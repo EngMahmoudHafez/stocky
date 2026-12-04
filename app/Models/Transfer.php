@@ -16,6 +16,9 @@ class Transfer extends Model
 
     public const RECEIPT_REJECTED = 'receipt_rejected';
 
+    /** Rejected / short receipt closed: outstanding qty returned to the source or written off. */
+    public const RESOLVED = 'resolved';
+
     protected $table = 'transfers';
 
     protected $dates = ['deleted_at'];
@@ -38,6 +41,8 @@ class Transfer extends Model
         'tax_rate' => 'double',
         'receipt_version' => 'integer',
         'dispatched_at' => 'datetime',
+        'resolved_at' => 'datetime',
+        'resolved_by' => 'integer',
 
     ];
 
@@ -64,6 +69,21 @@ class Transfer extends Model
     public function awaitsReceipt(): bool
     {
         return in_array($this->receipt_status, [self::IN_TRANSIT, self::PARTIALLY_RECEIVED], true);
+    }
+
+    /**
+     * Receipt is over but goods are still unaccounted for: rejected, partially
+     * received, or counted at zero (still in transit after a receipt).
+     */
+    public function awaitsResolution(): bool
+    {
+        return in_array($this->receipt_status, [self::RECEIPT_REJECTED, self::PARTIALLY_RECEIVED], true)
+            || ($this->receipt_status === self::IN_TRANSIT && $this->receipts()->exists());
+    }
+
+    public function resolver()
+    {
+        return $this->belongsTo(User::class, 'resolved_by');
     }
 
     public function from_warehouse()

@@ -9,4 +9,7 @@ return [
     'notes_required' => 'Enter a reason for rejecting the transfer or receiving no stock.',
     'dispatched_locked' => 'A dispatched transfer has a stock and receipt history and cannot be edited or deleted.',
     'batch_workflow' => 'Batch-tracked products use the batch transfer workflow.',
+    'not_resolvable' => 'This transfer is not waiting to be resolved, or it changed. Refresh the page.',
+    'resolve_every_line' => 'Choose for every outstanding line: return to the source or write off as transit loss.',
+    'loss_reason_required' => 'Enter a reason for the transit loss.',
 ];
