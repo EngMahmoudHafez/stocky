@@ -4,6 +4,7 @@ const statuses = {
   partially_received: { ar: 'استلام جزئي', en: 'Partially received', color: 'warning' },
   received: { ar: 'تم الاستلام', en: 'Received', color: 'success' },
   receipt_rejected: { ar: 'رُفض الاستلام', en: 'Receipt rejected', color: 'error' },
+  resolved: { ar: 'اتقفل بتسوية', en: 'Resolved', color: 'default' },
 };
 
 export function receiptStatusLabel(status, locale) {

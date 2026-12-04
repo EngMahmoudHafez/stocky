@@ -765,7 +765,7 @@ class TransferController extends BaseController
 
         $user = $request->user('api');
         $this->authorizeForUser($user, 'view', Transfer::class);
-        $Transfer_data = Transfer::with('details.product.unitPurchase', 'dispatcher:id,username')
+        $Transfer_data = Transfer::with('details.product.unitPurchase', 'dispatcher:id,username', 'resolver:id,username')
             ->where('deleted_at', '=', null)
             ->findOrFail($id);
         $this->authorizeForUser($user, 'viewRecord', $Transfer_data);
@@ -790,6 +790,12 @@ class TransferController extends BaseController
         $transfer['can_receive'] = $Transfer_data->awaitsReceipt() && $policy->receive($user, $Transfer_data);
         $transfer['receipt_version'] = $Transfer_data->receipt_version;
         $transfer['receipt_request_id'] = $transfer['can_receive'] ? (string) Str::uuid() : null;
+        $transfer['can_resolve'] = $Transfer_data->awaitsResolution()
+            && $policy->update($user) && $policy->warehouseAccess($user, $Transfer_data->from_warehouse_id);
+        $transfer['resolve_request_id'] = $transfer['can_resolve'] ? (string) Str::uuid() : null;
+        $transfer['resolved_by'] = $Transfer_data->resolver?->username;
+        $transfer['resolved_at'] = $Transfer_data->resolved_at?->toDateTimeString();
+        $transfer['loss_value'] = round((float) $Transfer_data['details']->sum('lost_value'), 2);
         $transfer['GrandTotal'] = $Transfer_data->GrandTotal;
 
         $batchesByDetail = app(BatchService::class)->batchesForTransferDetails($Transfer_data['details']);
@@ -816,6 +822,9 @@ class TransferController extends BaseController
             $data['id'] = $detail->id;
             $data['quantity'] = $detail->quantity;
             $data['received_quantity'] = $detail->received_quantity;
+            $data['returned_quantity'] = (float) $detail->returned_quantity;
+            $data['lost_quantity'] = (float) $detail->lost_quantity;
+            $data['lost_value'] = (float) $detail->lost_value;
             $data['unit'] = $unit?->ShortName;
             $data['total'] = $detail->total;
             $data['is_batch_tracked'] = (bool) ($detail['product']['is_batch_tracked'] ?? false);
@@ -1042,6 +1051,33 @@ class TransferController extends BaseController
             $transfer = $this->lockedTransfer($id);
             $this->authorizeForUser($user, 'receive', $transfer);
             $receiving->record($transfer, $user->id, $receipt);
+        }, 5);
+
+        return response()->json(['success' => true]);
+    }
+
+    /**
+     * Close a rejected / short-received transfer: every outstanding line goes
+     * back to the source warehouse or is written off as transit loss. Needs
+     * transfer_edit and access to the source warehouse (whose stock it is).
+     */
+    public function resolve(Request $request, $id, TransferReceiving $receiving)
+    {
+        $user = $request->user('api');
+        $this->authorizeForUser($user, 'update', Transfer::class);
+        $resolution = $request->validate([
+            'request_id' => ['required', 'uuid'],
+            'version' => ['required', 'integer', 'min:0'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'lines' => ['present', 'array'],
+            'lines.*.detail_id' => ['required', 'integer', 'distinct'],
+            'lines.*.resolution' => ['required', Rule::in(['return', 'loss'])],
+        ]);
+
+        DB::transaction(function () use ($receiving, $resolution, $user, $id) {
+            $transfer = $this->lockedTransfer($id);
+            $this->authorizeWarehouse($user, $transfer->from_warehouse_id);
+            $receiving->resolve($transfer, $user->id, $resolution);
         }, 5);
 
         return response()->json(['success' => true]);

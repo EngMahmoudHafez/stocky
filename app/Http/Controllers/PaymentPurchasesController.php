@@ -244,10 +244,7 @@ class PaymentPurchasesController extends BaseController
 
                 if ($account) {
                     // Account exists, perform the update
-                    $account = Account::find($request['account_id']);
-                    $account->update([
-                        'balance' => $account->balance - $request['montant'],
-                    ]);
+                    Account::whereKey($request['account_id'])->decrement('balance', (float) $request['montant']);
                 }
 
                 $purchase->update([
@@ -306,10 +303,7 @@ class PaymentPurchasesController extends BaseController
 
             if ($account) {
                 // Account exists, perform the update
-                $account = Account::find($payment->account_id);
-                $account->update([
-                    'balance' => $account->balance + $payment->montant,
-                ]);
+                Account::whereKey($payment->account_id)->increment('balance', (float) $payment->montant);
             }
 
             $payment->update([
@@ -327,10 +321,7 @@ class PaymentPurchasesController extends BaseController
 
             if ($new_account) {
                 // Account exists, perform the update
-                $new_account = Account::find($request['account_id']);
-                $new_account->update([
-                    'balance' => $new_account->balance - $request['montant'],
-                ]);
+                Account::whereKey($request['account_id'])->decrement('balance', (float) $request['montant']);
             }
 
             $purchase->paid_amount = $new_total_paid;
@@ -380,10 +371,7 @@ class PaymentPurchasesController extends BaseController
 
             if ($account) {
                 // Account exists, perform the update
-                $account = Account::find($payment->account_id);
-                $account->update([
-                    'balance' => $account->balance + $payment->montant,
-                ]);
+                Account::whereKey($payment->account_id)->increment('balance', (float) $payment->montant);
             }
 
             $purchase->update([

@@ -18,6 +18,9 @@ use App\Models\Unit;
  * product/variant are summed, and rows are moved in (product, variant)
  * order so two documents never lock the same rows in opposite order.
  *
+ * Removing stock for a 'sale' respects online-store reservations (see
+ * StockService 'respect_reservations'); returns and reversals do not.
+ *
  * Must run inside the document's DB transaction.
  */
 final class SaleStock
@@ -46,6 +49,9 @@ final class SaleStock
             $moves[$key]['qty'] += $qty;
         }
         ksort($moves);
+        if ($sign < 0 && $documentType === 'sale') {
+            $options += ['respect_reservations' => true];
+        }
 
         foreach ($moves as $move) {
             $this->stock->move($warehouseId, $move['product'], $move['variant'], $sign * $move['qty'], $documentType, $documentId, $options);

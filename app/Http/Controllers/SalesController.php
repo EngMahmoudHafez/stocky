@@ -938,8 +938,8 @@ class SalesController extends BaseController
                         $card->delete();
                     }
                 }
-                if ($p->account_id && ($acct = \App\Models\Account::find($p->account_id))) {
-                    $acct->update(['balance' => $acct->balance - (float) $p->montant]);
+                if ($p->account_id) {
+                    \App\Models\Account::whereKey($p->account_id)->decrement('balance', (float) $p->montant);
                 }
                 $p->delete();
             }
@@ -1092,13 +1092,7 @@ class SalesController extends BaseController
                             }
                         }
 
-                        $account = Account::find($Payment_Sale->account_id);
-
-                        if ($account) {
-                            $account->update([
-                                'balance' => $account->balance - $Payment_Sale->montant,
-                            ]);
-                        }
+                        Account::whereKey($Payment_Sale->account_id)->decrement('balance', (float) $Payment_Sale->montant);
 
                         $Payment_Sale->delete();
                     }

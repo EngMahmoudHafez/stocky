@@ -552,13 +552,7 @@ class SalesReturnController extends BaseController
 
             foreach ($payments as $payment) {
 
-                $account = Account::find($payment->account_id);
-
-                if ($account) {
-                    $account->update([
-                        'balance' => $account->balance + $payment->montant,
-                    ]);
-                }
+                Account::whereKey($payment->account_id)->increment('balance', (float) $payment->montant);
 
             }
 
@@ -637,13 +631,7 @@ class SalesReturnController extends BaseController
 
                 foreach ($payments as $payment) {
 
-                    $account = Account::find($payment->account_id);
-
-                    if ($account) {
-                        $account->update([
-                            'balance' => $account->balance + $payment->montant,
-                        ]);
-                    }
+                    Account::whereKey($payment->account_id)->increment('balance', (float) $payment->montant);
 
                 }
                 // One model delete per refund (soft): each reverses its journal entry.

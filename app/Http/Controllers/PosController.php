@@ -37,6 +37,8 @@ use App\Services\LoyaltyException;
 use App\Services\LoyaltyService;
 use App\Services\SaleGuard;
 use App\Services\SaleStock;
+use App\Services\StockReservationService;
+use App\Services\StockService;
 use App\utils\helpers;
 use Carbon\Carbon;
 use DB;
@@ -1227,6 +1229,7 @@ class PosController extends BaseController
         }
 
         $detail_id = 0;
+        // Draft lines show the stock the sale may take (qte − online reservations, see showAvailableStock).
         foreach ($draft_sale_data['details'] as $detail) {
 
             // check if detail has sale_unit_id Or Null
@@ -1252,6 +1255,9 @@ class PosController extends BaseController
                     ->where('product_variant_id', $detail->product_variant_id)
                     ->where('warehouse_id', $draft_sale_data->warehouse_id)
                     ->first();
+                if ($item_product) {
+                    $this->showAvailableStock(collect([$item_product]), (int) $draft_sale_data->warehouse_id);
+                }
 
                 $productsVariants = ProductVariant::where('product_id', $detail->product_id)
                     ->where('id', $detail->product_variant_id)->first();
@@ -1273,6 +1279,9 @@ class PosController extends BaseController
                 $item_product = product_warehouse::where('product_id', $detail->product_id)
                     ->where('deleted_at', '=', null)->where('warehouse_id', $draft_sale_data->warehouse_id)
                     ->where('product_variant_id', '=', null)->first();
+                if ($item_product) {
+                    $this->showAvailableStock(collect([$item_product]), (int) $draft_sale_data->warehouse_id);
+                }
 
                 $item_product ? $data['del'] = 0 : $data['del'] = 1;
                 $data['product_variant_id'] = null;
@@ -1388,8 +1397,10 @@ class PosController extends BaseController
 
         $data = [];
 
+        // Eager-loaded / bulk-loaded below: the loop used to run two queries
+        // per stock row (variant lookup + lazy productVariant).
         $product_warehouse_query = product_warehouse::where('warehouse_id', $request->warehouse_id)
-            ->with('product', 'product.unitSale')
+            ->with('product', 'product.unitSale', 'productVariant')
             ->where('deleted_at', '=', null)
             ->where(function ($query) use ($request) {
                 return $query->whereHas('product', function ($q) {
@@ -1438,6 +1449,14 @@ class PosController extends BaseController
 
         $product_warehouse_data = $product_warehouse_query->get();
 
+        $this->showAvailableStock($product_warehouse_data, (int) $request->warehouse_id);
+
+        // Live (not soft-deleted) variants of the listed rows, one query.
+        $variantsById = ProductVariant::whereIn('id', $product_warehouse_data->pluck('product_variant_id')->filter()->unique()->values())
+            ->where('deleted_at', null)
+            ->get()
+            ->keyBy('id');
+
         // Multi-Pack Selling: preload active packs (one query) when the feature
         // is enabled, keyed per (product, variant) — "productId:variantId" with 0
         // for the no-variant scope. Empty map otherwise, so POS is unchanged.
@@ -1466,10 +1485,11 @@ class PosController extends BaseController
 
         foreach ($product_warehouse_data as $product_warehouse) {
             if ($product_warehouse->product_variant_id) {
-                $productsVariants = ProductVariant::where('product_id', $product_warehouse->product_id)
-                    ->where('id', $product_warehouse->product_variant_id)
-                    ->where('deleted_at', null)
-                    ->first();
+                $productsVariants = $variantsById->get($product_warehouse->product_variant_id);
+                if (! $productsVariants || (int) $productsVariants->product_id !== (int) $product_warehouse->product_id) {
+                    // Stock row of a deleted variant: used to crash the whole list.
+                    continue;
+                }
 
                 $item['product_variant_id'] = $product_warehouse->product_variant_id;
                 $item['Variant'] = '['.$productsVariants->name.']'.$product_warehouse['product']->name;
@@ -1697,13 +1717,19 @@ class PosController extends BaseController
 
         if (!empty($since)) {
             try {
-                $query->where('updated_at', '>', $since);
+                // `since` is our own ISO-8601 server_time ("…T10:09:55+00:00").
+                // Compared raw, MySQL applies the offset in the session time
+                // zone (or compares it as text) and same-day changes were
+                // missed. Compare in the app time zone the rows are written in;
+                // >= so a change in the same second as server_time is not lost.
+                $query->where('updated_at', '>=', Carbon::parse($since)->setTimezone(config('app.timezone'))->format('Y-m-d H:i:s'));
             } catch (\Throwable $e) {
                 // Ignore malformed since; fall through to full warehouse read.
             }
         }
 
         $rows = $query->get();
+        $this->showAvailableStock($rows, (int) $warehouseId);
         $data = [];
         foreach ($rows as $pw) {
             $formatted = $this->formatStockRow($pw);
@@ -1716,6 +1742,31 @@ class PosController extends BaseController
             'products' => $data,
             'server_time' => $serverTime,
         ]);
+    }
+
+    /**
+     * The POS shows what it may sell: qte − stock held by pending online
+     * orders in this warehouse (in memory only, nothing is saved). With
+     * overselling on, sales ignore reservations, so plain qte is shown.
+     * Creating / releasing a reservation touches product_warehouse.updated_at
+     * (StockReservationService), so get_products_pos_changes picks it up.
+     */
+    private function showAvailableStock($rows, int $warehouseId): void
+    {
+        if ($rows->isEmpty() || StockService::oversellingAllowed()) {
+            return;
+        }
+        $reserved = app(StockReservationService::class)
+            ->reservedMap([$warehouseId], $rows->pluck('product_id')->unique()->values()->all());
+        if (! $reserved) {
+            return;
+        }
+        foreach ($rows as $row) {
+            $held = $reserved[$row->product_id.':'.($row->product_variant_id ?? 'p')] ?? 0.0;
+            if ($held > 0) {
+                $row->qte = max(0.0, (float) $row->qte - $held);
+            }
+        }
     }
 
     // Shared helper: format a product_warehouse row for stock-only responses.
