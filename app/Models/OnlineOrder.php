@@ -108,13 +108,10 @@ class OnlineOrder extends Model
         });
     }
 
+    /** SO-YYYYMMDD-0001: a locked daily counter, so two checkouts never share a ref. */
     public static function generateRef(): string
     {
-        $prefix = 'SO-'.now()->format('Ymd').'-';
-        // Simple daily sequence based on max id seen today
-        $maxIdToday = static::whereDate('created_at', now()->toDateString())->max('id');
-        $seq = ($maxIdToday ? $maxIdToday + 1 : 1);
-
-        return $prefix.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+        return app(\App\Services\DocumentSequence::class)
+            ->prefixedRef('online_order:SO-'.now()->format('Ymd'), 'online_orders', 'SO-'.now()->format('Ymd'), 4, '-', 'ref');
     }
 }

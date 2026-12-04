@@ -33,6 +33,7 @@ use Carbon\Carbon;
 use DB;
 use GuzzleHttp\Client as Client_guzzle;
 use GuzzleHttp\Client as Client_termi;
+use App\Services\DocumentSequence;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
@@ -793,33 +794,12 @@ class PurchasesController extends BaseController
 
     public function getNumberOrder()
     {
-        // Get prefix from settings, fallback to 'PR' if not set
+        // Prefix from settings (fallback 'PR'); locked counter so two users
+        // never get the same number (document_sequences).
         $setting = \App\Models\Setting::where('deleted_at', '=', null)->first();
-        $prefix = !empty($setting->purchase_prefix) ? $setting->purchase_prefix : 'PR';
+        $prefix = ! empty($setting->purchase_prefix) ? $setting->purchase_prefix : 'PR';
 
-        // Get the last purchase with a reference that starts with the prefix
-        $last = DB::table('purchases')
-            ->where('Ref', 'like', $prefix.'_%')
-            ->latest('id')
-            ->first();
-
-        if ($last) {
-            $item = $last->Ref;
-            $nwMsg = explode('_', $item);
-            
-            // Ensure valid structure before processing
-            if (isset($nwMsg[1]) && is_numeric($nwMsg[1])) {
-                $inMsg = $nwMsg[1] + 1;
-                $code = $nwMsg[0].'_'.str_pad($inMsg, 4, '0', STR_PAD_LEFT);
-            } else {
-                $code = $prefix.'_0001'; // Fallback if reference is corrupted
-            }
-        } else {
-            $code = $prefix.'_0001';
-        }
-
-        return $code;
-
+        return app(DocumentSequence::class)->prefixedRef('purchase:'.$prefix, 'purchases', $prefix);
     }
 
     // -------------- purchase PDF -----------\\

@@ -401,16 +401,10 @@ class OnlineReturnService
         }
     }
 
+    /** Same locked series as the sale-return screen. */
     private function nextSaleReturnRef(): string
     {
-        $setting = \App\Models\Setting::whereNull('deleted_at')->first();
-        $prefix = ! empty($setting->sale_return_prefix) ? $setting->sale_return_prefix : 'RT';
-        $last = DB::table('sale_returns')->where('Ref', 'like', $prefix.'_%')->latest('id')->first();
-        $parts = $last ? explode('_', $last->Ref) : [];
-
-        return isset($parts[1]) && is_numeric($parts[1])
-            ? $parts[0].'_'.str_pad((string) ($parts[1] + 1), 4, '0', STR_PAD_LEFT)
-            : $prefix.'_0001';
+        return app(\App\Http\Controllers\SalesReturnController::class)->getNumberOrder();
     }
 
     public function reject(OnlineOrderReturn $return, $adminUserId, ?string $adminNote): OnlineOrderReturn

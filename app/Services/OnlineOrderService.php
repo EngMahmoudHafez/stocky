@@ -7,7 +7,6 @@ use App\Models\Product;
 use App\Models\product_warehouse;
 use App\Models\Sale;
 use App\Models\SaleDetail;
-use App\Models\Setting;
 use App\Models\Unit;
 use App\Models\Warehouse;
 use Illuminate\Support\Facades\Auth;
@@ -312,28 +311,15 @@ class OnlineOrderService
         return (int) DB::table('payment_methods')->insertGetId(['name' => $name, 'created_at' => now(), 'updated_at' => now()]);
     }
 
+    /** Same locked series as every other sale payment (INV/SL_…). */
     private function nextPaymentRef(): string
     {
-        $prefix = 'INV/SL';
-        $last = DB::table('payment_sales')->where('Ref', 'like', $prefix.'_%')->whereNull('deleted_at')->orderByDesc('id')->first();
-        $parts = $last ? explode('_', $last->Ref) : [];
-        $seq = isset($parts[1]) && is_numeric($parts[1]) ? ((int) $parts[1] + 1) : 1;
-
-        return $prefix.'_'.str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
+        return app(\App\Http\Controllers\PaymentSalesController::class)->getNumberOrder();
     }
 
+    /** Same locked series as POS / invoice sales: sales.Ref is unique. */
     private function nextSaleRef(): string
     {
-        $setting = Setting::whereNull('deleted_at')->first();
-        $prefix = ! empty($setting->sale_prefix) ? $setting->sale_prefix : 'SL';
-        $last = DB::table('sales')->where('Ref', 'like', $prefix.'_%')->latest('id')->first();
-        if (! $last) {
-            return $prefix.'_0001';
-        }
-        $parts = explode('_', $last->Ref);
-
-        return isset($parts[1]) && is_numeric($parts[1])
-            ? $parts[0].'_'.str_pad((string) ($parts[1] + 1), 4, '0', STR_PAD_LEFT)
-            : $prefix.'_0001';
+        return app(\App\Http\Controllers\SalesController::class)->getNumberOrder();
     }
 }
