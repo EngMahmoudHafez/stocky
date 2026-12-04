@@ -9,6 +9,7 @@ use App\Models\Subscription;
 use App\Models\Unit;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class GenerateSubscriptionInvoices extends Command
@@ -50,8 +51,11 @@ class GenerateSubscriptionInvoices extends Command
             if ($productWarehouse) {
                 $unit = Unit::find($subscription->unit_id);
                 $operatorValue = $unit ? $unit->operator_value : 1;
-                $productWarehouse->qte -= ($subscription->quantity / $operatorValue);
-                $productWarehouse->save();
+                // Locked + logged (stock_movements); a paid renewal is never refused for stock.
+                DB::transaction(fn () => app(\App\Services\StockService::class)->move((int) $subscription->warehouse_id,
+                    (int) $subscription->product_id, $productWarehouse->product_variant_id ? (int) $productWarehouse->product_variant_id : null,
+                    -($subscription->quantity / $operatorValue), 'subscription_invoice', (int) $invoice->id,
+                    ['allow_negative' => true, 'reason' => 'Subscription #'.$subscription->id]), 3);
             }
 
             // 4. Send SMS on successful charge

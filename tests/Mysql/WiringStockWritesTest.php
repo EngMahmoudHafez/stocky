@@ -55,6 +55,34 @@ class WiringStockWritesTest extends MysqlTestCase
         $this->assertSame(1, DB::table('stock_movements')->where('product_id', $item['product'])->count()); // nothing to move the 2nd time
     }
 
+    public function test_batch_corrections_and_write_offs_are_recorded_movements(): void
+    {
+        $this->signIn($this->owner(['manage_batches', 'writeoff_batches']));
+        $item = $this->stockedVariant($this->b['warehouse'], $this->b['unit'], 10);
+        $batch = DB::table('product_batches')->insertGetId(['product_id' => $item['product'], 'product_variant_id' => $item['variant'],
+            'warehouse_id' => $this->b['warehouse'], 'batch_no' => 'B-1', 'qty' => 10, 'status' => 'active']);
+
+        $this->putJson("/api/product_batches/{$batch}", ['batch_no' => 'B-1', 'qty' => 8])->assertOk();
+        $this->assertSame(8.0, $this->stockOf($item['product'], $item['variant'], $this->b['warehouse']));
+        $this->assertDatabaseHas('stock_movements', ['document_type' => 'product_batch', 'document_id' => $batch, 'quantity' => -2, 'quantity_after' => 8]);
+
+        $this->deleteJson("/api/product_batches/{$batch}")->assertOk();
+        $this->assertSame(0.0, $this->stockOf($item['product'], $item['variant'], $this->b['warehouse']));
+        $this->assertSame(2, DB::table('stock_movements')->where('document_type', 'product_batch')->count());
+    }
+
+    public function test_service_job_parts_move_through_the_stock_ledger(): void
+    {
+        $item = $this->stockedVariant($this->b['warehouse'], $this->b['unit'], 1);
+        $move = new \ReflectionMethod(\App\Http\Controllers\ServiceJobController::class, 'applyStockDelta');
+        $controller = app(\App\Http\Controllers\ServiceJobController::class);
+
+        $move->invoke($controller, $this->b['warehouse'], $item['product'], $item['variant'], -3.0, 55);
+
+        $this->assertSame(-2.0, $this->stockOf($item['product'], $item['variant'], $this->b['warehouse'])); // allowed, as before
+        $this->assertDatabaseHas('stock_movements', ['document_type' => 'service_job', 'document_id' => 55, 'quantity' => -3, 'quantity_after' => -2]);
+    }
+
     public function test_shopify_stock_pull_is_a_recorded_movement(): void
     {
         $item = $this->stockedVariant($this->b['warehouse'], $this->b['unit'], 10);

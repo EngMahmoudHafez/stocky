@@ -391,10 +391,12 @@ class ProductBatchController extends BaseController
         } else {
             $q->whereNull('product_variant_id');
         }
-        $row = $q->first();
-        if ($row) {
-            $row->qte = (float) $row->qte + $delta;
-            $row->save();
+        if ($q->exists()) {
+            // Locked + logged (stock_movements); a batch correction may take the
+            // warehouse below zero, as it always could.
+            DB::transaction(fn () => app(\App\Services\StockService::class)->move((int) $batch->warehouse_id, (int) $batch->product_id,
+                $batch->product_variant_id ? (int) $batch->product_variant_id : null, $delta, 'product_batch', (int) $batch->id,
+                ['allow_negative' => true, 'reason' => 'Batch '.$batch->batch_no]), 3);
         }
     }
 
