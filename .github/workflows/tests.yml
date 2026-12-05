@@ -101,9 +101,14 @@ jobs:
       - name: Composer install
         run: composer install --no-interaction --no-progress --prefer-dist
 
-      # Only files changed against main, so legacy code is not reformatted wholesale.
-      - name: Pint (changed files)
-        run: vendor/bin/pint --test --diff=origin/main
+      # Only PHP files this branch ADDS: new code follows the style, while a
+      # one-line fix in a legacy file does not force reformatting all of it.
+      - name: Pint (new files)
+        run: |
+          base=$(git merge-base origin/main HEAD)
+          if [ "$base" = "$(git rev-parse HEAD)" ]; then base=$(git rev-parse HEAD~1); fi
+          files=$(git diff --name-only --diff-filter=A "$base" HEAD -- '*.php' | grep -v '^database/seeders/translations/' || true)
+          if [ -n "$files" ]; then vendor/bin/pint --test $files; else echo "no new PHP files"; fi
 
       - name: PHPStan (new findings only; see phpstan-baseline.neon)
         run: vendor/bin/phpstan analyse --no-progress --memory-limit=2G

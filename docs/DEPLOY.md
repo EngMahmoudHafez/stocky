@@ -97,7 +97,7 @@ DRY_RUN=1 bash scripts/deploy.sh git
 | --- | --- |
 | اختبارات PHP (SQLite) | `php artisan test` |
 | اختبارات PHP (MySQL) | `DB_DATABASE=stocky_testing php -d memory_limit=1G vendor/bin/phpunit -c phpunit.mysql.xml` |
-| تنسيق PHP (الملفات المتغيرة بس) | `php vendor/bin/pint --test --diff=main` |
+| تنسيق PHP (الملفات الجديدة بس) | `php vendor/bin/pint --test <الملفات>` |
 | تحليل PHP | `php vendor/bin/phpstan analyse --memory-limit=2G` |
 | فحص الواجهة | `npm run lint` |
 | اختبارات نقطة البيع في المتصفح | `npm run test:e2e` |
