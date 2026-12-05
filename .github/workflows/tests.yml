@@ -33,6 +33,10 @@ jobs:
       DB_PORT: 3306
       DB_USERNAME: root
       DB_PASSWORD: root
+      # Requests in tests come to 127.0.0.1. With the .env.example base domain
+      # (localhost) the SaaS middleware treats that as a custom tenant domain
+      # and looks it up in the central database, which CI does not have.
+      SAAS_BASE_DOMAIN: 127.0.0.1
 
     steps:
       - uses: actions/checkout@v4
@@ -145,6 +149,10 @@ jobs:
       DB_USERNAME: root
       DB_PASSWORD: root
       E2E_DB: stocky_e2e
+      # Requests in tests come to 127.0.0.1. With the .env.example base domain
+      # (localhost) the SaaS middleware treats that as a custom tenant domain
+      # and looks it up in the central database, which CI does not have.
+      SAAS_BASE_DOMAIN: 127.0.0.1
 
     steps:
       - uses: actions/checkout@v4
