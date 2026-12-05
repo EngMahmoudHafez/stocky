@@ -1,23 +1,23 @@
 <template>
-  <div class="pos-scope">
-  <div class="pos-codecanyon" style="display: flex; flex-direction: column; height: 100vh; height: 100dvh; background: #f7f7fb; color: #1f1f2c; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden;">
+  <div class="pos-scope" :class="{ 'pos-dark': posUi.dark }" :style="posThemeStyle">
+  <div class="pos-codecanyon" style="display: flex; flex-direction: column; height: 100vh; height: 100dvh; background: var(--pos-bg); color: var(--pos-text); font-family: 'Inter', 'Cairo', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden;">
 
     <!-- ============================================================
          TOP TOOLBAR (desktop / tablet)
          ============================================================ -->
-    <nav v-if="productsReady" class="pos-shell-header" style="display: flex; align-items: center; gap: 8px; padding: 0 16px; flex-shrink: 0; flex-grow: 0; border-bottom: 1px solid #e6e6ec; background: #ffffff;">
+    <nav v-if="productsReady" class="pos-shell-header" style="display: flex; align-items: center; gap: 8px; padding: 0 16px; flex-shrink: 0; flex-grow: 0; border-bottom: 1px solid var(--pos-border-soft); background: var(--pos-surface); box-shadow: var(--pos-shadow); position: relative; z-index: 6;">
 
       <!-- Brand block (28x28 logo only on mobile; register info follows as a sibling) -->
-      <div class="pos-shell-brand-block" style="display: flex; align-items: center; gap: 10px; padding-right: 12px; border-right: 1px solid #e6e6ec; height: 32px;">
-        <div style="width: 28px; height: 28px; border-radius: 8px; background: transparent; display: grid; place-items: center; color: #1f1f2c; font-weight: 700; font-size: 13px; font-family: 'JetBrains Mono', monospace; overflow: hidden; flex-shrink: 0;">
-          <img v-if="currentUser && currentUser.logo" :src="'/images/'+currentUser.logo" alt="logo" style="width: 100%; height: 100%; object-fit: cover;" />
+      <div class="pos-shell-brand-block" style="display: flex; align-items: center; gap: 10px; padding-inline-end: 14px; border-inline-end: 1px solid var(--pos-border-soft); height: 36px;">
+        <div class="pos-brand-logo" :class="{ 'is-fallback': !(currentUser && currentUser.logo) }" style="width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; font-size: 15px; overflow: hidden; flex-shrink: 0;">
+          <img v-if="currentUser && currentUser.logo" :src="'/images/'+currentUser.logo" alt="logo" style="width: 100%; height: 100%; object-fit: contain;" />
           <span v-else>{{ (currentUser && currentUser.company) ? (currentUser.company[0] || 'P') : 'P' }}</span>
         </div>
       </div>
 
       <!-- Register status (text + OPEN/CLOSED pill) — sibling so it can wrap on its own row on mobile -->
       <div v-if="registerEnabled" class="pos-shell-register-status" style="display: inline-flex; align-items: center; gap: 10px;">
-        <div style="font-size: 13px; font-weight: 600; color: #1f1f2c; white-space: nowrap;">
+        <div style="font-size: 13px; font-weight: 600; color: var(--pos-text); white-space: nowrap;">
           {{ $i18n.locale === 'ar' ? 'الوردية' : 'Register' }}<span v-if="currentRegister && currentRegister.id"> #{{ currentRegister.id }}</span>
         </div>
         <button
@@ -25,9 +25,10 @@
           type="button"
           @click="$router.push('/cashier-treasury')"
           :title="(currentRegister && currentRegister.status === 'open') ? $t('Close Register') : $t('Open Register')"
-          style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; font-family: inherit; text-transform: uppercase; cursor: pointer; border: 0;"
-          :style="{ background: (currentRegister && currentRegister.status === 'open') ? '#eaf7ef' : '#fdecec', color: (currentRegister && currentRegister.status === 'open') ? '#1e7a44' : '#a83232' }">
-          <span style="width: 6px; height: 6px; border-radius: 99px; background: currentColor;"></span>
+          class="pos-shift-chip"
+          style="display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 99px; font-size: 12px; font-weight: 600; font-family: inherit; cursor: pointer; border: 1px solid transparent;"
+          :style="{ background: (currentRegister && currentRegister.status === 'open') ? 'var(--pos-success-soft)' : 'var(--pos-danger-soft)', color: (currentRegister && currentRegister.status === 'open') ? 'var(--pos-success-strong)' : 'var(--pos-danger-strong)', borderColor: (currentRegister && currentRegister.status === 'open') ? 'rgba(var(--pos-success-rgb), 0.28)' : 'var(--pos-danger-border)' }">
+          <span style="width: 7px; height: 7px; border-radius: 99px; background: currentColor; box-shadow: 0 0 0 3px rgba(255,255,255,0.6);"></span>
           <span v-if="currentRegister && currentRegister.status === 'open'">{{ $i18n.locale === 'ar' ? 'مفتوحة' : 'Open' }}</span>
           <span v-else>{{ $i18n.locale === 'ar' ? 'مقفولة' : 'Closed' }}</span>
         </button>
@@ -142,21 +143,21 @@
         v-if="isQuickAddCustomerEnabled && isOnline"
         @click="Quick_Add_Client"
         :title="$t('Quick_Add_Customer')"
-        class="pos-shell-icon-btn"
-        style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid #ece9fb; background: #f5f3fd; color: #6f53d9; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; transition: all 120ms ease;">
+        class="pos-shell-icon-btn pos-shell-quickadd-btn"
+        style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--pos-primary-soft-2); background: var(--pos-primary-soft); color: var(--pos-primary); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; transition: all 120ms ease;">
         <lucide-icon name="user-plus" style="font-size: 15px;" />
       </button>
 
       <!-- Vertical divider (matches POS.html separator before icon cluster) -->
-      <div style="width: 1px; height: 24px; background: #e6e6ec; margin: 0 4px;"></div>
+      <div style="width: 1px; height: 24px; background: var(--pos-border); margin: 0 4px;"></div>
 
       <!-- Today's sales -->
       <button
         v-if="isOnline"
         @click="get_today_sales"
         :title="$t('Today_Sales')"
-        class="pos-shell-icon-btn"
-        style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid #e6e6ec; background: #ffffff; color: #54546a; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; transition: all 120ms ease;">
+        class="pos-shell-icon-btn pos-shell-today-btn"
+        style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--pos-border); background: var(--pos-surface); color: var(--pos-text-2); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; transition: all 120ms ease;">
         <lucide-icon name="receipt" style="font-size: 15px;" />
       </button>
 
@@ -166,7 +167,7 @@
         @click="openReturnModal"
         :title="$t('POS_Return') || 'Product Return'"
         class="pos-shell-icon-btn pos-shell-return-btn"
-        style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid #e6e6ec; background: #ffffff; color: #54546a; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; transition: all 120ms ease;">
+        style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--pos-border); background: var(--pos-surface); color: var(--pos-text-2); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; transition: all 120ms ease;">
         <lucide-icon name="undo" style="font-size: 15px;" />
       </button>
 
@@ -175,8 +176,8 @@
         v-if="isOnline && currentUserPermissions && currentUserPermissions.includes('Sale_Returns_add')"
         @click="openExchangeModal"
         :title="$t('POS_Exchange') || 'Exchange'"
-        class="pos-shell-icon-btn"
-        :style="{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid ' + (exchange ? '#6f53d9' : '#e6e6ec'), background: exchange ? '#f5f3fd' : '#ffffff', color: exchange ? '#6f53d9' : '#54546a', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, cursor: 'pointer' }">
+        class="pos-shell-icon-btn pos-shell-exchange-btn"
+        :style="{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid ' + (exchange ? 'var(--pos-primary)' : 'var(--pos-border)'), background: exchange ? 'var(--pos-primary-soft)' : 'var(--pos-surface)', color: exchange ? 'var(--pos-primary)' : 'var(--pos-text-2)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, cursor: 'pointer' }">
         <lucide-icon name="repeat" style="font-size: 15px;" />
       </button>
 
@@ -185,10 +186,10 @@
         v-if="!isOnline || offlineSalesCount > 0"
         @click="syncOfflineSales"
         :title="offlineStatusTitle"
-        class="pos-shell-icon-btn"
-        :style="{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid ' + (!isOnline ? '#fecaca' : '#e6e6ec'), background: !isOnline ? '#fef2f2' : '#ffffff', color: !isOnline ? '#a83232' : '#54546a', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, cursor: 'pointer', position: 'relative' }">
+        class="pos-shell-icon-btn pos-shell-sync-btn"
+        :style="{ width: '32px', height: '32px', borderRadius: '8px', border: '1px solid ' + (!isOnline ? 'var(--pos-danger-border)' : 'var(--pos-border)'), background: !isOnline ? 'var(--pos-danger-soft)' : 'var(--pos-surface)', color: !isOnline ? 'var(--pos-danger-strong)' : 'var(--pos-text-2)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0, cursor: 'pointer', position: 'relative' }">
         <lucide-icon name="cloud" style="font-size: 15px;" />
-        <span v-if="offlineSalesCount > 0" style="position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; background: #d64545; color: #fff; font-size: 10px; font-weight: 700; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace;">{{ offlineSalesCount }}</span>
+        <span v-if="offlineSalesCount > 0" style="position: absolute; top: -4px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px; background: var(--pos-danger); color: #fff; font-size: 10px; font-weight: 700; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; font-family: var(--pos-font-num);">{{ offlineSalesCount }}</span>
       </button>
 
       <!-- POS settings -->
@@ -197,7 +198,7 @@
         type="button"
         :title="$t('Pos_Settings')"
         class="pos-shell-icon-btn pos-shell-settings-btn"
-        style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid #e6e6ec; background: #ffffff; color: #54546a; display: inline-flex; align-items: center; justify-content: center; padding: 0;"
+        style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--pos-border); background: var(--pos-surface); color: var(--pos-text-2); display: inline-flex; align-items: center; justify-content: center; padding: 0;"
         @click="open_pos_settings_modal">
         <lucide-icon name="settings" style="font-size: 15px;" />
       </button>
@@ -211,12 +212,12 @@
         menu-class="pos-shell-dropdown-menu"
         no-caret variant="link">
         <template #button-content>
-          <span :title="$t('Languages') || 'Languages'" style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid #e6e6ec; background: #ffffff; color: #54546a; display: inline-flex; align-items: center; justify-content: center;">
+          <span class="pos-shell-dd-icon" :title="$t('Languages') || 'Languages'" style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--pos-border); background: var(--pos-surface); color: var(--pos-text-2); display: inline-flex; align-items: center; justify-content: center;">
             <lucide-icon name="globe" style="font-size: 15px;" />
           </span>
         </template>
         <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; padding: 8px; min-width: 220px;">
-          <button v-for="lang in languages_available" :key="lang.locale" @click="SetLocal(lang.locale)" style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: transparent; border: 0; border-radius: 6px; cursor: pointer; color: #1f1f2c; font-size: 12px; text-align: left;">
+          <button v-for="lang in languages_available" :key="lang.locale" @click="SetLocal(lang.locale)" style="display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: transparent; border: 0; border-radius: 6px; cursor: pointer; color: var(--pos-text); font-size: 13px; text-align: start;">
             <img :src="`/flags/${lang.flag}`" :alt="lang.name" style="width: 18px; height: 18px; border-radius: 99px; object-fit: cover;" />
             <span>{{ lang.name }}</span>
           </button>
@@ -231,7 +232,7 @@
         menu-class="pos-shell-dropdown-menu"
         no-caret variant="link">
         <template #button-content>
-          <span :title="$t('Display')" style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid #e6e6ec; background: #ffffff; color: #54546a; display: inline-flex; align-items: center; justify-content: center;">
+          <span class="pos-shell-dd-icon" :title="$t('Display')" style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--pos-border); background: var(--pos-surface); color: var(--pos-text-2); display: inline-flex; align-items: center; justify-content: center;">
             <lucide-icon name="monitor" style="font-size: 15px;" />
           </span>
         </template>
@@ -241,7 +242,7 @@
             :key="opt.value"
             type="button"
             @click="onCustomerDisplayScreenChange(opt.value)"
-            :style="{ display: 'block', width: '100%', textAlign: 'left', padding: '6px 10px', fontSize: '12px', borderRadius: '6px', background: customer_display_screen_id === opt.value ? '#f5f3fd' : 'transparent', color: customer_display_screen_id === opt.value ? '#6f53d9' : '#1f1f2c', border: 0, cursor: 'pointer' }">
+            :style="{ display: 'block', width: '100%', textAlign: 'start', padding: '8px 10px', fontSize: '13px', borderRadius: '8px', background: customer_display_screen_id === opt.value ? 'var(--pos-primary-soft)' : 'transparent', color: customer_display_screen_id === opt.value ? 'var(--pos-primary)' : 'var(--pos-text)', border: 0, cursor: 'pointer' }">
             {{ opt.label }}
           </button>
         </div>
@@ -252,7 +253,7 @@
         @click="openCalculator"
         :title="$t('Calculator') || 'Calculator'"
         class="pos-shell-icon-btn pos-shell-calc-btn"
-        style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid #e6e6ec; background: #ffffff; color: #54546a; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; transition: all 120ms ease;">
+        style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--pos-border); background: var(--pos-surface); color: var(--pos-text-2); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; transition: all 120ms ease;">
         <lucide-icon name="calculator" style="font-size: 15px;" />
       </button>
 
@@ -260,32 +261,32 @@
       <button
         @click="handleFullScreen"
         :title="$t('Fullscreen')"
-        class="pos-shell-icon-btn"
-        style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid #e6e6ec; background: #ffffff; color: #54546a; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;">
+        class="pos-shell-icon-btn pos-shell-fullscreen-btn"
+        style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--pos-border); background: var(--pos-surface); color: var(--pos-text-2); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer;">
         <lucide-icon name="maximize" style="font-size: 15px;" />
       </button>
 
       <!-- Vertical divider -->
-      <div style="width: 1px; height: 24px; background: #e6e6ec; margin: 0 4px;"></div>
+      <div style="width: 1px; height: 24px; background: var(--pos-border); margin: 0 4px;"></div>
 
       <!-- User dropdown -->
       <div class="pos-shell-user-dd-wrapper" style="display: inline-flex;">
         <b-dropdown id="user-dd" right toggle-class="dropdown-toggle-no-caret p-0 bg-transparent border-0" no-caret variant="link">
           <template #button-content>
             <img v-if="currentUser && currentUser.avatar" :src="'/images/avatar/'+currentUser.avatar" alt="avatar" style="width: 32px; height: 32px; border-radius: 99px; object-fit: cover; display: block;" />
-            <div v-else style="width: 32px; height: 32px; border-radius: 99px; background: linear-gradient(135deg, #6f53d9, #b65cd6); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600;">{{ currentUser && currentUser.name ? currentUser.name.charAt(0).toUpperCase() : 'U' }}</div>
+            <div v-else style="width: 32px; height: 32px; border-radius: 99px; background: linear-gradient(135deg, var(--pos-primary), var(--pos-accent)); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600;">{{ currentUser && currentUser.name ? currentUser.name.charAt(0).toUpperCase() : 'U' }}</div>
           </template>
           <div style="padding: 6px; min-width: 200px;">
-            <div style="padding: 8px 10px; font-size: 12px; color: #8d8da0; display: flex; align-items: center; gap: 6px;">
+            <div style="padding: 8px 10px; font-size: 12px; color: var(--pos-text-3); display: flex; align-items: center; gap: 6px;">
               <lucide-icon name="lock" />
               <span>{{ currentUser && (currentUser.username || currentUser.name) }}</span>
             </div>
-            <router-link to="/profile" style="display: block; padding: 8px 10px; font-size: 13px; color: #1f1f2c; border-radius: 6px; text-decoration: none;">{{$t('profil')}}</router-link>
+            <router-link to="/profile" style="display: block; padding: 8px 10px; font-size: 13px; color: var(--pos-text); border-radius: 6px; text-decoration: none;">{{$t('profil')}}</router-link>
             <router-link
               v-if="currentUserPermissions && currentUserPermissions.includes('setting_system')"
               to="/settings/system"
-              style="display: block; padding: 8px 10px; font-size: 13px; color: #1f1f2c; border-radius: 6px; text-decoration: none;">{{$t('Settings')}}</router-link>
-            <a href="#" @click.prevent="logoutUser" style="display: block; padding: 8px 10px; font-size: 13px; color: #d64545; border-radius: 6px; text-decoration: none;">{{$t('logout')}}</a>
+              style="display: block; padding: 8px 10px; font-size: 13px; color: var(--pos-text); border-radius: 6px; text-decoration: none;">{{$t('Settings')}}</router-link>
+            <a href="#" @click.prevent="logoutUser" style="display: block; padding: 8px 10px; font-size: 13px; color: var(--pos-danger); border-radius: 6px; text-decoration: none;">{{$t('logout')}}</a>
           </div>
         </b-dropdown>
       </div>
@@ -294,10 +295,10 @@
     <!-- ============================================================
          GATE LOADER
          ============================================================ -->
-    <div v-else style="flex: 1; display: grid; place-items: center; background: #f7f7fb;">
+    <div v-else style="flex: 1; display: grid; place-items: center; background: var(--pos-bg);">
       <div style="text-align: center;">
         <div class="spinner lg spinner-primary"></div>
-        <div style="margin-top: 8px; color: #54546a; font-size: 13px;">{{ $t('Loading') }}...</div>
+        <div style="margin-top: 8px; color: var(--pos-text-2); font-size: 13px;">{{ $t('Loading') }}...</div>
       </div>
     </div>
 
@@ -307,11 +308,11 @@
     <div v-if="productsReady" class="pos-shell-main" style="flex: 1 1 auto; display: flex; flex-direction: row; align-items: stretch; min-height: 0; overflow: hidden;">
 
       <!-- ============ CART (LEFT) ============ -->
-      <aside class="pos-shell-cart-aside" style="display: grid; grid-template-rows: 1fr auto; border-right: 1px solid #e6e6ec; background: #ffffff; min-height: 0; overflow: hidden;">
+      <aside class="pos-shell-cart-aside" style="display: grid; grid-template-rows: 1fr auto; border-inline-end: 1px solid var(--pos-border-soft); background: var(--pos-surface); min-height: 0; overflow: hidden;">
 
         <!-- Mobile-only cart header (visual label, matches mockup) -->
         <div class="pos-shell-mobile-cart-header">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 16px; height: 16px; color: #6f53d9;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width: 16px; height: 16px; color: var(--pos-primary);">
             <circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6h9.7a2 2 0 0 0 2-1.6L23 6H6"/>
           </svg>
           <span class="pos-shell-mobile-cart-title">{{ $t('pos.Cart') || 'Cart' }} ({{ details.length }} {{ $t('pos.items') || 'items' }})</span>
@@ -354,31 +355,33 @@
           </div>
 
           <!-- Phase 4 – W2-A: exchange in progress -->
-          <div v-if="exchange" class="pos-exchange-banner" style="margin: 6px 0 8px; padding: 10px 12px; border: 1px solid #d9d0f7; background: #f5f3fd; border-radius: 10px; font-size: 12px; color: #1f1f2c;">
+          <div v-if="exchange" class="pos-exchange-banner" style="margin: 6px 0 10px; padding: 12px 14px; border: 1px solid var(--pos-accent); background: var(--pos-accent-soft); border-radius: var(--pos-radius); font-size: 13px; color: var(--pos-text);">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
               <strong>{{ $t('Exchange_banner') }} {{ exchange.sale_ref }}</strong>
-              <button type="button" @click="cancelExchange" style="height: 24px; padding: 0 8px; border: 1px solid #d9d0f7; background: #fff; border-radius: 6px; font-size: 11px; cursor: pointer;">{{ $t('Exchange_cancel') }}</button>
+              <button type="button" @click="cancelExchange" style="height: 28px; padding: 0 10px; border: 1px solid var(--pos-border); background: var(--pos-surface); color: var(--pos-text); border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;">{{ $t('Exchange_cancel') }}</button>
             </div>
-            <div style="color: #54546a; margin-top: 4px;">
+            <div style="color: var(--pos-text-2); margin-top: 4px;">
               <span v-for="(r, ri) in exchange.returned_names" :key="'exn-' + ri">{{ r.name }} × {{ r.quantity }}<span v-if="ri < exchange.returned_names.length - 1">، </span></span>
             </div>
             <div style="display: flex; justify-content: space-between; margin-top: 4px;">
               <span>{{ $t('Exchange_returned_value') }}</span>
-              <span style="font-family: 'JetBrains Mono', monospace;">−{{ formatPriceWithCurrentCurrency(exchange.return_total, 2) }}</span>
+              <span style="font-family: var(--pos-font-num);">−{{ formatPriceWithCurrentCurrency(exchange.return_total, 2) }}</span>
             </div>
             <div style="display: flex; justify-content: space-between; font-weight: 700;">
               <span>{{ exchangeDifference > 0 ? $t('Exchange_customer_pays') : (exchangeDifference < 0 ? $t('Exchange_shop_refunds') : $t('Exchange_even')) }}</span>
-              <span style="font-family: 'JetBrains Mono', monospace;">{{ formatPriceWithCurrentCurrency(Math.abs(exchangeDifference), 2) }}</span>
+              <span style="font-family: var(--pos-font-num);">{{ formatPriceWithCurrentCurrency(Math.abs(exchangeDifference), 2) }}</span>
             </div>
           </div>
 
           <!-- Empty state — cart icon + 2-line copy (matches POS.html) -->
-          <div v-if="details.length === 0" style="padding: 32px 16px; text-align: center; color: #8d8da0;">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="width: 32px; height: 32px; opacity: 0.3; margin: 0 auto 8px;">
-              <path d="M3 4h2l2 9h9l1.5-6H6"/><circle cx="8" cy="16.5" r="1"/><circle cx="15" cy="16.5" r="1"/>
-            </svg>
-            <div style="font-size: 13px; font-weight: 500; margin-bottom: 4px; color: #54546a;">{{ $t('pos.No_items_added') || 'Cart is empty' }}</div>
-            <div style="font-size: 11px; color: #8d8da0;">{{ $t('pos.Select_products_from_right_panel') || 'Scan or click a product to begin' }}</div>
+          <div v-if="details.length === 0" class="pos-empty-state" style="padding: 48px 16px; text-align: center; color: var(--pos-text-3);">
+            <span class="pos-empty-state-icon">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="width: 28px; height: 28px;">
+                <path d="M3 4h2l2 9h9l1.5-6H6"/><circle cx="8" cy="16.5" r="1"/><circle cx="15" cy="16.5" r="1"/>
+              </svg>
+            </span>
+            <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px; color: var(--pos-text);">{{ $t('pos.No_items_added') || 'Cart is empty' }}</div>
+            <div style="font-size: 12px; color: var(--pos-text-3);">{{ $t('pos.Select_products_from_right_panel') || 'Scan or click a product to begin' }}</div>
           </div>
 
           <!-- Cart items list — 3-col grid: thumb | details | actions/total -->
@@ -387,24 +390,25 @@
               v-for="(item, index) in details"
               :key="item.detail_id != null ? 'd' + item.detail_id : 'i' + index"
               class="pos-shell-cart-row"
-              style="display: grid; grid-template-columns: 32px 1fr auto; gap: 8px; padding: 6px 8px; border-radius: 8px; margin-bottom: 2px; transition: background 120ms ease;">
+              style="display: grid; transition: background 120ms ease, border-color 120ms ease;">
 
               <!-- Thumb: product image when available + setting on, else initials swatch.
                    Mirrors the product-card behaviour at the grid above so the
                    cart row reuses the same image source / fallback rules. -->
               <div
-                style="width: 32px; height: 32px; border-radius: 6px; align-self: center; display: grid; place-items: center; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 10px; color: rgba(31,31,44,0.55); letter-spacing: 0.02em; text-transform: uppercase;"
+                class="pos-cart-thumb"
+                style="align-self: center; display: grid; place-items: center; font-weight: 700; color: rgba(var(--pos-ink-rgb), 0.55); letter-spacing: 0.02em; text-transform: uppercase;"
                 :style="{
                   background: (pos_settings.show_product_images && item.image)
                     ? '#ffffff'
-                    : 'repeating-linear-gradient(135deg, #ece9fb, #ece9fb 6px, #f5f3fd 6px, #f5f3fd 12px)',
+                    : 'var(--pos-primary-soft)',
                   backgroundImage: (pos_settings.show_product_images && item.image)
                     ? 'url(' + resolveProductImage(item.image) + ')'
                     : null,
                   backgroundRepeat: 'no-repeat',
                   backgroundPosition: 'center',
                   backgroundSize: 'contain',
-                  border: (pos_settings.show_product_images && item.image) ? '1px solid #e6e6ec' : '0'
+                  border: (pos_settings.show_product_images && item.image) ? '1px solid var(--pos-border)' : '0'
                 }">
                 <span v-if="!(pos_settings.show_product_images && item.image)">
                   {{ (String(item.name || '').replace(/^\[[^\]]*\]\s*/, '') || 'P').split(/[ ·]/).filter(Boolean).slice(0,2).map(w => w[0]).join('') }}
@@ -419,28 +423,28 @@
                    column reads top-to-bottom as title / subtitle / controls. -->
               <div style="min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px;">
                 <!-- Name -->
-                <div style="font-size: 13px; font-weight: 600; color: #1f1f2c; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ item.name }}</div>
+                <div class="pos-cart-name" :title="item.name">{{ item.name }}</div>
 
                 <!-- SKU subtitle -->
-                <div v-if="item.code" style="font-size: 10px; color: #8d8da0; font-family: 'JetBrains Mono', monospace; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">SKU · {{ item.code }}</div>
+                <div v-if="item.code" class="pos-cart-sku">SKU · {{ item.code }}</div>
 
                 <!-- Controls row: qty stepper + unit price + price-type -->
-                <div style="display: flex; align-items: center; gap: 8px; margin-top: 2px;">
+                <div class="pos-cart-controls" style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
                   <!-- qty stepper -->
-                  <div style="display: inline-flex; align-items: center; border: 1px solid #e6e6ec; border-radius: 5px; height: 24px; background: #ffffff; flex-shrink: 0;">
-                    <button @click="decrement(item, item.detail_id)" :title="$t('pos.Decrease')" style="width: 22px; height: 22px; background: transparent; border: 0; color: #54546a; font-size: 14px; cursor: pointer; padding: 0;">−</button>
-                    <input v-model.number="item.quantity" type="text" inputmode="decimal" @focus="$event.target.select()" @change="Verified_Qty(item, item.detail_id)" @keydown.enter.prevent="$event.target.blur(); focusCatalogSearch()" style="width: 32px; height: 100%; border: 0; text-align: center; font-size: 12px; font-family: 'JetBrains Mono', monospace; background: transparent; color: #1f1f2c; outline: none; padding: 0;" />
-                    <button @click="increment(item.detail_id)" :title="$t('pos.Increase')" style="width: 22px; height: 22px; background: transparent; border: 0; color: #54546a; font-size: 14px; cursor: pointer; padding: 0;">+</button>
+                  <div class="pos-qty-stepper">
+                    <button class="pos-qty-btn" @click="decrement(item, item.detail_id)" :title="$t('pos.Decrease')" :aria-label="$t('pos.Decrease')">−</button>
+                    <input class="pos-qty-input" v-model.number="item.quantity" type="text" inputmode="decimal" @focus="$event.target.select()" @change="Verified_Qty(item, item.detail_id)" @keydown.enter.prevent="$event.target.blur(); focusCatalogSearch()" />
+                    <button class="pos-qty-btn" @click="increment(item.detail_id)" :title="$t('pos.Increase')" :aria-label="$t('pos.Increase')">+</button>
                   </div>
                   <!-- × unit price (darker + larger so the per-unit math reads at a glance) -->
-                  <span style="font-size: 12px; color: #54546a; font-weight: 500; font-family: 'JetBrains Mono', monospace; white-space: nowrap;">× {{ formatPriceWithCurrentCurrency(item.Total_price, 2) }}</span>
+                  <span class="pos-cart-unit">× {{ formatPriceWithCurrentCurrency(item.Total_price, 2) }}</span>
                   <!-- Price type (sized to match qty stepper, dark text instead of muted) -->
-                  <select v-model="item.price_type" @change="onChangePriceType(item)" style="height: 24px; padding: 0 6px; font-size: 11px; font-weight: 500; border: 1px solid #d8d8e0; border-radius: 5px; background: #ffffff; color: #1f1f2c; outline: none; cursor: pointer; flex-shrink: 0;">
+                  <select class="pos-cart-select" v-model="item.price_type" @change="onChangePriceType(item)">
                     <option value="retail">{{ $t('Retail Price') }}</option>
                     <option value="wholesale">{{ $t('Wholesale Price') }}</option>
                   </select>
                   <!-- Multi-Pack Selling: per-line pack picker (only when packs exist) -->
-                  <select v-if="item.packs && item.packs.length" v-model="item.product_pack_id" @change="onChangePack(item)" :title="$t('Pack')" style="height: 24px; padding: 0 6px; font-size: 11px; font-weight: 500; border: 1px solid #d8d8e0; border-radius: 5px; background: #ffffff; color: #1f1f2c; outline: none; cursor: pointer; flex-shrink: 0;">
+                  <select class="pos-cart-select" v-if="item.packs && item.packs.length" v-model="item.product_pack_id" @change="onChangePack(item)" :title="$t('Pack')">
                     <option v-for="pack in item.packs" :key="'pk-'+item.detail_id+'-'+pack.id" :value="pack.id" :disabled="!isOversellingAllowed && item.product_type !== 'is_service' && Number(pack.multiplier) > 1 && Number(pack.multiplier) > Number(item.current)">{{ pack.name }} (×{{ pack.multiplier }})<template v-if="!isOversellingAllowed && item.product_type !== 'is_service' && Number(pack.multiplier) > 1 && Number(pack.multiplier) > Number(item.current)"> — {{ $t('Out_of_Stock') || 'out of stock' }}</template></option>
                   </select>
                 </div>
@@ -455,8 +459,8 @@
                     @mousedown.prevent
                     @click="Modal_Updat_Detail(item)"
                     :title="$t('pos.Edit')"
-                    style="background: transparent; border: 0; padding: 4px; border-radius: 4px; cursor: pointer; color: #8d8da0; display: inline-flex; align-items: center; justify-content: center;">
-                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="width: 13px; height: 13px;">
+                    class="pos-cart-icon-btn">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="width: 15px; height: 15px;">
                       <path d="M14 3l3 3-9 9H5v-3z"/>
                     </svg>
                   </button>
@@ -465,33 +469,33 @@
                     @mousedown.prevent
                     @click="delete_Product_Detail(item.detail_id)"
                     :title="$t('pos.Remove')"
-                    style="background: transparent; border: 0; padding: 4px; border-radius: 4px; cursor: pointer; color: #8d8da0; display: inline-flex; align-items: center; justify-content: center;">
-                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" style="width: 14px; height: 14px;">
+                    class="pos-cart-icon-btn is-danger">
+                    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" style="width: 15px; height: 15px;">
                       <path d="m5 5 10 10M15 5 5 15"/>
                     </svg>
                   </button>
                 </div>
-                <div style="font-size: 13px; font-weight: 600; font-family: 'JetBrains Mono', monospace; color: #1f1f2c;">{{ formatPriceWithCurrentCurrency(item.subtotal, 2) }}</div>
+                <div class="pos-cart-line-total">{{ formatPriceWithCurrentCurrency(item.subtotal, 2) }}</div>
               </div>
 
               <!-- Batches panel (full-width, only for tracked items) -->
-              <div v-if="item.is_batch_tracked" style="grid-column: 1 / -1; margin-top: 6px; padding: 8px; background: #f3f3f7; border-radius: 8px;">
+              <div v-if="item.is_batch_tracked" style="grid-column: 1 / -1; margin-top: 8px; padding: 10px; background: var(--pos-surface-2); border-radius: var(--pos-radius-sm);">
                 <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
-                  <div style="font-size: 11px; font-weight: 600; color: #54546a; display: inline-flex; align-items: center; gap: 4px;">
+                  <div style="font-size: 11px; font-weight: 600; color: var(--pos-text-2); display: inline-flex; align-items: center; gap: 4px;">
                     <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
                       <path d="M12 2L2 7v10l10 5 10-5V7L12 2zm0 2.24L19.53 8 12 11.76 4.47 8 12 4.24zM4 9.51l7 3.5V20l-7-3.5V9.51zm16 0V16.5L13 20v-7l7-3.49z"/>
                     </svg>
                     <span>{{ $t('Batches') || 'Batches' }}</span>
-                    <span style="font-size: 10px; color: #8d8da0; font-family: 'JetBrains Mono', monospace; font-weight: 400; margin-left: 4px;">
+                    <span style="font-size: 10px; color: var(--pos-text-3); font-family: var(--pos-font-num); font-weight: 400; margin-left: 4px;">
                       {{ (item.batches || []).length }} {{ $t('items') || 'items' }}
                       <template v-if="(item.batches || []).length">· {{ formatNumber(batch_total_qty(item), 2) }} / {{ formatNumber(Number(item.quantity) || 0, 2) }}</template>
                     </span>
                   </div>
-                  <button type="button" @click="add_batch_to_detail(item)" style="height: 24px; padding: 0 8px; background: #f5f3fd; color: #6f53d9; border: 0; border-radius: 5px; font-size: 11px; font-weight: 600; cursor: pointer;">+ {{ $t('Add') || 'Add' }}</button>
+                  <button type="button" @click="add_batch_to_detail(item)" style="height: 24px; padding: 0 8px; background: var(--pos-primary-soft); color: var(--pos-primary); border: 0; border-radius: 5px; font-size: 11px; font-weight: 600; cursor: pointer;">+ {{ $t('Add') || 'Add' }}</button>
                 </div>
-                <div v-if="item.batches_loading" style="font-size: 11px; color: #8d8da0; padding: 4px 0;">{{ $t('Loading') || 'Loading...' }}</div>
-                <div v-else-if="!(item.available_batches && item.available_batches.length)" style="font-size: 11px; color: #d64545; padding: 4px 0;">{{ $t('No_Batches_Available') || 'No available batches for this product in the selected warehouse' }}</div>
-                <div v-else-if="!item.batches || item.batches.length === 0" style="font-size: 11px; color: #d64545; padding: 4px 0;">{{ $t('Choose_Batch') || 'Choose a batch' }}</div>
+                <div v-if="item.batches_loading" style="font-size: 11px; color: var(--pos-text-3); padding: 4px 0;">{{ $t('Loading') || 'Loading...' }}</div>
+                <div v-else-if="!(item.available_batches && item.available_batches.length)" style="font-size: 11px; color: var(--pos-danger); padding: 4px 0;">{{ $t('No_Batches_Available') || 'No available batches for this product in the selected warehouse' }}</div>
+                <div v-else-if="!item.batches || item.batches.length === 0" style="font-size: 11px; color: var(--pos-danger); padding: 4px 0;">{{ $t('Choose_Batch') || 'Choose a batch' }}</div>
                 <div v-else style="display: flex; flex-direction: column; gap: 6px;">
                   <div v-for="(b, bIdx) in item.batches" :key="'pb-' + item.detail_id + '-' + bIdx" style="display: grid; grid-template-columns: 1fr 80px 24px; gap: 6px; align-items: center;">
                     <v-select
@@ -508,17 +512,17 @@
                       :value="b.qty"
                       @input="evt => on_batch_qty_input(b, evt.target.value)"
                       :placeholder="$t('Quantity')"
-                      style="height: 32px; padding: 0 8px; border-radius: 6px; background: #ffffff; font-size: 12px; font-family: 'JetBrains Mono', monospace; color: #1f1f2c; outline: none; width: 100%;"
-                      :style="{ border: '1px solid ' + ((Number(b.qty) > (Number(b.qty_available) || 0)) ? '#fca5a5' : '#e6e6ec') }"
+                      style="height: 32px; padding: 0 8px; border-radius: 6px; background: var(--pos-surface); font-size: 12px; font-family: var(--pos-font-num); color: var(--pos-text); outline: none; width: 100%;"
+                      :style="{ border: '1px solid ' + ((Number(b.qty) > (Number(b.qty_available) || 0)) ? '#fca5a5' : 'var(--pos-border)') }"
                     />
-                    <button type="button" @click="remove_batch_from_detail(item, bIdx)" :title="$t('pos.Remove')" style="width: 24px; height: 24px; background: transparent; border: 0; color: #8d8da0; cursor: pointer; padding: 0; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-size: 16px;">×</button>
+                    <button type="button" @click="remove_batch_from_detail(item, bIdx)" :title="$t('pos.Remove')" style="width: 24px; height: 24px; background: transparent; border: 0; color: var(--pos-text-3); cursor: pointer; padding: 0; border-radius: 5px; display: inline-flex; align-items: center; justify-content: center; font-size: 16px;">×</button>
                   </div>
                 </div>
-                <div v-if="!item.batches_loading && batch_line_error(item)" style="margin-top: 6px; font-size: 11px; color: #d64545;">{{ batch_line_error(item) }}</div>
+                <div v-if="!item.batches_loading && batch_line_error(item)" style="margin-top: 6px; font-size: 11px; color: var(--pos-danger);">{{ batch_line_error(item) }}</div>
               </div>
 
               <!-- Serial / IMEI panel (full-width, only for serialized items) -->
-              <div v-if="item.is_imei" style="grid-column: 1 / -1; margin-top: 6px; padding: 8px; background: #f3f3f7; border-radius: 8px;">
+              <div v-if="item.is_imei" style="grid-column: 1 / -1; margin-top: 8px; padding: 10px; background: var(--pos-surface-2); border-radius: var(--pos-radius-sm);">
                 <serial-numbers-field
                   mode="select"
                   v-model="item.serial_numbers"
@@ -533,31 +537,31 @@
         </div>
 
         <!-- Totals / charges -->
-        <div class="pos-shell-totals" style="border-top: 1px solid #e6e6ec; padding: 8px 12px; background: #f7f7fb;">
+        <div class="pos-shell-totals" style="border-top: 1px solid var(--pos-border-soft); padding: 12px 16px; background: var(--pos-surface);">
 
           <!-- Charges row — matches POS.html FieldNum (no uppercase, prefix/suffix inside box without borders) -->
           <details v-if="details.length && currentUserPermissions?.includes('edit_tax_discount_shipping_sale')" class="pos-sale-options">
             <summary>{{ $i18n.locale === 'ar' ? 'الخصم والضريبة والشحن' : 'Discount, tax and shipping' }}</summary>
           <div class="pos-shell-charges-row" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; margin-bottom: 8px;">
             <label style="display: block;">
-              <div style="font-size: 9px; font-weight: 700; letter-spacing: 0.08em; color: #8d8da0; margin-bottom: 4px;">{{ $t('pos.Tax') }} %</div>
-              <div style="display: flex; align-items: center; height: 28px; border: 1px solid #e6e6ec; border-radius: 6px; background: #ffffff;">
-                <input v-model.number="sale.tax_rate" type="text" placeholder="0" @keyup="keyup_OrderTax" style="width: 100%; border: 0; padding: 0 8px; background: transparent; font-size: 12px; font-family: 'JetBrains Mono', monospace; color: #1f1f2c; outline: none; min-width: 0;" />
-                <span style="padding-right: 8px; color: #8d8da0; font-size: 12px; font-family: 'JetBrains Mono', monospace;">%</span>
+              <div class="pos-field-label">{{ $t('pos.Tax') }} %</div>
+              <div class="pos-field-box" style="display: flex; align-items: center;">
+                <input v-model.number="sale.tax_rate" type="text" placeholder="0" @keyup="keyup_OrderTax" style="width: 100%; border: 0; padding: 0 8px; background: transparent; font-size: 12px; font-family: var(--pos-font-num); color: var(--pos-text); outline: none; min-width: 0;" />
+                <span style="padding-right: 8px; color: var(--pos-text-3); font-size: 12px; font-family: var(--pos-font-num);">%</span>
               </div>
             </label>
             <label style="display: block;">
-              <div style="font-size: 9px; font-weight: 700; letter-spacing: 0.08em; color: #8d8da0; margin-bottom: 4px;">{{ $t('Discount') }}</div>
-              <div style="display: flex; align-items: center; height: 28px; border: 1px solid #e6e6ec; border-radius: 6px; background: #ffffff;">
-                <button type="button" @click="toggleDiscountType" :title="sale.discount_Method === '1' ? $t('Switch_to_Fixed') : $t('Switch_to_Percentage')" style="padding-left: 8px; padding-right: 0; background: transparent; border: 0; color: #8d8da0; font-size: 12px; cursor: pointer; font-family: 'JetBrains Mono', monospace;">{{ sale.discount_Method === '1' ? '%' : currentUser.currency }}</button>
-                <input v-model.number="sale.discount" type="text" placeholder="0" @keyup="keyup_Discount" style="width: 100%; border: 0; padding: 0 8px; background: transparent; font-size: 12px; font-family: 'JetBrains Mono', monospace; color: #1f1f2c; outline: none; min-width: 0;" />
+              <div class="pos-field-label">{{ $t('Discount') }}</div>
+              <div class="pos-field-box" style="display: flex; align-items: center;">
+                <button type="button" @click="toggleDiscountType" :title="sale.discount_Method === '1' ? $t('Switch_to_Fixed') : $t('Switch_to_Percentage')" style="padding-left: 8px; padding-right: 0; background: transparent; border: 0; color: var(--pos-text-3); font-size: 12px; cursor: pointer; font-family: var(--pos-font-num);">{{ sale.discount_Method === '1' ? '%' : currentUser.currency }}</button>
+                <input v-model.number="sale.discount" type="text" placeholder="0" @keyup="keyup_Discount" style="width: 100%; border: 0; padding: 0 8px; background: transparent; font-size: 12px; font-family: var(--pos-font-num); color: var(--pos-text); outline: none; min-width: 0;" />
               </div>
             </label>
             <label style="display: block;">
-              <div style="font-size: 9px; font-weight: 700; letter-spacing: 0.08em; color: #8d8da0; margin-bottom: 4px;">{{ $t('Shipping') }}</div>
-              <div style="display: flex; align-items: center; height: 28px; border: 1px solid #e6e6ec; border-radius: 6px; background: #ffffff;">
-                <span style="padding-left: 8px; color: #8d8da0; font-size: 12px; font-family: 'JetBrains Mono', monospace;">{{ currentUser.currency }}</span>
-                <input v-model.number="sale.shipping" type="text" placeholder="0" @keyup="keyup_Shipping" style="width: 100%; border: 0; padding: 0 8px; background: transparent; font-size: 12px; font-family: 'JetBrains Mono', monospace; color: #1f1f2c; outline: none; min-width: 0;" />
+              <div class="pos-field-label">{{ $t('Shipping') }}</div>
+              <div class="pos-field-box" style="display: flex; align-items: center;">
+                <span style="padding-left: 8px; color: var(--pos-text-3); font-size: 12px; font-family: var(--pos-font-num);">{{ currentUser.currency }}</span>
+                <input v-model.number="sale.shipping" type="text" placeholder="0" @keyup="keyup_Shipping" style="width: 100%; border: 0; padding: 0 8px; background: transparent; font-size: 12px; font-family: var(--pos-font-num); color: var(--pos-text); outline: none; min-width: 0;" />
               </div>
             </label>
           </div>
@@ -567,14 +571,14 @@
           <!-- Points convert row -->
           <div
             v-if="isOnline && pos_settings.enable_customer_points && clientIsEligible && currentUserPermissions && currentUserPermissions.includes('edit_tax_discount_shipping_sale')"
-            :style="{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '10px', background: pointsConverted ? '#eaf7ef' : '#f5f3fd', borderRadius: '8px', marginBottom: '10px' }">
+            :style="{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', padding: '10px', background: pointsConverted ? 'var(--pos-success-soft)' : 'var(--pos-primary-soft)', borderRadius: '8px', marginBottom: '10px' }">
             <div style="min-width: 0;">
-              <div style="display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #54546a;">
+              <div style="display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--pos-text-2);">
                 <lucide-icon name="check" v-if="pointsConverted" />
                 <span>{{ $t('Available_Points') }}</span>
-                <span style="font-size: 14px; font-weight: 700; color: #6f53d9; font-family: 'JetBrains Mono', monospace; margin-left: 4px;">{{ selectedClientPoints }}</span>
+                <span style="font-size: 14px; font-weight: 700; color: var(--pos-primary); font-family: var(--pos-font-num); margin-left: 4px;">{{ selectedClientPoints }}</span>
               </div>
-              <div v-if="discount_from_points > 0" style="font-size: 10px; color: #1e7a44; margin-top: 2px;">✅ {{ $t('Discount') }} {{ discount_from_points }} {{ currentUser.currency }} {{ $t('pos.will_be_applied') }}</div>
+              <div v-if="discount_from_points > 0" style="font-size: 10px; color: var(--pos-success-strong); margin-top: 2px;">✅ {{ $t('Discount') }} {{ discount_from_points }} {{ currentUser.currency }} {{ $t('pos.will_be_applied') }}</div>
             </div>
             <div style="display: inline-flex; align-items: center; gap: 6px;">
               <input
@@ -588,44 +592,44 @@
                 inputmode="numeric"
                 pattern="[0-9]*"
                 placeholder="0"
-                style="width: 60px; height: 28px; padding: 0 8px; border: 1px solid #e6e6ec; border-radius: 6px; background: #ffffff; font-size: 12px; font-family: 'JetBrains Mono', monospace; color: #1f1f2c; outline: none; text-align: center;"
+                style="width: 60px; height: 28px; padding: 0 8px; border: 1px solid var(--pos-border); border-radius: 6px; background: var(--pos-surface); font-size: 12px; font-family: var(--pos-font-num); color: var(--pos-text); outline: none; text-align: center;"
               />
               <button
                 :disabled="selectedClientPoints === 0"
                 @click="convertPointsToDiscount"
-                :style="{ height: '28px', padding: '0 10px', background: pointsConverted ? '#2fae5e' : '#6f53d9', color: '#fff', border: 0, borderRadius: '6px', fontSize: '11px', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }">
+                :style="{ height: '28px', padding: '0 10px', background: pointsConverted ? 'var(--pos-success)' : 'var(--pos-primary)', color: '#fff', border: 0, borderRadius: '6px', fontSize: '11px', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }">
                 <template v-if="!pointsConverted"><lucide-icon name="banknote" /> {{ $t('Convert') }}</template>
                 <template v-else><lucide-icon name="check" /> {{ $t('Unconverted') }}</template>
               </button>
               <button
                 @click="openPosRewards"
-                :style="{ height: '28px', padding: '0 10px', background: '#fff', color: '#6f53d9', border: '1px solid #6f53d9', borderRadius: '6px', fontSize: '11px', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }">
+                :style="{ height: '28px', padding: '0 10px', background: 'var(--pos-surface)', color: 'var(--pos-primary)', border: '1px solid var(--pos-primary)', borderRadius: '6px', fontSize: '11px', fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '4px' }">
                 <lucide-icon name="gift" /> {{ $t('Redeem_Reward') }}
               </button>
             </div>
           </div>
 
           <!-- Totals — Subtotal + Tax always, Discount + Shipping only when > 0 (matches POS.html) -->
-          <div>
+          <div class="pos-totals-rows">
             <div style="display: flex; justify-content: space-between; padding: 4px 0; font-size: 12px;">
-              <span style="color: #54546a;">{{ $t('pos.Subtotal') }}</span>
-              <span style="color: #1f1f2c; font-family: 'JetBrains Mono', monospace; font-weight: 500;">{{ formatPriceWithCurrentCurrency(total, 2) }}</span>
+              <span style="color: var(--pos-text-2);">{{ $t('pos.Subtotal') }}</span>
+              <span style="color: var(--pos-text); font-family: var(--pos-font-num); font-weight: 500;">{{ formatPriceWithCurrentCurrency(total, 2) }}</span>
             </div>
             <div style="display: flex; justify-content: space-between; padding: 4px 0; font-size: 12px;">
-              <span style="color: #8d8da0;">{{ $t('pos.Tax') }}</span>
-              <span style="color: #54546a; font-family: 'JetBrains Mono', monospace; font-weight: 500;">{{ formatPriceWithCurrentCurrency(sale.TaxNet, 2) }}</span>
+              <span style="color: var(--pos-text-3);">{{ $t('pos.Tax') }}</span>
+              <span style="color: var(--pos-text-2); font-family: var(--pos-font-num); font-weight: 500;">{{ formatPriceWithCurrentCurrency(sale.TaxNet, 2) }}</span>
             </div>
             <div v-if="getCurrentSaleDiscountAmount() > 0" style="display: flex; justify-content: space-between; padding: 4px 0; font-size: 12px;">
-              <span style="color: #54546a;">{{ $t('pos.Discount') }}</span>
-              <span style="color: #d64545; font-family: 'JetBrains Mono', monospace; font-weight: 500;">−{{ formatPriceWithCurrentCurrency(getCurrentSaleDiscountAmount(), 2) }}</span>
+              <span style="color: var(--pos-text-2);">{{ $t('pos.Discount') }}</span>
+              <span style="color: var(--pos-danger); font-family: var(--pos-font-num); font-weight: 500;">−{{ formatPriceWithCurrentCurrency(getCurrentSaleDiscountAmount(), 2) }}</span>
             </div>
             <div v-if="Number(promotionDiscount) > 0" style="display: flex; justify-content: space-between; padding: 4px 0; font-size: 12px;">
-              <span style="color: #54546a;">{{ $t('Promotions') }}<span v-if="appliedPromotions.length" style="color: #8d8da0; font-weight: 400;"> ({{ appliedPromotions.map(p => p.name).join(', ') }})</span></span>
-              <span style="color: #d64545; font-family: 'JetBrains Mono', monospace; font-weight: 500;">−{{ formatPriceWithCurrentCurrency(promotionDiscount, 2) }}</span>
+              <span style="color: var(--pos-text-2);">{{ $t('Promotions') }}<span v-if="appliedPromotions.length" style="color: var(--pos-text-3); font-weight: 400;"> ({{ appliedPromotions.map(p => p.name).join(', ') }})</span></span>
+              <span style="color: var(--pos-danger); font-family: var(--pos-font-num); font-weight: 500;">−{{ formatPriceWithCurrentCurrency(promotionDiscount, 2) }}</span>
             </div>
             <div v-if="Number(sale.shipping) > 0" style="display: flex; justify-content: space-between; padding: 4px 0; font-size: 12px;">
-              <span style="color: #8d8da0;">{{ $t('pos.Shipping') }}</span>
-              <span style="color: #54546a; font-family: 'JetBrains Mono', monospace; font-weight: 500;">{{ formatPriceWithCurrentCurrency(sale.shipping, 2) }}</span>
+              <span style="color: var(--pos-text-3);">{{ $t('pos.Shipping') }}</span>
+              <span style="color: var(--pos-text-2); font-family: var(--pos-font-num); font-weight: 500;">{{ formatPriceWithCurrentCurrency(sale.shipping, 2) }}</span>
             </div>
           </div>
 
@@ -638,26 +642,33 @@
                 type="text"
                 :placeholder="$i18n.locale === 'ar' ? 'اكتب الكود' : 'Enter code'"
                 @keyup.enter="Apply_Promotion_Code"
-                style="flex: 1; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid #e6e6ec; border-radius: 6px; background: #ffffff; font-size: 12px; font-family: 'JetBrains Mono', monospace; color: #1f1f2c; outline: none;"
+                class="pos-field-input"
+                style="flex: 1; min-width: 0;"
               />
               <button
                 type="button"
                 @click="Apply_Promotion_Code"
-                style="height: 28px; padding: 0 10px; background: #6f53d9; color: #fff; border: 0; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;"
+                style="height: 36px; padding: 0 14px; background: var(--pos-primary); color: #fff; border: 0; border-radius: var(--pos-radius-sm); font-size: 13px; font-weight: 600; cursor: pointer;"
               >{{ $t('Apply') }}</button>
               <button
                 v-if="promotionCode"
                 type="button"
                 @click="Clear_Promotion_Code"
-                style="height: 28px; padding: 0 8px; background: transparent; color: #8d8da0; border: 1px solid #e6e6ec; border-radius: 6px; font-size: 11px; cursor: pointer;"
+                style="height: 36px; width: 36px; padding: 0; background: transparent; color: var(--pos-text-3); border: 1px solid var(--pos-border); border-radius: var(--pos-radius-sm); font-size: 16px; cursor: pointer;"
               >×</button>
             </div>
-            <div v-if="promotionCodeStatus" :style="{ marginTop: '4px', fontSize: '10px', color: promotionCodeStatus === 'ok' ? '#1e7a44' : '#d64545' }">
+            <div v-if="promotionCodeStatus" :style="{ marginTop: '4px', fontSize: '10px', color: promotionCodeStatus === 'ok' ? 'var(--pos-success-strong)' : 'var(--pos-danger)' }">
               {{ promotionCodeMessage }}
             </div>
           </details>
 
-          <!-- Mobile-only Pay Now (matches mockup; desktop has its own pay bar at the bottom of the page) -->
+          <!-- Grand total -->
+          <div class="pos-grand-total">
+            <span class="pos-grand-total-label">{{ $t('pos.Total_Payable') }}</span>
+            <span class="pos-grand-total-value">{{ formatPriceWithCurrentCurrency(GrandTotal || 0, 2) }}</span>
+          </div>
+
+          <!-- Pay Now — lives in the cart on every breakpoint (the bottom bar keeps the secondary actions) -->
           <button
             class="pos-shell-mobile-pay-btn"
             @click="openModernPaymentModal"
@@ -673,12 +684,12 @@
       </aside>
 
       <!-- ============ PRODUCTS (RIGHT) ============ -->
-      <section class="pos-shell-section" style="flex: 1 1 auto; min-width: 0; display: grid; grid-template-rows: auto 1fr auto; min-height: 0; background: #ffffff; overflow: hidden;">
+      <section class="pos-shell-section" style="flex: 1 1 auto; min-width: 0; display: grid; grid-template-rows: auto 1fr auto; min-height: 0; background: var(--pos-bg); overflow: hidden;">
 
         <!-- Search row (search input + Scanner button) -->
-        <div class="pos-shell-search-row" style="padding: 4px 6px; display: flex; gap: 8px; align-items: center;">
+        <div class="pos-shell-search-row" style="padding: 14px 16px 12px; display: flex; gap: 8px; align-items: center;">
           <div class="pos-shell-search-wrap" style="flex: 1; position: relative;">
-            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" style="position: absolute; inset-inline-start: 14px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: #8d8da0; pointer-events: none;">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" style="position: absolute; inset-inline-start: 14px; top: 50%; transform: translateY(-50%); width: 18px; height: 18px; color: var(--pos-primary); pointer-events: none;">
               <path d="M3 7V4h3M14 4h3v3M17 13v3h-3M6 16H3v-3"/><path d="M5 10h10"/>
             </svg>
             <input
@@ -692,7 +703,7 @@
               @keydown.enter.prevent="search(true)"
               @keydown.esc.stop="clearCatalogSearch"
               class="pos-shell-search-input"
-              style="width: 100%; height: 36px; padding-block: 0; padding-inline: 38px 12px; background: #ffffff; border: 1px solid #e6e6ec; border-radius: 8px; font-size: 13px; color: #1f1f2c; outline: none; font-family: inherit; transition: border-color 120ms ease, box-shadow 120ms ease;"
+              style="width: 100%; height: 44px; padding-block: 0; padding-inline: 42px 12px; background: var(--pos-surface); border: 1px solid var(--pos-border); border-radius: 12px; font-size: 14px; color: var(--pos-text); outline: none; font-family: inherit; box-shadow: var(--pos-shadow); transition: border-color 120ms ease, box-shadow 120ms ease;"
             />
             <button v-if="search_input" type="button" class="pos-search-clear"
               :aria-label="$t('Clear')" @click="clearCatalogSearch">
@@ -710,7 +721,7 @@
             </div>
           </div>
           <!-- Scanner button (matches POS.html ghost lg button) -->
-          <button @click="showModal" :title="$t('Scan')" class="pos-shell-action-btn" style="height: 36px; padding: 0 12px; background: transparent; color: #1f1f2c; border: 1px solid #e6e6ec; border-radius: 8px; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; transition: all 120ms ease;">
+          <button @click="showModal" :title="$t('Scan')" class="pos-shell-action-btn" style="height: 44px; padding: 0 14px; background: var(--pos-surface); color: var(--pos-text); border: 1px solid var(--pos-border); border-radius: 12px; font-size: 13px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; transition: all 120ms ease; box-shadow: var(--pos-shadow);">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" style="width: 16px; height: 16px;">
               <path d="M3 7V4h3M14 4h3v3M17 13v3h-3M6 16H3v-3"/><path d="M5 10h10"/>
             </svg>
@@ -722,7 +733,7 @@
             @click="openVehicleModal"
             :title="tf('SelectYourVehicle', 'Select Vehicle')"
             class="pos-shell-action-btn"
-            :style="{ height: '36px', padding: '0 12px', background: pos_vehicle ? 'rgba(33, 77, 53,0.08)' : 'transparent', color: pos_vehicle ? '#214d35' : '#1f1f2c', border: '1px solid ' + (pos_vehicle ? '#214d35' : '#e6e6ec'), borderRadius: '8px', fontSize: '13px', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', transition: 'all 120ms ease', maxWidth: '230px' }">
+            :style="{ height: '44px', padding: '0 14px', background: pos_vehicle ? 'var(--pos-primary-soft)' : 'var(--pos-surface)', color: pos_vehicle ? 'var(--pos-primary)' : 'var(--pos-text)', border: '1px solid ' + (pos_vehicle ? 'var(--pos-primary)' : 'var(--pos-border)'), borderRadius: '12px', fontSize: '13px', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', transition: 'all 120ms ease', maxWidth: '230px' }">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width: 16px; height: 16px; flex-shrink: 0;">
               <path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11"/><path d="M4 16v-3a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3"/><circle cx="7.5" cy="16" r="1.5"/><circle cx="16.5" cy="16" r="1.5"/>
             </svg>
@@ -731,7 +742,7 @@
               v-if="pos_vehicle"
               @click.stop="clearPosVehicle"
               :title="tf('ClearVehicle', 'Clear vehicle')"
-              style="margin-left: 2px; font-weight: 700; line-height: 1; padding: 2px 4px; border-radius: 4px;">&times;</span>
+              style="margin-inline-start: 2px; font-weight: 700; line-height: 1; padding: 2px 4px; border-radius: 4px;">&times;</span>
           </button>
         </div>
 
@@ -740,18 +751,20 @@
         <!-- Products grid -->
         <div
           class="pos-shell-products-scroll"
-          :style="{ overflowY: 'auto', overflowX: 'hidden', padding: '0px 6px', minHeight: 0, height: '100%', position: 'relative', opacity: productsLoading ? 0.6 : 1 }"
+          :style="{ overflowY: 'auto', overflowX: 'hidden', padding: '0 16px 16px', minHeight: 0, height: '100%', position: 'relative', opacity: productsLoading ? 0.6 : 1 }"
           @touchstart.passive="onProductsTouchStart"
           @touchmove.passive="onProductsTouchMove"
           @touchend="onProductsTouchEnd"
           @touchcancel="onProductsTouchEnd">
           <!-- Empty state -->
-          <div v-if="paginated_Products.length === 0" style="padding: 48px 16px; text-align: center; color: #8d8da0;">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width: 40px; height: 40px; opacity: 0.3; margin: 0 auto 8px;">
-              <circle cx="11" cy="11" r="8"></circle>
-              <path d="m21 21-4.35-4.35"></path>
-            </svg>
-            <div style="font-size: 13px; color: #54546a;">{{ $t('pos.No_products_found') }}</div>
+          <div v-if="paginated_Products.length === 0" class="pos-empty-state" style="padding: 64px 16px; text-align: center; color: var(--pos-text-3);">
+            <span class="pos-empty-state-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="width: 28px; height: 28px;">
+                <circle cx="11" cy="11" r="8"></circle>
+                <path d="m21 21-4.35-4.35"></path>
+              </svg>
+            </span>
+            <div style="font-size: 14px; font-weight: 600; color: var(--pos-text-2);">{{ $t('pos.No_products_found') }}</div>
           </div>
 
           <div v-else class="pos-shell-products-grid">
@@ -761,24 +774,25 @@
               type="button"
               class="pos-shell-product-card"
               @click="handleProductClick(product)"
-              style="background: #ffffff; border: 1px solid #e6e6ec; border-radius: 12px; padding: 10px; text-align: left; cursor: pointer; position: relative; transition: all 120ms ease; font-family: inherit;">
+              :class="{ 'is-out': !isOversellingAllowed && product.product_type !== 'is_service' && product.qte_sale <= 0 }"
+              style="background: var(--pos-surface); border: 1px solid var(--pos-border-soft); border-radius: 14px; padding: 10px; text-align: start; cursor: pointer; position: relative; transition: all 120ms ease; font-family: inherit;">
 
-              <div v-if="uiLoadingProductId === (product.product_variant_id ? (product.id + '-' + product.product_variant_id) : product.id)" style="position: absolute; inset: 0; background: rgba(255,255,255,0.7); border-radius: 12px; display: grid; place-items: center; z-index: 2;">
+              <div v-if="uiLoadingProductId === (product.product_variant_id ? (product.id + '-' + product.product_variant_id) : product.id)" style="position: absolute; inset: 0; background: rgba(255,255,255,0.7); border-radius: 14px; display: grid; place-items: center; z-index: 2;">
                 <div class="spinner sm spinner-primary"></div>
               </div>
 
               <!-- Image / swatch area (matches POS.html ProductSwatch) -->
               <div style="margin: -10px -10px 8px; position: relative;">
                 <div
+                  class="pos-card-media"
                   :style="{
                     width: '100%',
-                    height: '58px',
-                    borderRadius: '12px 12px 0 0',
+                    borderRadius: '14px 14px 0 0',
                     overflow: 'hidden',
                     position: 'relative',
                     background: (pos_settings.show_product_images && product.image)
                       ? '#ffffff'
-                      : 'repeating-linear-gradient(135deg, #ece9fb, #ece9fb 8px, #f5f3fd 8px, #f5f3fd 16px)',
+                      : 'linear-gradient(135deg, var(--pos-primary-soft) 0%, var(--pos-accent-soft) 100%)',
                     backgroundImage: (pos_settings.show_product_images && product.image)
                       ? 'url(' + resolveProductImage(product.image) + ')'
                       : null,
@@ -786,34 +800,33 @@
                     backgroundPosition: 'center',
                     backgroundSize: 'contain'
                   }">
-                  <span v-if="!(pos_settings.show_product_images && product.image)" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 16px; color: rgba(31,31,44,0.6); letter-spacing: 0.02em; text-transform: uppercase;">
+                  <span v-if="!(pos_settings.show_product_images && product.image)" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 22px; color: var(--pos-primary); opacity: 0.55; letter-spacing: 0.02em; text-transform: uppercase;">
                     {{ (product.name || 'P').split(/[ ·]/).filter(Boolean).slice(0,2).map(w => w[0]).join('') }}
                   </span>
                 </div>
                 <!-- Discount % badge (top-left) -->
-                <div v-if="product.discount" style="position: absolute; top: 6px; left: 6px; background: rgba(255,255,255,0.9); border-radius: 6px; padding: 2px 6px; color: #d64545; font-family: 'JetBrains Mono', monospace; font-size: 10px; font-weight: 700;">-{{ product.discount }}%</div>
+                <div v-if="product.discount" class="pos-card-discount">-{{ product.discount }}%</div>
               </div>
 
-              <!-- Name (single 13px line) -->
-              <div style="font-size: 13px; font-weight: 500; margin-bottom: 2px; line-height: 1.2; color: #1f1f2c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ product.name }}</div>
+              <!-- Name (2 lines) -->
+              <div class="pos-card-name" :title="product.name">{{ product.name }}</div>
 
-              <!-- SKU · X in stock -->
-              <div style="font-size: 10px; color: #8d8da0; font-family: 'JetBrains Mono', monospace; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                <span v-if="product.code">SKU {{ product.code }}</span>
+              <!-- SKU + stock badge -->
+              <div class="pos-card-meta">
+                <span v-if="product.code" class="pos-card-sku">{{ product.code }}</span>
                 <span
                   v-if="product.product_type !== 'is_service' && pos_settings.show_stock_quantity"
-                  class="pos-shell-card-stock">
-                  <span v-if="product.code"> · </span>{{ formatNumber(product.qte_sale, 2) }} {{ product.unitSale }}
-                </span>
+                  class="pos-shell-card-stock"
+                  :class="{ 'is-low': product.qte_sale <= 0 }">{{ formatNumber(product.qte_sale, 2) }} {{ product.unitSale }}</span>
               </div>
 
               <!-- Price + plus button row -->
-              <div style="display: flex; align-items: center; justify-content: space-between;">
-                <div style="font-size: 14px; font-weight: 700; font-family: 'JetBrains Mono', monospace; color: #6f53d9; letter-spacing: -0.01em;">{{ formatPriceWithCurrentCurrency(product.Net_price, 2) }}</div>
+              <div class="pos-card-foot">
+                <div class="pos-card-price">{{ formatPriceWithCurrentCurrency(product.Net_price, 2) }}</div>
                 <span
                   class="pos-shell-add-btn"
-                  :style="{ width: '24px', height: '24px', background: '#f0ecfb', color: '#6f53d9', borderRadius: '6px', display: 'grid', placeItems: 'center', opacity: (!isOversellingAllowed && product.product_type !== 'is_service' && product.qte_sale <= 0) ? 0.4 : 1 }">
-                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" style="width: 14px; height: 14px;">
+                  :style="{ opacity: (!isOversellingAllowed && product.product_type !== 'is_service' && product.qte_sale <= 0) ? 0.4 : 1 }">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width: 16px; height: 16px;">
                     <path d="M10 4v12M4 10h12"/>
                   </svg>
                 </span>
@@ -835,16 +848,16 @@
         </div>
 
         <!-- Pagination -->
-        <div v-if="paginated_Products.length > 0" class="pos-shell-pagination" style="padding: 0px 16px; border-top: 1px solid rgb(230, 230, 236); background: rgb(255, 255, 255); display: flex; align-items: center; justify-content: space-between; gap: 7px; font-size: 11px; color: rgb(141, 141, 160); min-height: 30px;">
+        <div v-if="paginated_Products.length > 0" class="pos-shell-pagination" style="padding: 8px 16px; border-top: 1px solid var(--pos-border-soft); background: var(--pos-surface); display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--pos-text-3); min-height: 48px;">
           <button
             @click="Product_onPageChanged(product_currentPage - 1)"
             :disabled="product_currentPage === 1"
             :title="$t('pos.Previous_Page')"
-            style="width: 28px; height: 28px; border-radius: 6px; border: 1px solid #e6e6ec; background: #ffffff; color: #54546a; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0;">
+            class="pos-page-arrow" style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--pos-border); background: var(--pos-surface); color: var(--pos-text-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0;">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px;"><polyline points="15 18 9 12 15 6"></polyline></svg>
           </button>
-          <div style="display: inline-flex; flex-direction: column; align-items: center; font-size: 11px; color: #8d8da0;">
-            <span style="font-family: 'JetBrains Mono', monospace; color: #54546a;">{{ $t('pos.Page') }} {{ product_currentPage }}</span>
+          <div style="display: inline-flex; flex-direction: column; align-items: center; font-size: 11px; color: var(--pos-text-3);">
+            <span style="font-weight: 600; color: var(--pos-text-2);">{{ $t('pos.Page') }} {{ product_currentPage }}</span>
             <span>{{ product_totalRows }} {{ $t('pos.products') }}</span>
           </div>
           <div style="display: inline-flex; gap: 4px;">
@@ -854,7 +867,7 @@
               :disabled="item === '…'"
               @click="onProductPageItemClick(item)"
               :title="item === '…' ? '' : `${$t('pos.Go_to_page')} ${item}`"
-              :style="{ width: '28px', height: '28px', borderRadius: '6px', border: item === '…' ? 0 : '1px solid #e6e6ec', background: item === product_currentPage ? '#6f53d9' : (item === '…' ? 'transparent' : '#ffffff'), color: item === product_currentPage ? '#fff' : '#54546a', fontSize: '12px', cursor: item === '…' ? 'default' : 'pointer', fontWeight: item === product_currentPage ? 600 : 400, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: 0 }">
+              :style="{ minWidth: '32px', height: '32px', borderRadius: '8px', border: item === '…' ? 0 : '1px solid ' + (item === product_currentPage ? 'var(--pos-primary)' : 'var(--pos-border)'), background: item === product_currentPage ? 'var(--pos-primary)' : (item === '…' ? 'transparent' : 'var(--pos-surface)'), color: item === product_currentPage ? '#fff' : 'var(--pos-text-2)', fontSize: '13px', cursor: item === '…' ? 'default' : 'pointer', fontWeight: item === product_currentPage ? 600 : 400, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '0 6px', fontVariantNumeric: 'tabular-nums' }">
               {{ item }}
             </button>
           </div>
@@ -862,7 +875,7 @@
             @click="Product_onPageChanged(product_currentPage + 1)"
             :disabled="product_currentPage === product_lastPage"
             :title="$t('pos.Next_Page')"
-            style="width: 28px; height: 28px; border-radius: 6px; border: 1px solid #e6e6ec; background: #ffffff; color: #54546a; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0;">
+            class="pos-page-arrow" style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--pos-border); background: var(--pos-surface); color: var(--pos-text-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0;">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px;"><polyline points="9 18 15 12 9 6"></polyline></svg>
           </button>
         </div>
@@ -872,19 +885,19 @@
     <!-- ============================================================
          BOTTOM PAY BAR
          ============================================================ -->
-    <div v-if="productsReady" class="pos-shell-pay-bar" style="display: flex; background: rgb(255, 255, 255); align-items: center; gap: 8px; padding: 8px 16px 8px 20px; flex-shrink: 0; flex-grow: 0; border-top: 1px solid rgb(230, 230, 236);">
+    <div v-if="productsReady" class="pos-shell-pay-bar" style="display: flex; background: var(--pos-surface); align-items: center; gap: 8px; padding: 8px 16px; flex-shrink: 0; flex-grow: 0; border-top: 1px solid var(--pos-border-soft);">
 
       <!-- Online indicator -->
-      <div :style="{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 500, color: isOnline ? '#1e7a44' : '#a83232' }" :title="offlineStatusTitle">
-        <span :style="{ width: '6px', height: '6px', borderRadius: '99px', background: isOnline ? '#2fae5e' : '#d64545' }"></span>
+      <div :style="{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: 500, color: isOnline ? 'var(--pos-success-strong)' : 'var(--pos-danger-strong)' }" :title="offlineStatusTitle">
+        <span :style="{ width: '6px', height: '6px', borderRadius: '99px', background: isOnline ? 'var(--pos-success)' : 'var(--pos-danger)' }"></span>
         <span v-if="isOnline">{{ $t('Online') || 'Online' }} <span v-if="lastProductsSyncAt" style="opacity: 0.7;">· {{ $t('pos.Synced') || 'synced' }}</span></span>
         <span v-else>{{ $t('pos.Offline_Mode') }}<span v-if="offlineSalesCount > 0" style="opacity: 0.7;"> · {{ offlineSalesCount }} {{ $t('pos.Pending') || 'pending' }}</span></span>
       </div>
 
-      <div style="width: 1px; height: 24px; background: #e6e6ec; margin: 0 8px;"></div>
+      <div style="width: 1px; height: 24px; background: var(--pos-border); margin: 0 8px;"></div>
 
       <!-- Action buttons -->
-      <router-link v-if="isOnline" to="/dashboard" :title="$t('pos.Home')" class="pos-shell-action-btn" style="height: 36px; padding: 0 14px; background: transparent; color: #1f1f2c; border: 1px solid #e6e6ec; border-radius: 8px; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; text-decoration: none; transition: all 120ms ease;">
+      <router-link v-if="isOnline" to="/dashboard" :title="$t('pos.Home')" class="pos-shell-action-btn" style="height: 36px; padding: 0 14px; background: transparent; color: var(--pos-text); border: 1px solid var(--pos-border); border-radius: 8px; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; text-decoration: none; transition: all 120ms ease;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 16px; height: 16px;">
           <path d="M3 11l9-8 9 8"></path>
           <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"></path>
@@ -892,7 +905,7 @@
         <span>{{ $t('pos.Home') }}</span>
       </router-link>
 
-      <button v-if="isOnline" @click="Reset_Pos" :title="$t('pos.Clear_all_items')" class="pos-shell-action-btn" style="height: 36px; padding: 0 14px; background: transparent; color: #1f1f2c; border: 1px solid #e6e6ec; border-radius: 8px; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; transition: all 120ms ease;">
+      <button v-if="isOnline" @click="Reset_Pos" :title="$t('pos.Clear_all_items')" class="pos-shell-action-btn" style="height: 36px; padding: 0 14px; background: transparent; color: var(--pos-text); border: 1px solid var(--pos-border); border-radius: 8px; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; transition: all 120ms ease;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 16px; height: 16px;">
           <path d="M1 4v6h6"></path>
           <path d="M23 20v-6h-6"></path>
@@ -902,13 +915,13 @@
         <span>{{ $t('pos.Reset') }}</span>
       </button>
 
-      <button v-if="isOnline" @click="Show_Draft_Sales" :title="$t('pos.Drafts_list')" class="pos-shell-action-btn" style="height: 36px; padding: 0 14px; background: transparent; color: #1f1f2c; border: 1px solid #e6e6ec; border-radius: 8px; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; transition: all 120ms ease;">
+      <button v-if="isOnline" @click="Show_Draft_Sales" :title="$t('pos.Drafts_list')" class="pos-shell-action-btn" style="height: 36px; padding: 0 14px; background: transparent; color: var(--pos-text); border: 1px solid var(--pos-border); border-radius: 8px; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; transition: all 120ms ease;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 16px; height: 16px;">
           <rect x="3" y="4" width="18" height="14" rx="2" ry="2"></rect>
           <path d="M7 8h10M7 12h8"></path>
         </svg>
         <span>{{ $t('pos.Recent_Drafts') }}</span>
-        <span v-if="totalRows_draft_sales > 0" style="background: #f3f3f7; color: #54546a; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-family: 'JetBrains Mono', monospace; font-weight: 600; margin-left: 2px;">{{ totalRows_draft_sales }}</span>
+        <span v-if="totalRows_draft_sales > 0" style="background: var(--pos-primary-soft); color: var(--pos-primary-text); padding: 1px 8px; border-radius: 99px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums;">{{ totalRows_draft_sales }}</span>
       </button>
 
       <button
@@ -917,7 +930,7 @@
         :disabled="DraftProcessing"
         :title="$t('pos.Hold_this_sale')"
         class="pos-shell-action-btn"
-        style="height: 36px; padding: 0 14px; background: transparent; color: #1f1f2c; border: 1px solid #e6e6ec; border-radius: 8px; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; transition: all 120ms ease;">
+        style="height: 36px; padding: 0 14px; background: transparent; color: var(--pos-text); border: 1px solid var(--pos-border); border-radius: 8px; font-size: 13px; font-weight: 500; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; transition: all 120ms ease;">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 16px; height: 16px;">
           <circle cx="12" cy="12" r="10"></circle>
           <path d="M10 9v6"></path>
@@ -929,9 +942,9 @@
       <div style="flex: 1;"></div>
 
       <!-- Total payable -->
-      <div style="display: flex; flex-direction: column; align-items: flex-end; text-align: right; margin-right: 12px;">
-        <span style="font-size: 10px; color: #8d8da0; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;">{{ $t('pos.Total_Payable') }}</span>
-        <span style="font-size: 20px; font-weight: 700; font-family: 'JetBrains Mono', monospace; color: #1f1f2c; letter-spacing: -0.01em;">{{ formatPriceWithCurrentCurrency(GrandTotal, 2) }}</span>
+      <div class="pos-shell-pay-total" style="display: flex; flex-direction: column; align-items: flex-end; text-align: right; margin-right: 12px;">
+        <span style="font-size: 10px; color: var(--pos-text-3); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;">{{ $t('pos.Total_Payable') }}</span>
+        <span style="font-size: 20px; font-weight: 700; font-family: var(--pos-font-num); color: var(--pos-text); letter-spacing: -0.01em;">{{ formatPriceWithCurrentCurrency(GrandTotal, 2) }}</span>
       </div>
 
       <!-- Pay now -->
@@ -940,7 +953,7 @@
         :disabled="paymentProcessing || details.length === 0 || payNowBatchGate.blocked"
         :title="payNowBatchGate.blocked ? payNowBatchGate.reason : $t('pos.Complete_and_process_payment')"
         class="pos-shell-pay-btn"
-        :style="{ height: '48px', padding: '0 28px', background: '#6f53d9', color: '#fff', border: 0, borderRadius: '10px', fontSize: '15px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '10px', cursor: (paymentProcessing || details.length === 0 || payNowBatchGate.blocked) ? 'not-allowed' : 'pointer', opacity: (paymentProcessing || details.length === 0 || payNowBatchGate.blocked) ? 0.5 : 1, boxShadow: '0 4px 14px rgba(111,83,217,0.32)', transition: 'all 120ms ease' }">
+        :style="{ height: '48px', padding: '0 28px', background: 'var(--pos-primary)', color: '#fff', border: 0, borderRadius: '10px', fontSize: '15px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '10px', cursor: (paymentProcessing || details.length === 0 || payNowBatchGate.blocked) ? 'not-allowed' : 'pointer', opacity: (paymentProcessing || details.length === 0 || payNowBatchGate.blocked) ? 0.5 : 1, boxShadow: '0 4px 14px rgba(var(--pos-primary-rgb), 0.32)', transition: 'all 120ms ease' }">
         <svg viewBox="0 0 24 24" fill="currentColor" style="width: 18px; height: 18px;">
           <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"></path>
         </svg>
@@ -1072,34 +1085,34 @@
   <b-modal id="pos_vehicle_modal" hide-footer :title="tf('SelectYourVehicle', 'Select Your Vehicle')">
     <div style="display: grid; gap: 10px;">
       <div>
-        <label style="display: block; font-size: 12px; color: #54546a; margin-bottom: 4px;">{{ tf('Make', 'Make') }}</label>
+        <label style="display: block; font-size: 12px; color: var(--pos-text-2); margin-bottom: 4px;">{{ tf('Make', 'Make') }}</label>
         <select v-model="vehicle_form.make_id" @change="vehicle_form.model_id = ''"
-                style="width: 100%; height: 36px; border: 1px solid #e6e6ec; border-radius: 8px; padding: 0 10px; font-size: 13px; background: #fff; color: #1f1f2c;">
+                style="width: 100%; height: 36px; border: 1px solid var(--pos-border); border-radius: 8px; padding: 0 10px; font-size: 13px; background: var(--pos-surface); color: var(--pos-text);">
           <option value="">—</option>
           <option v-for="m in vehicle_makes" :key="'vm-' + m.id" :value="m.id">{{ m.name }}</option>
         </select>
       </div>
       <div>
-        <label style="display: block; font-size: 12px; color: #54546a; margin-bottom: 4px;">{{ tf('Model', 'Model') }}</label>
+        <label style="display: block; font-size: 12px; color: var(--pos-text-2); margin-bottom: 4px;">{{ tf('Model', 'Model') }}</label>
         <select v-model="vehicle_form.model_id" :disabled="!vehicle_form.make_id"
-                style="width: 100%; height: 36px; border: 1px solid #e6e6ec; border-radius: 8px; padding: 0 10px; font-size: 13px; background: #fff; color: #1f1f2c;">
+                style="width: 100%; height: 36px; border: 1px solid var(--pos-border); border-radius: 8px; padding: 0 10px; font-size: 13px; background: var(--pos-surface); color: var(--pos-text);">
           <option value="">—</option>
           <option v-for="m in vehicleModelsForMake" :key="'vmo-' + m.id" :value="m.id">{{ m.name }}</option>
         </select>
       </div>
       <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
         <div>
-          <label style="display: block; font-size: 12px; color: #54546a; margin-bottom: 4px;">{{ tf('Year', 'Year') }}</label>
+          <label style="display: block; font-size: 12px; color: var(--pos-text-2); margin-bottom: 4px;">{{ tf('Year', 'Year') }}</label>
           <select v-model="vehicle_form.year"
-                  style="width: 100%; height: 36px; border: 1px solid #e6e6ec; border-radius: 8px; padding: 0 10px; font-size: 13px; background: #fff; color: #1f1f2c;">
+                  style="width: 100%; height: 36px; border: 1px solid var(--pos-border); border-radius: 8px; padding: 0 10px; font-size: 13px; background: var(--pos-surface); color: var(--pos-text);">
             <option value="">—</option>
             <option v-for="y in vehicleYearOptions" :key="'vy-' + y" :value="y">{{ y }}</option>
           </select>
         </div>
         <div>
-          <label style="display: block; font-size: 12px; color: #54546a; margin-bottom: 4px;">{{ tf('EngineOptional', 'Engine (optional)') }}</label>
+          <label style="display: block; font-size: 12px; color: var(--pos-text-2); margin-bottom: 4px;">{{ tf('EngineOptional', 'Engine (optional)') }}</label>
           <input v-model="vehicle_form.engine" type="text" maxlength="100" placeholder="1.6L"
-                 style="width: 100%; height: 36px; border: 1px solid #e6e6ec; border-radius: 8px; padding: 0 10px; font-size: 13px; background: #fff; color: #1f1f2c;" />
+                 style="width: 100%; height: 36px; border: 1px solid var(--pos-border); border-radius: 8px; padding: 0 10px; font-size: 13px; background: var(--pos-surface); color: var(--pos-text);" />
         </div>
       </div>
       <div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 4px;">
@@ -2274,7 +2287,7 @@
 
   <b-modal id="show_draft_sales" size="lg" hide-footer :title="$t('Recent_Drafts')">
     <div>
-      <table class="table table-sm">
+      <table class="table table-sm pos-drafts-table">
         <thead>
           <tr>
             <th>{{ $t('date') }}</th>
@@ -3582,6 +3595,8 @@ import { Fire } from "../../pos-compat/bv";
 import "../../pos-compat/bootstrap-subset.scss";
 import "vue-select/dist/vue-select.css";
 import VSelect from "../../pos-compat/vselect";
+import { useUiStore } from "../../stores/ui";
+import { posThemeVars } from "../../pos-compat/posTheme";
 
 const loadStripe = () => Promise.resolve(null); // Stripe processing removed upstream; keep call sites harmless.
 export default {
@@ -3932,6 +3947,15 @@ export default {
   },
   computed: {
     // currentUser / currentUserPermissions / show_language come from posCompatMixin.
+
+    // POS design tokens (--pos-*), bound on the root. Primary follows the
+    // customizer colour + dark mode from the ui store; see pos-compat/posTheme.js.
+    posUi() {
+      return useUiStore();
+    },
+    posThemeStyle() {
+      return posThemeVars(this.posUi.primaryColor, this.posUi.dark);
+    },
 
     // Monetary precision (2 or 3) driven by the "Enable 3 Decimal Pricing" setting.
     // Reads from the Vuex store, falling back to the localStorage cache for offline POS.
@@ -8260,14 +8284,15 @@ export default {
     // Deterministic color per category id so the avatar is stable across renders
     catColor(id) {
       const palette = [
-        'linear-gradient(135deg,#6f53d9,#8a6cf0)',
-        'linear-gradient(135deg,#10b981,#34d399)',
-        'linear-gradient(135deg,#f59e0b,#fbbf24)',
-        'linear-gradient(135deg,#3b82f6,#60a5fa)',
-        'linear-gradient(135deg,#ec4899,#f472b6)',
-        'linear-gradient(135deg,#0ea5e9,#38bdf8)',
-        'linear-gradient(135deg,#14b8a6,#2dd4bf)',
-        'linear-gradient(135deg,#ef4444,#f87171)',
+        // Muted, brand-friendly tones (green / gold family first).
+        'linear-gradient(135deg,#214d35,#2f6b4a)',
+        'linear-gradient(135deg,#ae8d53,#c4a674)',
+        'linear-gradient(135deg,#3f6f8a,#5a8ba6)',
+        'linear-gradient(135deg,#8a5a44,#a87660)',
+        'linear-gradient(135deg,#5b6b3a,#7a8c52)',
+        'linear-gradient(135deg,#6b5b7b,#87779a)',
+        'linear-gradient(135deg,#2f7a72,#4a968e)',
+        'linear-gradient(135deg,#9a4a4a,#b66666)',
       ];
       const n = Number(id) || 0;
       return palette[Math.abs(n) % palette.length];
@@ -10074,7 +10099,7 @@ export default {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #54546a;
+  color: var(--pos-text-2);
   cursor: pointer;
 }
 .pos-search-results {
@@ -10087,9 +10112,9 @@ export default {
   margin: 0;
   padding: 4px;
   list-style: none;
-  border: 1px solid #e6e6ec;
+  border: 1px solid var(--pos-border);
   border-radius: 8px;
-  background: #fff;
+  background: var(--pos-surface);
 }
 .pos-search-results .pos-shell-autocomplete-item {
   display: block;
@@ -10098,13 +10123,13 @@ export default {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #1f1f2c;
+  color: var(--pos-text);
   text-align: start;
   cursor: pointer;
 }
 .pos-search-results .pos-shell-autocomplete-item:hover,
-.pos-search-results .pos-shell-autocomplete-item:focus-visible { background: #f0ecfb; }
-.pos-search-empty { padding: 8px 12px; color: #54546a; }
+.pos-search-results .pos-shell-autocomplete-item:focus-visible { background: var(--pos-primary-soft); }
+.pos-search-empty { padding: 8px 12px; color: var(--pos-text-2); }
 
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 
@@ -10114,37 +10139,37 @@ export default {
    Scoped to .pos-codecanyon so they don't leak.
    ============================================ */
 .pos-codecanyon {
-  --accent: #6f53d9;
-  --accent-soft: #ece9fb;
-  --accent-tint: #f5f3fd;
-  --accent-shadow: rgba(111, 83, 217, 0.32);
-  --bg: #f7f7fb;
-  --bg-deep: #f1f1f6;
-  --surface: #ffffff;
-  --soft: #f3f3f7;
-  --line: #e6e6ec;
-  --line-strong: #d8d8e0;
-  --ink: #1f1f2c;
-  --ink-2: #54546a;
-  --ink-3: #8d8da0;
-  --danger: #d64545;
-  --success: #2fae5e;
-  --success-soft: #eaf7ef;
+  --accent: var(--pos-primary);
+  --accent-soft: var(--pos-primary-soft-2);
+  --accent-tint: var(--pos-primary-soft);
+  --accent-shadow: rgba(var(--pos-primary-rgb), 0.32);
+  --bg: var(--pos-bg);
+  --bg-deep: var(--pos-surface-2);
+  --surface: var(--pos-surface);
+  --soft: var(--pos-surface-2);
+  --line: var(--pos-border);
+  --line-strong: var(--pos-border-strong);
+  --ink: var(--pos-text);
+  --ink-2: var(--pos-text-2);
+  --ink-3: var(--pos-text-3);
+  --danger: var(--pos-danger);
+  --success: var(--pos-success);
+  --success-soft: var(--pos-success-soft);
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono', 'SFMono-Regular', Menlo, Consolas, monospace;
+  --font-mono: var(--pos-font-num);
 }
 
 // Color Palette & Typography
-$color-bg-light: #f8f9fb;
-$color-card-bg: #ffffff;
-$color-text-primary: #1a1a2e;
-$color-text-secondary: #6b7280;
-$color-text-tertiary: #9ca3af;
-$color-border-light: #e5e7eb;
-$color-gradient-primary: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-$color-gradient-hover: linear-gradient(135deg, #5568d3 0%, #69408f 100%);
-$color-success: #10b981;
-$color-warning: #f59e0b;
+$color-bg-light: var(--pos-bg);
+$color-card-bg: var(--pos-surface);
+$color-text-primary: var(--pos-text);
+$color-text-secondary: var(--pos-text-2);
+$color-text-tertiary: var(--pos-text-3);
+$color-border-light: var(--pos-border);
+$color-gradient-primary: linear-gradient(135deg, var(--pos-primary) 0%, var(--pos-primary-strong) 100%);
+$color-gradient-hover: linear-gradient(135deg, var(--pos-primary-strong) 0%, var(--pos-primary-strong) 100%);
+$color-success: var(--pos-success);
+$color-warning: var(--pos-warning);
 $color-danger: #ef4444;
 
 $font-family-primary: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -10296,8 +10321,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
       &:focus {
         outline: none;
-        background: white;
-        box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        background: var(--pos-surface);
+        box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.1);
       }
     }
 
@@ -10312,7 +10337,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      background: white;
+      background: var(--pos-surface);
       border: 1px solid $color-border-light;
       border-left: 1px solid $color-border-light;
       border-radius: 0 $radius-md $radius-md 0;
@@ -10330,7 +10355,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   margin: 0;
   padding: 0;
   list-style: none;
-  background: white;
+  background: var(--pos-surface);
   border: 1px solid $color-border-light;
   border-top: none;
   border-radius: 0 0 $radius-md $radius-md;
@@ -10353,7 +10378,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   background: $color-bg-light;
 }
 .pos-autocomplete-item:active {
-  background: rgba(102, 126, 234, 0.08);
+  background: rgba(var(--pos-primary-rgb), 0.08);
 }
 
 .header-right {
@@ -10404,13 +10429,13 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .register-status .register-toggle-btn:hover {
-  background: white;
-  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.08);
+  background: var(--pos-surface);
+  box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.08);
 }
 
 .register-status .register-toggle-btn:focus {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.12);
+  box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.12);
 }
 
 /* POS only: v-select one-line + ellipsis (selected value + search on one line) */
@@ -10445,7 +10470,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   :deep(.vs__dropdown-toggle) {
     width: 100%;
     min-width: 0;
-    border: 1px solid #e5e7eb;
+    border: 1px solid var(--pos-border);
   }
 
   :deep(.vs__selected-options) {
@@ -10507,7 +10532,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   font-weight: 600;
   color: white;
   font-size: $font-size-sm;
-  box-shadow: 0 2px 8px rgba(102, 126, 234, 0.25);
+  box-shadow: 0 2px 8px rgba(var(--pos-primary-rgb), 0.25);
   cursor: pointer;
   transition: $transition-fast;
   flex-shrink: 0;
@@ -10564,7 +10589,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: linear-gradient(to right, #fafbfc 0%, white 100%);
+  background: linear-gradient(to right, var(--pos-bg) 0%, var(--pos-surface) 100%);
   flex-shrink: 0;
 
   h3 {
@@ -10582,7 +10607,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     border-radius: 20px;
     font-size: 12px;
     font-weight: 600;
-    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.2);
+    box-shadow: 0 2px 8px rgba(var(--pos-primary-rgb), 0.2);
   }
 
   .filter-section {
@@ -10609,8 +10634,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
   &:focus {
     outline: none;
-    background: white;
-    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    background: var(--pos-surface);
+    box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.1);
   }
 
   &::placeholder {
@@ -10655,7 +10680,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
 .cart-item-card {
   padding: 10px;
-  background: linear-gradient(to right, #f9fafb 0%, white 100%);
+  background: linear-gradient(to right, var(--pos-bg) 0%, var(--pos-surface) 100%);
   border: 1px solid $color-border-light;
   border-radius: $radius-sm;
   transition: $transition-smooth;
@@ -10669,9 +10694,9 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     "batches batches";
 
   &:hover {
-    border-color: #667eea;
-    background: white;
-    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.1);
+    border-color: var(--pos-primary);
+    background: var(--pos-surface);
+    box-shadow: 0 2px 8px rgba(var(--pos-primary-rgb), 0.1);
   }
 
   .item-header {
@@ -10695,7 +10720,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       height: 24px;
       min-width: 24px;
       border: 1px solid $color-border-light;
-      background: white;
+      background: var(--pos-surface);
       color: $color-text-secondary;
       border-radius: 4px;
       cursor: pointer;
@@ -10713,9 +10738,9 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       }
 
       &:hover {
-        border-color: #667eea;
-        background: rgba(102, 126, 234, 0.06);
-        color: #667eea;
+        border-color: var(--pos-primary);
+        background: rgba(var(--pos-primary-rgb), 0.06);
+        color: var(--pos-primary);
         transform: scale(1.05);
       }
 
@@ -10732,7 +10757,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       height: 24px;
       min-width: 24px;
       border: 1px solid $color-border-light;
-      background: white;
+      background: var(--pos-surface);
       color: #ef4444;
       border-radius: 4px;
       cursor: pointer;
@@ -10776,7 +10801,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   .item-batches-panel {
     grid-area: batches;
     margin-top: 8px;
-    border: 1px solid #e0e7ff;
+    border: 1px solid var(--pos-primary-soft-2);
     border-radius: 8px;
     background: #f8faff;
     overflow: visible;
@@ -10786,7 +10811,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       align-items: center;
       justify-content: space-between;
       padding: 6px 10px;
-      background: #4f46e5;
+      background: var(--pos-primary);
       color: #ffffff;
       border-radius: 8px 8px 0 0;
     }
@@ -10813,8 +10838,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
     .item-batches-add-btn {
       padding: 3px 10px;
-      background: #ffffff;
-      color: #4f46e5;
+      background: var(--pos-surface);
+      color: var(--pos-primary);
       border: none;
       border-radius: 6px;
       font-size: 11px;
@@ -10825,17 +10850,17 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     .item-batches-state {
       padding: 8px 10px;
       font-size: 11px;
-      color: #6b7280;
+      color: var(--pos-text-2);
       text-align: center;
     }
 
     .item-batches-error {
       color: #b91c1c;
-      background: #fef2f2;
+      background: var(--pos-danger-soft);
     }
 
     .item-batches-hint {
-      color: #4b5563;
+      color: var(--pos-text-2);
       font-style: italic;
     }
 
@@ -10850,7 +10875,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       padding: 4px 0;
 
       + .item-batch-row {
-        border-top: 1px dashed #e0e7ff;
+        border-top: 1px dashed var(--pos-primary-soft-2);
       }
     }
 
@@ -10865,7 +10890,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       padding: 4px 6px;
       font-size: 12px;
       text-align: right;
-      border: 1px solid #d1d5db;
+      border: 1px solid var(--pos-border-strong);
       border-radius: 5px;
       height: 30px;
     }
@@ -10877,7 +10902,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      background: #fef2f2;
+      background: var(--pos-danger-soft);
       color: #b91c1c;
       border: 1px solid #fecaca;
       border-radius: 5px;
@@ -10912,7 +10937,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       width: 24px;
       height: 24px;
       border: 1px solid $color-border-light;
-      background: white;
+      background: var(--pos-surface);
       border-radius: 3px;
       cursor: pointer;
       font-size: 12px;
@@ -10927,8 +10952,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       outline: none;
 
       &:hover {
-        border-color: #667eea;
-        background: rgba(102, 126, 234, 0.05);
+        border-color: var(--pos-primary);
+        background: rgba(var(--pos-primary-rgb), 0.05);
       }
 
       &:focus,
@@ -10957,8 +10982,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
       &:focus {
         outline: none;
-        background: white;
-        box-shadow: 0 0 0 2px rgba(102, 126, 234, 0.1);
+        background: var(--pos-surface);
+        box-shadow: 0 0 0 2px rgba(var(--pos-primary-rgb), 0.1);
       }
     }
   }
@@ -11088,7 +11113,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       .discount-type-toggle {
         position: absolute;
         right: 4px;
-        background: white;
+        background: var(--pos-surface);
         border: 1px solid $color-border-light;
         border-radius: 4px;
         padding: 1px 5px;
@@ -11102,9 +11127,9 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         text-align: center;
         
         &:hover {
-          border-color: #667eea;
-          background: rgba(102, 126, 234, 0.06);
-          color: #667eea;
+          border-color: var(--pos-primary);
+          background: rgba(var(--pos-primary-rgb), 0.06);
+          color: var(--pos-primary);
         }
         
         &:active {
@@ -11114,7 +11139,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
         &:focus,
         &:focus-visible {
           outline: none;
-          box-shadow: 0 0 0 2px rgba(102, 126, 234, 0.2);
+          box-shadow: 0 0 0 2px rgba(var(--pos-primary-rgb), 0.2);
         }
       }
     }
@@ -11305,7 +11330,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: white;
+  background: var(--pos-surface);
   border: none;
   border-left: 1px solid $color-border-light;
 }
@@ -11362,8 +11387,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   margin-top: -16px;
   margin-left: -16px;
   border-radius: 50%;
-  border: 3px solid rgba(102, 126, 234, 0.25);
-  border-top-color: #667eea;
+  border: 3px solid rgba(var(--pos-primary-rgb), 0.25);
+  border-top-color: var(--pos-primary);
   animation: spinner-rotate 0.8s linear infinite;
 }
 
@@ -11376,7 +11401,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   width: 36px;
   height: 36px;
   border: 1px solid $color-border-light;
-  background: white;
+  background: var(--pos-surface);
   border-radius: $radius-sm;
   cursor: pointer;
   display: flex;
@@ -11393,11 +11418,11 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   &:hover {
-    border-color: #667eea;
-    background: rgba(102, 126, 234, 0.05);
+    border-color: var(--pos-primary);
+    background: rgba(var(--pos-primary-rgb), 0.05);
 
     svg {
-      color: #667eea;
+      color: var(--pos-primary);
     }
   }
 
@@ -11435,8 +11460,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   height: 100%;
 
   &:hover {
-    border-color: #667eea;
-    box-shadow: 0 12px 32px rgba(102, 126, 234, 0.15);
+    border-color: var(--pos-primary);
+    box-shadow: 0 12px 32px rgba(var(--pos-primary-rgb), 0.15);
     transform: translateY(-6px);
 
     .add-to-cart-btn {
@@ -11449,7 +11474,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   position: relative;
   width: 100%;
   height: 140px;
-  background: linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%);
+  background: linear-gradient(135deg, rgba(var(--pos-primary-rgb), 0.05) 0%, rgba(var(--pos-primary-rgb), 0.05) 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -11466,7 +11491,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   .product-image-placeholder {
     font-size: 48px;
     font-weight: 700;
-    color: rgba(102, 126, 234, 0.2);
+    color: rgba(var(--pos-primary-rgb), 0.2);
   }
 
   .discount-badge {
@@ -11543,8 +11568,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       width: 32px;
       height: 32px;
       border: none;
-      background: rgba(102, 126, 234, 0.1);
-      color: #667eea;
+      background: rgba(var(--pos-primary-rgb), 0.1);
+      color: var(--pos-primary);
       border-radius: $radius-sm;
       cursor: pointer;
       display: flex;
@@ -11560,7 +11585,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
       }
 
       &:hover:not(:disabled) {
-        background: rgba(102, 126, 234, 0.2);
+        background: rgba(var(--pos-primary-rgb), 0.2);
       }
 
       &:disabled {
@@ -11667,13 +11692,13 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
 .action-btn-secondary {
   border: 1.5px solid $color-border-light;
-  background: white;
+  background: var(--pos-surface);
   color: $color-text-secondary;
 
   &:hover {
-    border-color: #667eea;
-    background: rgba(102, 126, 234, 0.05);
-    color: #667eea;
+    border-color: var(--pos-primary);
+    background: rgba(var(--pos-primary-rgb), 0.05);
+    color: var(--pos-primary);
   }
 }
 
@@ -11682,7 +11707,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   height: 44px;
   padding: 0;
   border: 1px solid $color-border-light;
-  background: white;
+  background: var(--pos-surface);
   color: $color-text-secondary;
   border-radius: $radius-md;
   display: flex;
@@ -11699,9 +11724,9 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   &:hover {
-    border-color: #667eea;
-    background: rgba(102, 126, 234, 0.05);
-    color: #667eea;
+    border-color: var(--pos-primary);
+    background: rgba(var(--pos-primary-rgb), 0.05);
+    color: var(--pos-primary);
   }
 
   &:focus,
@@ -11740,13 +11765,13 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 .action-btn-primary {
   background: $color-gradient-primary;
   color: white;
-  box-shadow: 0 4px 16px rgba(102, 126, 234, 0.25);
+  box-shadow: 0 4px 16px rgba(var(--pos-primary-rgb), 0.25);
   flex: 1;
   max-width: 300px;
   justify-content: center;
 
   &:hover:not(:disabled) {
-    box-shadow: 0 6px 24px rgba(102, 126, 234, 0.35);
+    box-shadow: 0 6px 24px rgba(var(--pos-primary-rgb), 0.35);
     background: $color-gradient-hover;
   }
 
@@ -11778,14 +11803,14 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   padding: 8px;
   border: 1px solid $color-border-light;
   border-radius: 8px;
-  background: #fff;
+  background: var(--pos-surface);
   cursor: pointer;
   width: 100%;
   text-align: left;
 }
 .lang-item:hover {
-  border-color: #667eea;
-  background: rgba(102, 126, 234, 0.06);
+  border-color: var(--pos-primary);
+  background: rgba(var(--pos-primary-rgb), 0.06);
 }
 .lang-item .flag-icon { width: 20px; height: 14px; object-fit: cover; }
 .lang-item .title-lang { font-size: 12px; color: $color-text-primary; }
@@ -11811,7 +11836,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     padding: 10px 12px;
     border: 1px solid $color-border-light;
     border-radius: 10px;
-    background: #fff;
+    background: var(--pos-surface);
   }
 
   .loyalty-info {
@@ -11868,7 +11893,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   background:
     radial-gradient(1200px 200px at -10% -40%, rgba(255,255,255,0.18), transparent 60%),
     radial-gradient(900px 220px at 110% 0%, rgba(255,255,255,0.14), transparent 55%),
-    linear-gradient(135deg, #6f53d9 0%, #8a6cf0 45%, #b58cff 100%);
+    linear-gradient(135deg, var(--pos-primary) 0%, var(--pos-primary-hover) 45%, var(--pos-primary-border) 100%);
   color: #fff;
   overflow: hidden;
 }
@@ -11886,7 +11911,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 .ts-hero-actions {
   position: absolute;
   top: 14px;
-  right: 14px;
+  inset-inline-end: 14px; /* was right: — covered the title/date in RTL */
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -12049,8 +12074,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   font-weight: 700;
   color: $color-text-primary;
   letter-spacing: 0.1px;
-  i { font-size: 15px; color: #6f53d9; }
-  svg { width: 15px; height: 15px; color: #6f53d9; }
+  i { font-size: 15px; color: var(--pos-primary); }
+  svg { width: 15px; height: 15px; color: var(--pos-primary); }
 }
 .ts-section-sub {
   font-size: 12px;
@@ -12071,14 +12096,14 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   gap: 12px;
   align-items: center;
   padding: 12px;
-  background: #fff;
+  background: var(--pos-surface);
   border: 1px solid $color-border-light;
   border-radius: 12px;
   transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
 }
 .ts-method:hover {
-  border-color: rgba(111, 83, 217, 0.35);
-  box-shadow: 0 4px 14px -8px rgba(111, 83, 217, 0.45);
+  border-color: rgba(var(--pos-primary-rgb), 0.35);
+  box-shadow: 0 4px 14px -8px rgba(var(--pos-primary-rgb), 0.45);
   transform: translateY(-1px);
 }
 .ts-method-icon {
@@ -12088,8 +12113,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, rgba(111,83,217,0.12), rgba(138,108,240,0.12));
-  color: #6f53d9;
+  background: linear-gradient(135deg, rgba(var(--pos-primary-rgb), 0.12), rgba(var(--pos-primary-rgb), 0.12));
+  color: var(--pos-primary);
   i { font-size: 18px; }
   svg { width: 18px; height: 18px; }
 }
@@ -12125,7 +12150,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 .ts-method-bar {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #6f53d9, #8a6cf0, #b58cff);
+  background: linear-gradient(90deg, var(--pos-primary), var(--pos-primary-hover), var(--pos-primary-border));
   transition: width 400ms cubic-bezier(.4, 0, .2, 1);
   min-width: 2%;
 }
@@ -12144,8 +12169,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(111, 83, 217, 0.08);
-  color: #6f53d9;
+  background: rgba(var(--pos-primary-rgb), 0.08);
+  color: var(--pos-primary);
   i { font-size: 24px; }
   svg { width: 24px; height: 24px; }
 }
@@ -12182,7 +12207,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   background:
     radial-gradient(1200px 200px at -10% -40%, rgba(255,255,255,0.18), transparent 60%),
     radial-gradient(900px 220px at 110% 0%, rgba(255,255,255,0.14), transparent 55%),
-    linear-gradient(135deg, #6f53d9 0%, #8a6cf0 45%, #b58cff 100%);
+    linear-gradient(135deg, var(--pos-primary) 0%, var(--pos-primary-hover) 45%, var(--pos-primary-border) 100%);
   color: #fff;
   overflow: hidden;
 }
@@ -12199,7 +12224,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 .ps-close {
   position: absolute;
   top: 14px;
-  right: 14px;
+  inset-inline-end: 14px; /* was right: — sat on the eyebrow text in RTL */
   width: 32px;
   height: 32px;
   border-radius: 10px;
@@ -12252,8 +12277,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 /* Sections */
 .ps-section {
   padding: 18px 24px;
-  border-bottom: 1px solid #ececf3;
-  background: #fff;
+  border-bottom: 1px solid var(--pos-border-soft);
+  background: var(--pos-surface);
 }
 .ps-section:last-of-type { border-bottom: 0; }
 .ps-section-title {
@@ -12266,15 +12291,15 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   margin-bottom: 12px;
   letter-spacing: 0.1px;
   text-transform: uppercase;
-  i { font-size: 15px; color: #6f53d9; }
-  svg { width: 15px; height: 15px; color: #6f53d9; }
+  i { font-size: 15px; color: var(--pos-primary); }
+  svg { width: 15px; height: 15px; color: var(--pos-primary); }
 }
 
 .ps-help-banner {
   font-size: 12px;
   color: $color-text-tertiary;
-  background: rgba(111,83,217,0.06);
-  border: 1px solid rgba(111,83,217,0.15);
+  background: rgba(var(--pos-primary-rgb), 0.06);
+  border: 1px solid rgba(var(--pos-primary-rgb), 0.15);
   border-radius: 10px;
   padding: 10px 12px;
   margin-bottom: 12px;
@@ -12299,14 +12324,14 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   padding: 12px 14px;
   border: 1px solid $color-border-light;
   border-radius: 12px;
-  background: #fff;
+  background: var(--pos-surface);
   cursor: pointer;
   transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
   margin: 0;
 }
 .ps-toggle:hover {
-  border-color: rgba(111,83,217,0.35);
-  box-shadow: 0 4px 14px -8px rgba(111,83,217,0.45);
+  border-color: rgba(var(--pos-primary-rgb), 0.35);
+  box-shadow: 0 4px 14px -8px rgba(var(--pos-primary-rgb), 0.45);
   transform: translateY(-1px);
 }
 .ps-toggle-info { min-width: 0; flex: 1 1 auto; }
@@ -12340,7 +12365,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 .ps-switch-slider {
   position: absolute;
   inset: 0;
-  background: #d8d8e3;
+  background: var(--pos-border-strong);
   border-radius: 999px;
   cursor: pointer;
   transition: background 200ms ease;
@@ -12352,19 +12377,19 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   left: 2px;
   width: 18px;
   height: 18px;
-  background: #fff;
+  background: var(--pos-surface);
   border-radius: 50%;
   box-shadow: 0 1px 3px rgba(0,0,0,0.2);
   transition: transform 200ms cubic-bezier(.4,0,.2,1);
 }
 .ps-switch input:checked + .ps-switch-slider {
-  background: linear-gradient(135deg, #6f53d9, #8a6cf0);
+  background: linear-gradient(135deg, var(--pos-primary), var(--pos-primary-hover));
 }
 .ps-switch input:checked + .ps-switch-slider::before {
   transform: translateX(18px);
 }
 .ps-switch input:focus-visible + .ps-switch-slider {
-  outline: 2px solid rgba(111,83,217,0.45);
+  outline: 2px solid rgba(var(--pos-primary-rgb), 0.45);
   outline-offset: 2px;
 }
 
@@ -12390,8 +12415,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 ::v-deep(.ps-input:focus) {
-  border-color: #6f53d9;
-  box-shadow: 0 0 0 3px rgba(111,83,217,0.15);
+  border-color: var(--pos-primary);
+  box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.15);
 }
 
 /* Footer */
@@ -12400,8 +12425,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  background: #f7f7fb;
-  border-top: 1px solid #ececf3;
+  background: var(--pos-bg);
+  border-top: 1px solid var(--pos-border-soft);
 }
 .ps-btn {
   display: inline-flex;
@@ -12419,20 +12444,20 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   &:disabled { opacity: 0.65; cursor: not-allowed; }
 }
 .ps-btn-secondary {
-  background: #fff;
+  background: var(--pos-surface);
   color: $color-text-secondary;
   border-color: $color-border-light;
   &:hover:not(:disabled) {
-    background: #f3f3f9;
+    background: var(--pos-surface-2);
     border-color: #c8c8d6;
   }
 }
 .ps-btn-primary {
-  background: linear-gradient(135deg, #6f53d9, #8a6cf0);
+  background: linear-gradient(135deg, var(--pos-primary), var(--pos-primary-hover));
   color: #fff;
   &:hover:not(:disabled) {
     transform: translateY(-1px);
-    box-shadow: 0 6px 16px -6px rgba(111,83,217,0.6);
+    box-shadow: 0 6px 16px -6px rgba(var(--pos-primary-rgb), 0.6);
   }
 }
 
@@ -12448,8 +12473,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   min-width: 150px;
   max-width: 200px;
   border-radius: 10px;
-  border: 1px solid #e6e6ec;
-  background: #ffffff;
+  border: 1px solid var(--pos-border);
+  background: var(--pos-surface);
   color: $color-text-primary;
   font-size: 13px;
   font-weight: 500;
@@ -12463,8 +12488,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     width: 22px;
     height: 22px;
     border-radius: 7px;
-    background: linear-gradient(135deg, rgba(111,83,217,0.12), rgba(138,108,240,0.12));
-    color: #6f53d9;
+    background: linear-gradient(135deg, rgba(var(--pos-primary-rgb), 0.12), rgba(var(--pos-primary-rgb), 0.12));
+    color: var(--pos-primary);
     flex: 0 0 22px;
     i { font-size: 12px; }
     svg { width: 13px; height: 13px; }
@@ -12499,15 +12524,15 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     padding: 0;
     i { font-size: 12px; }
     svg { width: 12px; height: 12px; }
-    &:hover { background: #f3f3f9; color: $color-text-primary; }
+    &:hover { background: var(--pos-surface-2); color: $color-text-primary; }
   }
   &:hover {
-    border-color: rgba(111,83,217,0.35);
-    box-shadow: 0 2px 8px -4px rgba(111,83,217,0.35);
+    border-color: rgba(var(--pos-primary-rgb), 0.35);
+    box-shadow: 0 2px 8px -4px rgba(var(--pos-primary-rgb), 0.35);
   }
   &.is-active {
-    background: linear-gradient(135deg, rgba(111,83,217,0.08), rgba(138,108,240,0.08));
-    .pos-cat-trigger-label { color: #6f53d9; font-weight: 600; }
+    background: linear-gradient(135deg, rgba(var(--pos-primary-rgb), 0.08), rgba(var(--pos-primary-rgb), 0.08));
+    .pos-cat-trigger-label { color: var(--pos-primary); font-weight: 600; }
   }
 }
 
@@ -12527,7 +12552,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   height: 100%;
   width: 380px;
   max-width: 92vw;
-  background: #ffffff;
+  background: var(--pos-surface);
   display: flex;
   flex-direction: column;
   box-shadow: 18px 0 40px -12px rgba(20, 20, 40, 0.25);
@@ -12557,7 +12582,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   gap: 12px;
   background:
     radial-gradient(900px 200px at -10% -40%, rgba(255,255,255,0.18), transparent 60%),
-    linear-gradient(135deg, #6f53d9 0%, #8a6cf0 50%, #b58cff 100%);
+    linear-gradient(135deg, var(--pos-primary) 0%, var(--pos-primary-hover) 50%, var(--pos-primary-border) 100%);
   color: #fff;
   position: relative;
 }
@@ -12644,16 +12669,16 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     padding: 0 36px 0 36px;
     border-radius: 10px;
     border: 1px solid $color-border-light;
-    background: #f7f7fb;
+    background: var(--pos-bg);
     font-size: 13px;
     color: $color-text-primary;
     transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
     &::placeholder { color: $color-text-tertiary; }
     &:focus {
       outline: none;
-      border-color: #6f53d9;
-      background: #fff;
-      box-shadow: 0 0 0 3px rgba(111,83,217,0.15);
+      border-color: var(--pos-primary);
+      background: var(--pos-surface);
+      box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.15);
     }
   }
 }
@@ -12675,7 +12700,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   padding: 0;
   i { font-size: 12px; }
   svg { width: 12px; height: 12px; position: static; transform: none; }
-  &:hover { background: #ececf3; color: $color-text-primary; }
+  &:hover { background: var(--pos-border-soft); color: $color-text-primary; }
 }
 
 /* List */
@@ -12687,7 +12712,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   flex-direction: column;
   gap: 4px;
   &::-webkit-scrollbar { width: 8px; }
-  &::-webkit-scrollbar-thumb { background: #d8d8e3; border-radius: 99px; }
+  &::-webkit-scrollbar-thumb { background: var(--pos-border-strong); border-radius: 99px; }
 }
 .cat-drawer-item {
   display: flex;
@@ -12702,13 +12727,13 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   width: 100%;
   transition: background 150ms ease, border-color 150ms ease, transform 150ms ease;
   &:hover {
-    background: #f7f7fb;
-    border-color: #ececf3;
+    background: var(--pos-bg);
+    border-color: var(--pos-border-soft);
   }
   &.active {
-    background: linear-gradient(135deg, rgba(111,83,217,0.08), rgba(138,108,240,0.08));
-    border-color: rgba(111,83,217,0.35);
-    .cat-drawer-item-name { color: #6f53d9; font-weight: 700; }
+    background: linear-gradient(135deg, rgba(var(--pos-primary-rgb), 0.08), rgba(var(--pos-primary-rgb), 0.08));
+    border-color: rgba(var(--pos-primary-rgb), 0.35);
+    .cat-drawer-item-name { color: var(--pos-primary); font-weight: 700; }
   }
 }
 .cat-drawer-item-icon {
@@ -12721,12 +12746,12 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   font-size: 14px;
   font-weight: 700;
   color: #fff;
-  background: linear-gradient(135deg, #6f53d9, #8a6cf0);
+  background: linear-gradient(135deg, var(--pos-primary), var(--pos-primary-hover));
   flex: 0 0 36px;
   letter-spacing: 0.2px;
   &.all {
-    background: linear-gradient(135deg, rgba(111,83,217,0.12), rgba(138,108,240,0.12));
-    color: #6f53d9;
+    background: linear-gradient(135deg, rgba(var(--pos-primary-rgb), 0.12), rgba(var(--pos-primary-rgb), 0.12));
+    color: var(--pos-primary);
     i { font-size: 16px; }
     svg { width: 16px; height: 16px; }
   }
@@ -12742,7 +12767,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   text-overflow: ellipsis;
 }
 .cat-drawer-item-check {
-  color: #6f53d9;
+  color: var(--pos-primary);
   flex: 0 0 auto;
   i { font-size: 16px; }
   svg { width: 16px; height: 16px; }
@@ -12761,8 +12786,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(111,83,217,0.06);
-  color: #6f53d9;
+  background: rgba(var(--pos-primary-rgb), 0.06);
+  color: var(--pos-primary);
   margin-bottom: 8px;
   i { font-size: 20px; }
   svg { width: 20px; height: 20px; }
@@ -12792,8 +12817,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   min-width: 180px;
   max-width: 230px;
   border-radius: 12px;
-  border: 1px solid #cfeaf2;
-  background: linear-gradient(135deg, #f0fbff 0%, #ffffff 60%);
+  border: 1px solid var(--pos-primary-border);
+  background: linear-gradient(135deg, var(--pos-primary-soft) 0%, var(--pos-surface) 60%);
   color: $color-text-primary;
   cursor: pointer;
   transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
@@ -12807,9 +12832,9 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     align-items: center;
     justify-content: center;
     flex: 0 0 30px;
-    background: linear-gradient(135deg, #06b6d4, #0ea5e9);
+    background: linear-gradient(135deg, var(--pos-primary), var(--pos-primary-hover));
     color: #fff;
-    box-shadow: 0 4px 10px -4px rgba(14,165,233,0.55);
+    box-shadow: 0 4px 10px -4px rgba(var(--pos-primary-rgb), 0.55);
     i { font-size: 14px; }
     svg { width: 15px; height: 15px; }
   }
@@ -12820,9 +12845,9 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     width: 9px;
     height: 9px;
     border-radius: 50%;
-    background: #10b981;
+    background: var(--pos-success);
     border: 2px solid #fff;
-    box-shadow: 0 0 0 0 rgba(16,185,129,0.55);
+    box-shadow: 0 0 0 0 rgba(var(--pos-success-rgb), 0.55);
     animation: wh-pulse 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
   }
   .pos-wh-trigger-body {
@@ -12836,7 +12861,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     font-size: 10px;
     font-weight: 600;
     letter-spacing: 0.5px;
-    color: #0e7490;
+    color: var(--pos-primary-text);
     text-transform: uppercase;
   }
   .pos-wh-trigger-label {
@@ -12849,26 +12874,26 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     margin-top: 1px;
   }
   .pos-wh-trigger-caret {
-    color: #0e7490;
+    color: var(--pos-primary-text);
     flex: 0 0 auto;
     transition: transform 200ms ease;
     i { font-size: 14px; }
     svg { width: 14px; height: 14px; }
   }
   &:hover {
-    border-color: #06b6d4;
-    box-shadow: 0 4px 14px -6px rgba(6,182,212,0.45);
+    border-color: var(--pos-primary);
+    box-shadow: 0 4px 14px -6px rgba(var(--pos-primary-rgb), 0.45);
     transform: translateY(-1px);
     .pos-wh-trigger-caret { transform: rotate(180deg); }
   }
   &.is-active {
-    background: linear-gradient(135deg, #ecfeff 0%, #f0fbff 100%);
+    background: linear-gradient(135deg, var(--pos-primary-soft) 0%, var(--pos-primary-soft) 100%);
   }
 }
 @keyframes wh-pulse {
-  0%   { box-shadow: 0 0 0 0 rgba(16,185,129,0.55); }
-  70%  { box-shadow: 0 0 0 8px rgba(16,185,129,0); }
-  100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); }
+  0%   { box-shadow: 0 0 0 0 rgba(var(--pos-success-rgb), 0.55); }
+  70%  { box-shadow: 0 0 0 8px rgba(var(--pos-success-rgb), 0); }
+  100% { box-shadow: 0 0 0 0 rgba(var(--pos-success-rgb), 0); }
 }
 
 /* Backdrop + drawer container */
@@ -12887,7 +12912,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   height: 100%;
   width: 420px;
   max-width: 92vw;
-  background: #ffffff;
+  background: var(--pos-surface);
   display: flex;
   flex-direction: column;
   box-shadow: -18px 0 40px -12px rgba(8, 25, 40, 0.28);
@@ -12915,7 +12940,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   background:
     radial-gradient(900px 240px at -10% -50%, rgba(255,255,255,0.22), transparent 60%),
     radial-gradient(700px 200px at 110% 0%, rgba(255,255,255,0.15), transparent 55%),
-    linear-gradient(135deg, #0e7490 0%, #06b6d4 50%, #22d3ee 100%);
+    linear-gradient(135deg, var(--pos-primary-text) 0%, var(--pos-primary) 50%, var(--pos-primary-hover) 100%);
   color: #fff;
   overflow: hidden;
 }
@@ -13026,16 +13051,16 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     padding: 0 36px;
     border-radius: 12px;
     border: 1px solid $color-border-light;
-    background: #f5fbfd;
+    background: var(--pos-primary-soft);
     font-size: 13px;
     color: $color-text-primary;
     transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
     &::placeholder { color: $color-text-tertiary; }
     &:focus {
       outline: none;
-      border-color: #06b6d4;
-      background: #fff;
-      box-shadow: 0 0 0 3px rgba(6,182,212,0.18);
+      border-color: var(--pos-primary);
+      background: var(--pos-surface);
+      box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.18);
     }
   }
 }
@@ -13057,7 +13082,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   padding: 0;
   i { font-size: 12px; }
   svg { width: 12px; height: 12px; position: static; transform: none; }
-  &:hover { background: #ecf4f7; color: $color-text-primary; }
+  &:hover { background: var(--pos-surface-2); color: $color-text-primary; }
 }
 
 /* Cards list — richer than cat-drawer items */
@@ -13069,7 +13094,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   flex-direction: column;
   gap: 10px;
   &::-webkit-scrollbar { width: 8px; }
-  &::-webkit-scrollbar-thumb { background: #cee7ee; border-radius: 99px; }
+  &::-webkit-scrollbar-thumb { background: var(--pos-primary-border); border-radius: 99px; }
 }
 .wh-drawer-card {
   position: relative;
@@ -13078,8 +13103,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   gap: 14px;
   padding: 14px;
   border-radius: 14px;
-  border: 1.5px solid #e6eef1;
-  background: #fff;
+  border: 1.5px solid var(--pos-border);
+  background: var(--pos-surface);
   cursor: pointer;
   text-align: left;
   width: 100%;
@@ -13092,23 +13117,23 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     top: 0;
     bottom: 0;
     width: 3px;
-    background: linear-gradient(180deg, #06b6d4, #22d3ee);
+    background: linear-gradient(180deg, var(--pos-primary), var(--pos-primary-hover));
     transform: scaleY(0);
     transform-origin: top;
     transition: transform 220ms cubic-bezier(.4, 0, .2, 1);
   }
   &:hover {
-    border-color: #06b6d4;
-    box-shadow: 0 6px 18px -8px rgba(6,182,212,0.35);
+    border-color: var(--pos-primary);
+    box-shadow: 0 6px 18px -8px rgba(var(--pos-primary-rgb), 0.35);
     transform: translateY(-2px);
     .wh-drawer-card-icon { transform: scale(1.05) rotate(-3deg); }
   }
   &.active {
-    border-color: #06b6d4;
-    background: linear-gradient(135deg, #ecfeff 0%, #f0fbff 100%);
-    box-shadow: 0 8px 24px -10px rgba(6,182,212,0.45);
+    border-color: var(--pos-primary);
+    background: linear-gradient(135deg, var(--pos-primary-soft) 0%, var(--pos-primary-soft) 100%);
+    box-shadow: 0 8px 24px -10px rgba(var(--pos-primary-rgb), 0.45);
     &::before { transform: scaleY(1); }
-    .wh-drawer-card-name { color: #0e7490; }
+    .wh-drawer-card-name { color: var(--pos-primary-text); }
   }
 }
 .wh-drawer-card-icon {
@@ -13118,15 +13143,15 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #06b6d4, #0ea5e9);
+  background: linear-gradient(135deg, var(--pos-primary), var(--pos-primary-hover));
   color: #fff;
   flex: 0 0 44px;
-  box-shadow: 0 6px 14px -6px rgba(14,165,233,0.5);
+  box-shadow: 0 6px 14px -6px rgba(var(--pos-primary-rgb), 0.5);
   transition: transform 220ms cubic-bezier(.4, 0, .2, 1);
   i { font-size: 20px; }
   svg { width: 22px; height: 22px; }
   &.clear {
-    background: linear-gradient(135deg, #94a3b8, #cbd5e1);
+    background: linear-gradient(135deg, var(--pos-text-3), var(--pos-border-strong));
     color: #fff;
     box-shadow: 0 6px 14px -6px rgba(100,116,139,0.4);
   }
@@ -13140,17 +13165,17 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     right: 14px;
     bottom: -4px;
     height: 1px;
-    background: #eef2f5;
+    background: var(--pos-surface-2);
   }
   &.active {
-    background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+    background: linear-gradient(135deg, var(--pos-bg) 0%, var(--pos-surface-2) 100%);
     box-shadow: 0 8px 24px -10px rgba(100,116,139,0.4);
-    .wh-drawer-card-name { color: #475569; }
-    &::before { background: linear-gradient(180deg, #94a3b8, #cbd5e1); }
-    .wh-drawer-card-arrow { color: #94a3b8; }
+    .wh-drawer-card-name { color: var(--pos-text-2); }
+    &::before { background: linear-gradient(180deg, var(--pos-text-3), var(--pos-border-strong)); }
+    .wh-drawer-card-arrow { color: var(--pos-text-3); }
   }
   &:hover {
-    border-color: #cbd5e1;
+    border-color: var(--pos-border-strong);
     box-shadow: 0 6px 18px -8px rgba(100,116,139,0.3);
   }
 }
@@ -13186,7 +13211,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   font-weight: 600;
   color: $color-text-tertiary;
   font-family: 'JetBrains Mono', ui-monospace, monospace;
-  background: #f3f4f6;
+  background: var(--pos-surface-2);
   padding: 2px 6px;
   border-radius: 6px;
 }
@@ -13196,7 +13221,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   gap: 5px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: linear-gradient(135deg, #10b981, #34d399);
+  background: linear-gradient(135deg, var(--pos-success), var(--pos-success));
   color: #fff;
   font-size: 10.5px;
   font-weight: 700;
@@ -13207,7 +13232,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #fff;
+  background: var(--pos-surface);
   box-shadow: 0 0 0 0 rgba(255,255,255,0.6);
   animation: wh-pulse-dot 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
@@ -13227,11 +13252,11 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   svg { width: 18px; height: 18px; }
 }
 .wh-drawer-card.active .wh-drawer-card-arrow {
-  color: #06b6d4;
+  color: var(--pos-primary);
 }
 .wh-drawer-card:hover .wh-drawer-card-arrow {
   transform: translateX(2px);
-  color: #06b6d4;
+  color: var(--pos-primary);
 }
 
 /* Empty */
@@ -13247,8 +13272,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(6,182,212,0.08);
-  color: #06b6d4;
+  background: rgba(var(--pos-primary-rgb), 0.08);
+  color: var(--pos-primary);
   margin-bottom: 10px;
   i { font-size: 24px; }
   svg { width: 24px; height: 24px; }
@@ -13280,8 +13305,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   min-width: 200px;
   max-width: 240px;
   border-radius: 12px;
-  border: 1px solid #fbe4ed;
-  background: linear-gradient(135deg, #fff5f8 0%, #ffffff 60%);
+  border: 1px solid rgba(var(--pos-accent-rgb), 0.35);
+  background: linear-gradient(135deg, var(--pos-accent-soft) 0%, var(--pos-surface) 60%);
   color: $color-text-primary;
   cursor: pointer;
   transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
@@ -13294,12 +13319,12 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     align-items: center;
     justify-content: center;
     flex: 0 0 30px;
-    background: linear-gradient(135deg, #f43f5e, #fb7185);
+    background: linear-gradient(135deg, var(--pos-accent), var(--pos-accent));
     color: #fff;
     font-size: 12px;
     font-weight: 700;
     letter-spacing: 0.2px;
-    box-shadow: 0 4px 10px -4px rgba(244,63,94,0.5);
+    box-shadow: 0 4px 10px -4px rgba(var(--pos-accent-rgb), 0.5);
     i { font-size: 14px; }
     svg { width: 14px; height: 14px; }
   }
@@ -13314,7 +13339,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     font-size: 10px;
     font-weight: 600;
     letter-spacing: 0.5px;
-    color: #be185d;
+    color: var(--pos-accent-strong);
     text-transform: uppercase;
   }
   .pos-cust-trigger-label {
@@ -13327,20 +13352,20 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     margin-top: 1px;
   }
   .pos-cust-trigger-caret {
-    color: #be185d;
+    color: var(--pos-accent-strong);
     flex: 0 0 auto;
     transition: transform 200ms ease;
     i { font-size: 14px; }
     svg { width: 14px; height: 14px; }
   }
   &:hover {
-    border-color: #f43f5e;
-    box-shadow: 0 4px 14px -6px rgba(244,63,94,0.4);
+    border-color: var(--pos-accent);
+    box-shadow: 0 4px 14px -6px rgba(var(--pos-accent-rgb), 0.4);
     transform: translateY(-1px);
     .pos-cust-trigger-caret { transform: rotate(180deg); }
   }
   &.is-active {
-    background: linear-gradient(135deg, #fff1f5 0%, #fff5f8 100%);
+    background: linear-gradient(135deg, var(--pos-accent-soft) 0%, var(--pos-accent-soft) 100%);
   }
 }
 
@@ -13362,7 +13387,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   width: 580px;
   max-width: 100%;
   max-height: min(720px, calc(100vh - 48px));
-  background: #ffffff;
+  background: var(--pos-surface);
   border-radius: 20px;
   display: flex;
   flex-direction: column;
@@ -13431,7 +13456,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   background:
     radial-gradient(800px 220px at -10% -50%, rgba(255,255,255,0.22), transparent 60%),
     radial-gradient(700px 220px at 120% -10%, rgba(255,255,255,0.18), transparent 55%),
-    linear-gradient(135deg, #be185d 0%, #f43f5e 50%, #fb7185 100%);
+    linear-gradient(135deg, var(--pos-accent-strong) 0%, var(--pos-accent) 50%, var(--pos-accent) 100%);
   color: #fff;
   overflow: hidden;
 }
@@ -13532,7 +13557,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   padding: 14px 20px 6px;
   display: flex;
   align-items: center;
-  border-bottom: 1px solid #f3eef0;
+  border-bottom: 1px solid var(--pos-border-soft);
   > i, > svg {
     position: absolute;
     left: 32px;
@@ -13549,17 +13574,17 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     height: 42px;
     padding: 0 36px;
     border-radius: 12px;
-    border: 1px solid #f3e0e8;
-    background: #fdf8fa;
+    border: 1px solid rgba(var(--pos-accent-rgb), 0.3);
+    background: var(--pos-accent-soft);
     font-size: 13px;
     color: $color-text-primary;
     transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
     &::placeholder { color: $color-text-tertiary; }
     &:focus {
       outline: none;
-      border-color: #f43f5e;
-      background: #fff;
-      box-shadow: 0 0 0 3px rgba(244,63,94,0.15);
+      border-color: var(--pos-accent);
+      background: var(--pos-surface);
+      box-shadow: 0 0 0 3px rgba(var(--pos-accent-rgb), 0.15);
     }
   }
 }
@@ -13581,7 +13606,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   padding: 0;
   i { font-size: 12px; }
   svg { width: 12px; height: 12px; position: static; transform: none; }
-  &:hover { background: #f6e8ee; color: $color-text-primary; }
+  &:hover { background: var(--pos-border-soft); color: $color-text-primary; }
 }
 
 /* List */
@@ -13593,7 +13618,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   flex-direction: column;
   gap: 4px;
   &::-webkit-scrollbar { width: 8px; }
-  &::-webkit-scrollbar-thumb { background: #f3d7e2; border-radius: 99px; }
+  &::-webkit-scrollbar-thumb { background: rgba(var(--pos-accent-rgb), 0.4); border-radius: 99px; }
 }
 .cust-drawer-card {
   display: flex;
@@ -13608,15 +13633,15 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   width: 100%;
   transition: background 150ms ease, border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
   &:hover {
-    background: #fdf6f9;
-    border-color: #fbe4ed;
+    background: var(--pos-accent-soft);
+    border-color: rgba(var(--pos-accent-rgb), 0.35);
     transform: translateX(2px);
   }
   &.active {
-    background: linear-gradient(135deg, #fff1f5 0%, #fff5f8 100%);
-    border-color: rgba(244,63,94,0.4);
-    box-shadow: 0 6px 16px -8px rgba(244,63,94,0.45);
-    .cust-drawer-card-name { color: #be185d; }
+    background: linear-gradient(135deg, var(--pos-accent-soft) 0%, var(--pos-accent-soft) 100%);
+    border-color: rgba(var(--pos-accent-rgb), 0.4);
+    box-shadow: 0 6px 16px -8px rgba(var(--pos-accent-rgb), 0.45);
+    .cust-drawer-card-name { color: var(--pos-accent-strong); }
   }
 }
 .cust-drawer-card-avatar {
@@ -13633,7 +13658,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   letter-spacing: 0.2px;
   box-shadow: 0 4px 10px -4px rgba(0,0,0,0.2);
   &.clear {
-    background: linear-gradient(135deg, #94a3b8, #cbd5e1);
+    background: linear-gradient(135deg, var(--pos-text-3), var(--pos-border-strong));
     color: #fff;
     i { font-size: 18px; }
     svg { width: 18px; height: 18px; }
@@ -13649,21 +13674,21 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     right: 12px;
     bottom: -3px;
     height: 1px;
-    background: #f3eef0;
+    background: var(--pos-border-soft);
   }
   &.active {
-    background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+    background: linear-gradient(135deg, var(--pos-bg) 0%, var(--pos-surface-2) 100%);
     border-color: rgba(100,116,139,0.35);
     box-shadow: 0 6px 16px -8px rgba(100,116,139,0.4);
-    .cust-drawer-card-name { color: #475569; }
+    .cust-drawer-card-name { color: var(--pos-text-2); }
     .cust-drawer-card-check {
-      background: linear-gradient(135deg, #94a3b8, #cbd5e1);
+      background: linear-gradient(135deg, var(--pos-text-3), var(--pos-border-strong));
       box-shadow: 0 4px 10px -4px rgba(100,116,139,0.5);
     }
   }
   &:hover {
-    background: #f8fafc;
-    border-color: #e2e8f0;
+    background: var(--pos-bg);
+    border-color: var(--pos-border);
   }
 }
 .cust-drawer-card-body {
@@ -13700,9 +13725,9 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #f43f5e, #fb7185);
+  background: linear-gradient(135deg, var(--pos-accent), var(--pos-accent));
   color: #fff;
-  box-shadow: 0 4px 10px -4px rgba(244,63,94,0.55);
+  box-shadow: 0 4px 10px -4px rgba(var(--pos-accent-rgb), 0.55);
   i { font-size: 14px; }
   svg { width: 14px; height: 14px; }
 }
@@ -13711,7 +13736,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 .cust-drawer-more {
   padding: 10px 12px;
   font-size: 12px;
-  color: #8d8da0;
+  color: var(--pos-text-3);
   text-align: center;
 }
 .cust-drawer-empty {
@@ -13726,8 +13751,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(244,63,94,0.08);
-  color: #f43f5e;
+  background: rgba(var(--pos-accent-rgb), 0.08);
+  color: var(--pos-accent);
   margin-bottom: 10px;
   i { font-size: 24px; }
   svg { width: 24px; height: 24px; }
@@ -13765,7 +13790,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   gap: 4px;
   padding: 0 20px;
   border-radius: $radius-md;
-  background: linear-gradient(135deg, rgba(102, 126, 234, 0.08) 0%, rgba(118, 75, 162, 0.08) 100%);
+  background: linear-gradient(135deg, rgba(var(--pos-primary-rgb), 0.08) 0%, rgba(var(--pos-primary-rgb), 0.08) 100%);
   padding: 12px 20px;
 }
 
@@ -13779,8 +13804,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
 .convert-points-btn {
   border: 1px solid $color-border-light;
-  background: white;
-  color: #111827;
+  background: var(--pos-surface);
+  color: var(--pos-text);
   border-radius: 8px;
   padding: 6px 10px;
   font-size: 12px;
@@ -13788,12 +13813,12 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   cursor: pointer;
 }
 .convert-points-btn:hover {
-  border-color: #667eea;
-  background: rgba(102,126,234,.06);
+  border-color: var(--pos-primary);
+  background: rgba(var(--pos-primary-rgb), .06);
 }
 .convert-points-btn.converted {
-  border: 1px solid #9CA3AF;
-  color: #6B7280;
+  border: 1px solid var(--pos-text-3);
+  color: var(--pos-text-2);
 }
 
 /* Redesigned points row */
@@ -13805,11 +13830,11 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   padding: 10px;
   border: 1px solid $color-border-light;
   border-radius: 10px;
-  background: #fff;
+  background: var(--pos-surface);
 }
 .points-convert-row.converted {
-  border-color: #9CA3AF;
-  background: #f9fafb;
+  border-color: var(--pos-text-3);
+  background: var(--pos-bg);
 }
 .points-left { display: flex; flex-direction: column; gap: 6px; }
 .points-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -13832,17 +13857,17 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid #e5e7eb;
-  background: white;
-  color: #111827;
+  border: 1px solid var(--pos-border);
+  background: var(--pos-surface);
+  color: var(--pos-text);
   border-radius: 8px;
   padding: 8px 12px;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
-.convert-btn:hover { border-color: #667eea; background: rgba(102,126,234,.06); }
-.convert-btn.converted { border-color: #9CA3AF; color: #6B7280; }
+.convert-btn:hover { border-color: var(--pos-primary); background: rgba(var(--pos-primary-rgb), .06); }
+.convert-btn.converted { border-color: var(--pos-text-3); color: var(--pos-text-2); }
 .convert-btn:focus,
 .convert-btn:active,
 .convert-btn:focus-visible { outline: none !important; box-shadow: none !important; }
@@ -13894,7 +13919,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   gap: 16px;
   padding: 12px 16px;
   border-top: 1px solid $color-border-light;
-  background: linear-gradient(to right, #fafbfc 0%, white 100%);
+  background: linear-gradient(to right, var(--pos-bg) 0%, var(--pos-surface) 100%);
   flex-shrink: 0;
   position: sticky;
   bottom: 0;
@@ -13905,7 +13930,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   width: 36px;
   height: 36px;
   border: 1px solid $color-border-light;
-  background: white;
+  background: var(--pos-surface);
   border-radius: $radius-sm;
   cursor: pointer;
   display: flex;
@@ -13921,9 +13946,9 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   &:hover:not(:disabled) {
-    border-color: #667eea;
-    background: rgba(102, 126, 234, 0.05);
-    color: #667eea;
+    border-color: var(--pos-primary);
+    background: rgba(var(--pos-primary-rgb), 0.05);
+    color: var(--pos-primary);
   }
 
   &:disabled {
@@ -13964,7 +13989,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   width: 32px;
   height: 32px;
   border: 1px solid $color-border-light;
-  background: white;
+  background: var(--pos-surface);
   border-radius: $radius-sm;
   cursor: pointer;
   font-size: 11px;
@@ -13976,16 +14001,16 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   justify-content: center;
 
   &:hover {
-    border-color: #667eea;
-    background: rgba(102, 126, 234, 0.05);
-    color: #667eea;
+    border-color: var(--pos-primary);
+    background: rgba(var(--pos-primary-rgb), 0.05);
+    color: var(--pos-primary);
   }
 
   &.active {
     background: $color-gradient-primary;
     color: white;
     border-color: transparent;
-    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.25);
+    box-shadow: 0 2px 8px rgba(var(--pos-primary-rgb), 0.25);
   }
 }
 
@@ -14026,7 +14051,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     display: flex;
     justify-content: space-between;
     font-size: 12px;
-    color: #6b7280;
+    color: var(--pos-text-2);
   }
 
   .brand-icon {
@@ -14710,22 +14735,22 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .premium-payment-modal {
-  --color-primary: #667eea;
-  --color-secondary: #764ba2;
-  --color-success: #10b981;
-  --color-danger: #ef4444;
-  --color-warning: #f59e0b;
-  --color-border: #e5e7eb;
-  --color-bg: #f8f9fb;
-  --color-text: #1a1a2e;
-  --color-gray: #6b7280;
+  --color-primary: var(--pos-primary);
+  --color-secondary: var(--pos-primary-strong);
+  --color-success: var(--pos-success);
+  --color-danger: var(--pos-danger);
+  --color-warning: var(--pos-warning);
+  --color-border: var(--pos-border);
+  --color-bg: var(--pos-bg);
+  --color-text: var(--pos-text);
+  --color-gray: var(--pos-text-2);
 }
 
 .payment-checkout-wrapper {
   display: flex;
   flex-direction: column;
   max-height: 90vh;
-  background: white;
+  background: var(--pos-surface);
   border-radius: 16px;
   overflow: hidden;
 }
@@ -14738,7 +14763,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   padding: 28px 32px;
   background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-secondary) 100%);
   color: white;
-  box-shadow: 0 8px 24px rgba(102, 126, 234, 0.2);
+  box-shadow: 0 8px 24px rgba(var(--pos-primary-rgb), 0.2);
 }
 
 .checkout-header-content {
@@ -14807,7 +14832,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
 /* ORDER SUMMARY */
 .order-summary-card {
-  background: linear-gradient(135deg, var(--color-bg) 0%, #ffffff 100%);
+  background: linear-gradient(135deg, var(--color-bg) 0%, var(--pos-surface) 100%);
   border: 1px solid var(--color-border);
   border-radius: 12px;
   padding: 20px;
@@ -14865,7 +14890,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   justify-content: space-between;
   align-items: center;
   padding: 12px;
-  background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
+  background: linear-gradient(135deg, rgba(var(--pos-primary-rgb), 0.1) 0%, rgba(var(--pos-primary-rgb), 0.1) 100%);
   border-radius: 8px;
 }
 
@@ -14974,7 +14999,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   gap: 8px;
   padding: 12px;
   border: 2px solid var(--color-border);
-  background: white;
+  background: var(--pos-surface);
   border-radius: 10px;
   cursor: pointer;
   transition: all 0.2s;
@@ -14984,12 +15009,12 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
   &:hover {
     border-color: var(--color-primary);
-    background: linear-gradient(135deg, rgba(102, 126, 234, 0.04) 0%, rgba(118, 75, 162, 0.04) 100%);
+    background: linear-gradient(135deg, rgba(var(--pos-primary-rgb), 0.04) 0%, rgba(var(--pos-primary-rgb), 0.04) 100%);
   }
 
   &.active {
     border-color: var(--color-primary);
-    background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
+    background: linear-gradient(135deg, rgba(var(--pos-primary-rgb), 0.1) 0%, rgba(var(--pos-primary-rgb), 0.1) 100%);
     color: var(--color-primary);
   }
 }
@@ -15031,7 +15056,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   transition: all 0.2s;
 
   &:hover {
-    background: white;
+    background: var(--pos-surface);
     border-color: var(--color-primary);
   }
 }
@@ -15060,13 +15085,13 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
 .line-amount-input {
   border: none;
-  background: white;
+  background: var(--pos-surface);
   border-radius: 6px;
   font-weight: 600;
   font-size: 14px;
 
   &:focus {
-    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.1);
   }
 }
 
@@ -15121,9 +15146,9 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
   &:hover {
     border-color: var(--color-primary);
-    background: white;
+    background: var(--pos-surface);
     transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.1);
+    box-shadow: 0 4px 12px rgba(var(--pos-primary-rgb), 0.1);
   }
 
   &:active {
@@ -15154,7 +15179,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
 .card-option {
   padding: 16px 12px;
-  background: white;
+  background: var(--pos-surface);
   border: 2px solid var(--color-border);
   border-radius: 10px;
   cursor: pointer;
@@ -15167,12 +15192,12 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
   &:hover {
     border-color: var(--color-primary);
-    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.1);
+    box-shadow: 0 4px 12px rgba(var(--pos-primary-rgb), 0.1);
   }
 
   &.selected {
     border-color: var(--color-primary);
-    background: linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%);
+    background: linear-gradient(135deg, rgba(var(--pos-primary-rgb), 0.05) 0%, rgba(var(--pos-primary-rgb), 0.05) 100%);
   }
 }
 
@@ -15228,7 +15253,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   padding: 12px;
   border: 1px solid var(--color-border);
   border-radius: 8px;
-  background: white;
+  background: var(--pos-surface);
 }
 
 .card-errors {
@@ -15252,7 +15277,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
   &:focus {
     border-color: var(--color-primary);
-    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.1);
   }
 }
 
@@ -15523,12 +15548,12 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
 .pos-codecanyon .register-status-pill.is-open {
   background: var(--success-soft);
-  color: #1e7a44;
+  color: var(--pos-success-strong);
 }
 
 .pos-codecanyon .register-status-pill.is-closed {
-  background: #fdecec;
-  color: #a83232;
+  background: var(--pos-danger-soft);
+  color: var(--pos-danger-strong);
 }
 
 .pos-codecanyon .register-status-pill .dot {
@@ -15625,7 +15650,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   width: 32px;
   height: 32px;
   border-radius: 99px;
-  background: linear-gradient(135deg, var(--accent), #b65cd6);
+  background: linear-gradient(135deg, var(--accent), var(--pos-accent));
   color: #fff;
   display: inline-flex;
   align-items: center;
@@ -15804,7 +15829,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   justify-content: center;
 }
 .pos-codecanyon .cart-item-card .edit-btn:hover { color: var(--accent); background: var(--accent-tint); }
-.pos-codecanyon .cart-item-card .remove-btn:hover { color: var(--danger); background: #fdecec; }
+.pos-codecanyon .cart-item-card .remove-btn:hover { color: var(--danger); background: var(--pos-danger-soft); }
 .pos-codecanyon .cart-item-card .edit-btn svg,
 .pos-codecanyon .cart-item-card .remove-btn svg { width: 13px; height: 13px; }
 
@@ -16301,7 +16326,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   font-family: var(--font-mono);
   font-weight: 700;
   font-size: 22px;
-  color: rgba(31, 31, 44, 0.45);
+  color: rgba(var(--pos-ink-rgb), 0.45);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -16475,7 +16500,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   gap: 6px;
   font-size: 12px;
   font-weight: 500;
-  color: #1e7a44;
+  color: var(--pos-success-strong);
   padding: 0;
   background: transparent;
   border: 0;
@@ -16493,7 +16518,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 .pos-codecanyon .footer-status-indicator svg { display: none; }
 
 .pos-codecanyon .footer-status-indicator.is-offline {
-  color: #a83232;
+  color: var(--pos-danger-strong);
 }
 .pos-codecanyon .footer-status-indicator.is-offline::before {
   background: var(--danger);
@@ -16690,7 +16715,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 /* Keep the search input's purple ring from the .pos-shell-search-input:focus rule below */
 .pos-codecanyon .pos-shell-search-input:focus {
-  box-shadow: 0 0 0 3px #f5f3fd !important;
+  box-shadow: 0 0 0 3px var(--pos-primary-soft) !important;
 }
 
 /* Base style for icon buttons — applied to both regular <button>s and to
@@ -16702,9 +16727,9 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   height: 32px !important;
   min-width: 32px;
   border-radius: 8px !important;
-  border: 1px solid #e6e6ec !important;
-  background: #ffffff !important;
-  color: #54546a !important;
+  border: 1px solid var(--pos-border) !important;
+  background: var(--pos-surface) !important;
+  color: var(--pos-text-2) !important;
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
@@ -16720,14 +16745,14 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   line-height: 1;
 }
 .pos-codecanyon .pos-shell-icon-btn:hover {
-  background: #f3f3f7 !important;
-  color: #1f1f2c !important;
-  border-color: #d8d8e0 !important;
+  background: var(--pos-surface-2) !important;
+  color: var(--pos-text) !important;
+  border-color: var(--pos-border-strong) !important;
 }
 /* ===== Calculator widget ===== */
 .pos-calc { padding: 2px; }
 .pos-calc-display {
-  background: #1f1f2c;
+  background: var(--pos-inverse);
   color: #fff;
   border-radius: 10px;
   padding: 14px 16px;
@@ -16739,7 +16764,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   min-height: 18px;
   font-size: 13px;
   color: #b6b6c6;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--pos-font-num);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -16747,7 +16772,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 .pos-calc-result {
   font-size: 30px;
   font-weight: 700;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--pos-font-num);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -16759,23 +16784,23 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .pos-calc-key {
   height: 52px;
-  border: 1px solid #e6e6ec;
-  background: #ffffff;
-  color: #1f1f2c;
+  border: 1px solid var(--pos-border);
+  background: var(--pos-surface);
+  color: var(--pos-text);
   border-radius: 10px;
   font-size: 18px;
   font-weight: 600;
   cursor: pointer;
   transition: all 120ms ease;
 }
-.pos-calc-key:hover { background: #f3f3f7; border-color: #d8d8e0; }
+.pos-calc-key:hover { background: var(--pos-surface-2); border-color: var(--pos-border-strong); }
 .pos-calc-key:active { transform: translateY(1px); }
-.pos-calc-key-fn { background: #f5f5f8; color: #54546a; }
-.pos-calc-key-op { background: #f5f3fd; color: #6f53d9; border-color: #ece9fb; }
-.pos-calc-key-op:hover { background: #ece9fb; }
+.pos-calc-key-fn { background: var(--pos-surface-2); color: var(--pos-text-2); }
+.pos-calc-key-op { background: var(--pos-primary-soft); color: var(--pos-primary); border-color: var(--pos-primary-soft-2); }
+.pos-calc-key-op:hover { background: var(--pos-primary-soft-2); }
 .pos-calc-key-zero { grid-column: span 2; }
-.pos-calc-key-eq { background: #6f53d9; color: #fff; border-color: #6f53d9; }
-.pos-calc-key-eq:hover { background: #5e44c4; border-color: #5e44c4; }
+.pos-calc-key-eq { background: var(--pos-primary); color: #fff; border-color: var(--pos-primary); }
+.pos-calc-key-eq:hover { background: var(--pos-primary-strong); border-color: var(--pos-primary-strong); }
 /* When the icon button is the toggle of a b-dropdown, the wrapper is .dropdown.
    Make sure the dropdown wrapper doesn't add unwanted spacing. */
 .pos-codecanyon .dropdown > .pos-shell-icon-btn {
@@ -16784,8 +16809,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 /* Dropdown menus opened from icon-button toggles — clean white panel with our palette */
 .pos-codecanyon .pos-shell-dropdown-menu,
 .pos-codecanyon .pos-shell-dropdown-menu.dropdown-menu {
-  background: #ffffff !important;
-  border: 1px solid #e6e6ec !important;
+  background: var(--pos-surface) !important;
+  border: 1px solid var(--pos-border) !important;
   border-radius: 10px !important;
   box-shadow: 0 8px 24px rgba(20, 20, 40, 0.08) !important;
   padding: 0 !important;
@@ -16793,8 +16818,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .pos-codecanyon .pos-shell-action-btn:hover:not(:disabled) {
-  background: #f3f3f7 !important;
-  border-color: #d8d8e0 !important;
+  background: var(--pos-surface-2) !important;
+  border-color: var(--pos-border-strong) !important;
 }
 .pos-codecanyon .pos-shell-action-btn:disabled {
   opacity: 0.5;
@@ -16803,20 +16828,20 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
 .pos-codecanyon .pos-shell-pay-btn:hover:not(:disabled) {
   filter: brightness(1.05);
-  box-shadow: 0 6px 18px rgba(111, 83, 217, 0.45) !important;
+  box-shadow: 0 6px 18px rgba(var(--pos-primary-rgb), 0.45) !important;
 }
 
 .pos-codecanyon .pos-shell-product-card:hover {
-  border-color: #6f53d9 !important;
+  border-color: var(--pos-primary) !important;
   box-shadow: 0 4px 12px rgba(20, 20, 40, 0.06);
 }
 
 .pos-codecanyon .pos-shell-cart-row:hover {
-  background: #f3f3f7;
+  background: var(--pos-surface-2);
 }
 
 .pos-codecanyon .pos-shell-add-btn:hover:not(:disabled) {
-  background: #6f53d9 !important;
+  background: var(--pos-primary) !important;
   color: #ffffff !important;
 }
 .pos-codecanyon .pos-shell-add-btn:disabled {
@@ -16825,16 +16850,16 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .pos-codecanyon .pos-shell-search-input:focus {
-  border-color: #6f53d9 !important;
-  box-shadow: 0 0 0 3px #f5f3fd;
+  border-color: var(--pos-primary) !important;
+  box-shadow: 0 0 0 3px var(--pos-primary-soft);
 }
 .pos-codecanyon .pos-shell-search-input::placeholder {
-  color: #8d8da0;
+  color: var(--pos-text-3);
 }
 
 .pos-codecanyon .pos-shell-autocomplete-item:hover {
-  background: #f5f3fd;
-  color: #6f53d9;
+  background: var(--pos-primary-soft);
+  color: var(--pos-primary);
 }
 
 /* Header v-select skin (deep into vue-select internals) */
@@ -16842,8 +16867,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   height: 32px;
   min-height: 32px;
   padding: 0 8px;
-  background: #ffffff;
-  border: 1px solid #e6e6ec;
+  background: var(--pos-surface);
+  border: 1px solid var(--pos-border);
   border-radius: 7px;
   box-shadow: none;
   font-size: 12px;
@@ -16854,18 +16879,18 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 .pos-codecanyon .pos-shell-header ::v-deep(.pos-shell-select .vs__placeholder),
 .pos-codecanyon .pos-shell-header ::v-deep(.pos-shell-select .vs__selected) {
   font-size: 12px;
-  color: #54546a;
+  color: var(--pos-text-2);
   margin: 0;
 }
 .pos-codecanyon .pos-shell-header ::v-deep(.pos-shell-select .vs__search) {
   font-size: 12px;
-  color: #1f1f2c;
+  color: var(--pos-text);
   margin: 0;
   padding: 0;
 }
 .pos-codecanyon .pos-shell-header ::v-deep(.pos-shell-select .vs__open-indicator),
 .pos-codecanyon .pos-shell-header ::v-deep(.pos-shell-select .vs__clear) {
-  fill: #8d8da0;
+  fill: var(--pos-text-3);
   scale: 0.8;
 }
 
@@ -16882,7 +16907,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 .pos-codecanyon .pos-shell-cart-scroll::-webkit-scrollbar-thumb,
 .pos-codecanyon .pos-shell-products-scroll::-webkit-scrollbar-thumb,
 .pos-codecanyon .pos-shell-main section ::-webkit-scrollbar-thumb {
-  background: #d8d8e0;
+  background: var(--pos-border-strong);
   border-radius: 4px;
 }
 
@@ -16960,8 +16985,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   justify-content: space-between;
   gap: 10px;
   background:
-    linear-gradient(180deg, #ffffff 0%, #fafafe 100%);
-  border-bottom: 1px solid #ececf3;
+    linear-gradient(180deg, #ffffff 0%, var(--pos-bg) 100%);
+  border-bottom: 1px solid var(--pos-border-soft);
   box-shadow: 0 4px 8px -6px rgba(20, 20, 40, 0.08);
 }
 .pos-codecanyon .pos-cart-header-left {
@@ -16978,8 +17003,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   align-items: center;
   justify-content: center;
   flex: 0 0 34px;
-  background: linear-gradient(135deg, rgba(111,83,217,0.12), rgba(138,108,240,0.12));
-  color: #6f53d9;
+  background: linear-gradient(135deg, rgba(var(--pos-primary-rgb), 0.12), rgba(var(--pos-primary-rgb), 0.12));
+  color: var(--pos-primary);
   i { font-size: 16px; }
   svg { width: 16px; height: 16px; }
 }
@@ -16992,7 +17017,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 .pos-codecanyon .pos-cart-header-title {
   font-size: 13px;
   font-weight: 700;
-  color: #1f1f2c;
+  color: var(--pos-text);
   letter-spacing: -0.1px;
   white-space: nowrap;
   overflow: hidden;
@@ -17001,7 +17026,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 .pos-codecanyon .pos-cart-header-sub {
   font-size: 11px;
   font-weight: 500;
-  color: #8d8da0;
+  color: var(--pos-text-3);
   margin-top: 1px;
 }
 
@@ -17020,14 +17045,14 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 .pos-codecanyon .pos-cart-header-total-label {
   font-size: 10px;
   font-weight: 600;
-  color: #8d8da0;
+  color: var(--pos-text-3);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 .pos-codecanyon .pos-cart-header-total-value {
   font-size: 14px;
   font-weight: 800;
-  color: #1f1f2c;
+  color: var(--pos-text);
   font-feature-settings: "tnum";
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.2px;
@@ -17040,8 +17065,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   height: 34px;
   border-radius: 10px;
   border: 1px solid #fbe3e3;
-  background: #fff5f5;
-  color: #d64545;
+  background: var(--pos-danger-soft);
+  color: var(--pos-danger);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -17053,18 +17078,18 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   svg { width: 15px; height: 15px; }
 }
 .pos-codecanyon .pos-cart-header-clear-btn:hover:not(.is-disabled):not(:disabled) {
-  background: #d64545;
+  background: var(--pos-danger);
   color: #fff;
-  border-color: #d64545;
+  border-color: var(--pos-danger);
   transform: scale(1.05);
 }
 .pos-codecanyon .pos-cart-header-clear-btn.is-disabled,
 .pos-codecanyon .pos-cart-header-clear-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
-  background: #f7f7fb;
-  border-color: #ececf3;
-  color: #b0b0c0;
+  background: var(--pos-bg);
+  border-color: var(--pos-border-soft);
+  color: var(--pos-text-3);
 }
 
 /* Mobile-cart-header (the existing simple label) is now redundant — the new
@@ -17155,9 +17180,13 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
   /* --- Cart row: tighter, allow inner row to wrap --- */
   .pos-codecanyon .pos-shell-cart-row {
-    grid-template-columns: 28px 1fr auto !important;
-    gap: 6px !important;
-    padding: 6px !important;
+    grid-template-columns: 40px minmax(0, 1fr) auto !important;
+    gap: 10px !important;
+    padding: 8px !important;
+  }
+  .pos-codecanyon .pos-cart-thumb {
+    width: 40px;
+    height: 40px;
   }
   /* Inner "qty + price + price-type" row wraps when narrow */
   .pos-codecanyon .pos-shell-cart-row > div:nth-child(2) > div:last-child {
@@ -17167,16 +17196,16 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   /* Bigger touch target on qty stepper */
   .pos-codecanyon .pos-shell-cart-row .pos-qty-stepper,
   .pos-codecanyon .pos-shell-cart-row > div:nth-child(2) > div:last-child > div:first-child {
-    height: 28px !important;
+    height: 36px !important;
   }
   .pos-codecanyon .pos-shell-cart-row > div:nth-child(2) > div:last-child > div:first-child > button {
-    width: 26px !important;
-    height: 26px !important;
-    font-size: 15px !important;
+    width: 36px !important;
+    height: 100% !important;
+    font-size: 18px !important;
   }
   .pos-codecanyon .pos-shell-cart-row > div:nth-child(2) > div:last-child > div:first-child > input {
-    width: 36px !important;
-    font-size: 12px !important;
+    width: 42px !important;
+    font-size: 14px !important;
   }
   /* Edit/remove buttons bigger touch target */
   .pos-codecanyon .pos-shell-cart-row > div:nth-child(3) button {
@@ -17350,7 +17379,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   .pos-codecanyon .pos-shell-action-btn,
   .pos-codecanyon .pos-shell-pay-btn,
   .pos-codecanyon .pos-shell-icon-btn {
-    -webkit-tap-highlight-color: rgba(111, 83, 217, 0.15);
+    -webkit-tap-highlight-color: rgba(var(--pos-primary-rgb), 0.15);
   }
 }
 
@@ -17423,7 +17452,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     flex: 0 0 auto !important;
     width: 100% !important;
     border-right: 0 !important;
-    border-top: 1px solid #e6e6ec;
+    border-top: 1px solid var(--pos-border);
     border-bottom: 0;
     max-height: none !important;
     overflow: visible !important;
@@ -17679,7 +17708,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   /* --- Search row: tighten --- */
   .pos-codecanyon .pos-shell-search-row {
     padding: 8px 12px !important;
-    background: #ffffff;
+    background: var(--pos-surface);
   }
   .pos-codecanyon .pos-shell-search-input {
     height: 40px !important;
@@ -17734,7 +17763,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   .pos-codecanyon .pos-shell-mobile-page-dot-active {
     width: 10px;
     height: 10px;
-    background: #6f53d9;
+    background: var(--pos-primary);
   }
   /* Hide the desktop pagination on mobile */
   .pos-codecanyon .pos-shell-pagination {
@@ -17749,13 +17778,13 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     width: 100%;
     height: 40px;
     padding: 0 14px;
-    background: #f7f7fb;
-    border-bottom: 1px solid #e6e6ec;
+    background: var(--pos-bg);
+    border-bottom: 1px solid var(--pos-border);
   }
   .pos-codecanyon .pos-shell-mobile-cart-title {
     font-size: 14px;
     font-weight: 600;
-    color: #1f1f2c;
+    color: var(--pos-text);
   }
 
   /* --- Cart row: tighter on mobile + circle thumb (matches mockup) --- */
@@ -17763,16 +17792,19 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     padding: 4px 8px !important;
   }
   .pos-codecanyon .pos-shell-cart-row {
-    grid-template-columns: 32px 1fr auto !important;
+    grid-template-columns: 40px minmax(0, 1fr) auto !important;
     gap: 10px !important;
-    padding: 8px !important;
-    border-bottom: 1px solid #f3f3f7;
+    padding: 10px 4px !important;
+    border: 0 !important;
+    border-bottom: 1px solid var(--pos-border-soft) !important;
     border-radius: 0 !important;
+    margin-bottom: 0 !important;
+    background: transparent !important;
   }
   .pos-codecanyon .pos-shell-cart-row > div:first-child {
     border-radius: 99px !important;
-    background-color: #f5f3fd !important;
-    color: #6f53d9 !important;
+    background-color: var(--pos-primary-soft) !important;
+    color: var(--pos-primary) !important;
   }
   /* Stack name + SKU vertically on mobile (SKU below the name) */
   .pos-codecanyon .pos-shell-cart-row > div:nth-child(2) > div:first-child {
@@ -17812,14 +17844,14 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     margin: 8px;
     height: 48px;
     padding: 0 18px;
-    background: #6f53d9;
+    background: var(--pos-primary);
     color: #ffffff;
     border: 0;
     border-radius: 12px;
     font-size: 15px;
     font-weight: 600;
     cursor: pointer;
-    box-shadow: 0 4px 14px rgba(111, 83, 217, 0.32);
+    box-shadow: 0 4px 14px rgba(var(--pos-primary-rgb), 0.32);
     transition: all 120ms ease;
   }
   .pos-codecanyon .pos-shell-mobile-pay-btn:disabled {
@@ -17828,7 +17860,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   }
   .pos-codecanyon .pos-shell-mobile-pay-btn-amount {
     margin-left: auto;
-    font-family: 'JetBrains Mono', monospace;
+    font-family: var(--pos-font-num);
   }
 
   /* --- Hide the desktop bottom pay bar on mobile (replaced by tab bar + cart pay btn) --- */
@@ -17847,8 +17879,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     align-items: stretch;
     justify-content: space-around;
     height: 60px;
-    background: #ffffff;
-    border-top: 1px solid #e6e6ec;
+    background: var(--pos-surface);
+    border-top: 1px solid var(--pos-border);
     box-shadow: 0 -2px 12px rgba(20, 20, 40, 0.04);
     padding: 4px 0 max(4px, env(safe-area-inset-bottom));
   }
@@ -17866,12 +17898,12 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     padding: 0;
     border: 0;
     background: transparent;
-    color: #8d8da0;
+    color: var(--pos-text-3);
     font-size: 11px;
     font-weight: 500;
     cursor: pointer;
     font-family: inherit;
-    -webkit-tap-highlight-color: rgba(111, 83, 217, 0.18);
+    -webkit-tap-highlight-color: rgba(var(--pos-primary-rgb), 0.18);
     touch-action: manipulation;
   }
   .pos-codecanyon .pos-shell-mobile-tab > * {
@@ -17882,7 +17914,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     cursor: not-allowed;
   }
   .pos-codecanyon .pos-shell-mobile-tab-active {
-    color: #6f53d9;
+    color: var(--pos-primary);
   }
   .pos-codecanyon .pos-shell-mobile-tab-icon-wrap {
     position: relative;
@@ -17897,7 +17929,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     min-width: 16px;
     height: 16px;
     padding: 0 4px;
-    background: #6f53d9;
+    background: var(--pos-primary);
     color: #ffffff;
     font-size: 10px;
     font-weight: 700;
@@ -17905,7 +17937,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-family: 'JetBrains Mono', monospace;
+    font-family: var(--pos-font-num);
   }
   /* "More" b-dropdown trigger — strip default button styles */
   .pos-codecanyon .pos-shell-mobile-tabbar ::v-deep(.pos-shell-mobile-tab-toggle) {
@@ -17914,7 +17946,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     padding: 0 !important;
     background: transparent !important;
     border: 0 !important;
-    color: #8d8da0 !important;
+    color: var(--pos-text-3) !important;
   }
   .pos-codecanyon .pos-shell-mobile-tabbar ::v-deep(.pos-shell-mobile-tab-toggle:focus),
   .pos-codecanyon .pos-shell-mobile-tabbar ::v-deep(.pos-shell-mobile-tab-toggle:hover) {
@@ -18007,6 +18039,721 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   }
 }
 
+
+/* ============================================================
+   ELERAKY BRAND POLISH (phase 7)
+   Light & clean look matching the redesigned admin. Every colour
+   reads the --pos-* tokens bound inline on .pos-scope (built in
+   pos-compat/posTheme.js from the ui store: customizer primary +
+   dark mode). Declared last so it wins ties with the rules above;
+   desktop-only sizing is kept inside min-width queries so the
+   tablet / phone blocks above stay in charge there.
+   ============================================================ */
+.pos-scope {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Header ---------- */
+.pos-codecanyon .pos-brand-logo {
+  background: var(--pos-surface);
+  border: 1px solid var(--pos-border-soft);
+  color: var(--pos-text);
+}
+.pos-codecanyon .pos-brand-logo.is-fallback {
+  background: var(--pos-primary);
+  border-color: transparent;
+  color: var(--pos-on-primary);
+}
+.pos-codecanyon .pos-shift-chip:hover { filter: brightness(0.97); }
+
+.pos-codecanyon .pos-shell-icon-btn,
+.pos-codecanyon button.pos-shell-icon-btn,
+.pos-codecanyon .pos-shell-dd-icon {
+  border-radius: 10px !important;
+  border-color: var(--pos-border-soft) !important;
+  background: var(--pos-surface) !important;
+  color: var(--pos-text-2) !important;
+}
+.pos-codecanyon .pos-shell-icon-btn:hover,
+.pos-codecanyon .pos-shell-dd-icon:hover {
+  background: var(--pos-primary-soft) !important;
+  border-color: var(--pos-primary-border) !important;
+  color: var(--pos-primary-text) !important;
+}
+.pos-codecanyon .pos-shell-icon-btn:focus-visible {
+  box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.22) !important;
+}
+
+/* Warehouse / category / brand / customer selectors — one calm style */
+.pos-codecanyon .pos-wh-trigger,
+.pos-codecanyon .pos-cat-trigger,
+.pos-codecanyon .pos-cust-trigger {
+  height: 42px;
+  border-radius: 12px;
+  border: 1px solid var(--pos-border);
+  background: var(--pos-surface);
+  box-shadow: none;
+  color: var(--pos-text);
+}
+.pos-codecanyon .pos-wh-trigger:hover,
+.pos-codecanyon .pos-cat-trigger:hover,
+.pos-codecanyon .pos-cust-trigger:hover,
+.pos-codecanyon .pos-wh-trigger:focus-visible,
+.pos-codecanyon .pos-cat-trigger:focus-visible,
+.pos-codecanyon .pos-cust-trigger:focus-visible {
+  border-color: var(--pos-primary-border);
+  background: var(--pos-primary-soft);
+  box-shadow: none;
+  transform: none;
+  outline: none;
+}
+.pos-codecanyon .pos-wh-trigger.is-active,
+.pos-codecanyon .pos-cat-trigger.is-active,
+.pos-codecanyon .pos-cust-trigger.is-active {
+  border-color: var(--pos-primary-border);
+  background: var(--pos-primary-soft);
+}
+.pos-codecanyon .pos-wh-trigger .pos-wh-trigger-icon,
+.pos-codecanyon .pos-cat-trigger .pos-cat-trigger-icon {
+  background: var(--pos-primary-soft-2);
+  color: var(--pos-primary-text);
+  box-shadow: none;
+  border-radius: 9px;
+}
+.pos-codecanyon .pos-cust-trigger .pos-cust-trigger-avatar {
+  box-shadow: none;
+}
+.pos-codecanyon .pos-cust-trigger:not(.is-active) .pos-cust-trigger-avatar {
+  background: var(--pos-accent-soft);
+  color: var(--pos-accent-strong);
+}
+.pos-codecanyon .pos-wh-trigger .pos-wh-trigger-eyebrow,
+.pos-codecanyon .pos-cust-trigger .pos-cust-trigger-eyebrow {
+  color: var(--pos-text-3);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.pos-codecanyon .pos-wh-trigger .pos-wh-trigger-label,
+.pos-codecanyon .pos-cust-trigger .pos-cust-trigger-label,
+.pos-codecanyon .pos-cat-trigger .pos-cat-trigger-label {
+  color: var(--pos-text);
+}
+.pos-codecanyon .pos-wh-trigger .pos-wh-trigger-caret,
+.pos-codecanyon .pos-cust-trigger .pos-cust-trigger-caret,
+.pos-codecanyon .pos-cat-trigger .pos-cat-trigger-caret {
+  color: var(--pos-text-3);
+}
+.pos-codecanyon .pos-wh-trigger .pos-wh-trigger-icon-pulse {
+  border-color: var(--pos-surface);
+}
+
+/* ---------- Cart ---------- */
+.pos-codecanyon .pos-cart-header {
+  background: var(--pos-surface);
+  border-bottom: 1px solid var(--pos-border-soft);
+  box-shadow: none;
+  padding: 12px 14px;
+}
+.pos-codecanyon .pos-cart-header-icon {
+  background: var(--pos-primary-soft);
+  color: var(--pos-primary-text);
+}
+.pos-codecanyon .pos-cart-header-title { font-size: 15px; color: var(--pos-text); }
+.pos-codecanyon .pos-cart-header-sub { color: var(--pos-text-3); }
+.pos-codecanyon .pos-cart-header-total-label { color: var(--pos-text-3); letter-spacing: 0; text-transform: none; }
+.pos-codecanyon .pos-cart-header-total-value { font-size: 16px; color: var(--pos-text); }
+.pos-codecanyon .pos-cart-header-clear-btn {
+  border-color: var(--pos-danger-border);
+  background: var(--pos-danger-soft);
+  color: var(--pos-danger);
+}
+.pos-codecanyon .pos-cart-header-clear-btn:hover:not(.is-disabled):not(:disabled) {
+  background: var(--pos-danger);
+  border-color: var(--pos-danger);
+  color: #fff;
+  transform: none;
+}
+.pos-codecanyon .pos-cart-header-clear-btn.is-disabled,
+.pos-codecanyon .pos-cart-header-clear-btn:disabled {
+  background: var(--pos-surface-2);
+  border-color: var(--pos-border-soft);
+  color: var(--pos-text-3);
+}
+
+.pos-codecanyon .pos-empty-state-icon {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 12px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  background: var(--pos-primary-soft);
+  color: var(--pos-primary-text);
+  font-size: inherit;
+  opacity: 1;
+}
+
+.pos-codecanyon .pos-shell-cart-row {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border: 1px solid var(--pos-border-soft);
+  border-radius: 12px;
+  background: var(--pos-surface);
+}
+.pos-codecanyon .pos-shell-cart-row:hover {
+  background: var(--pos-bg);
+  border-color: var(--pos-border);
+}
+.pos-codecanyon .pos-cart-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  font-size: 13px;
+  color: var(--pos-primary-text) !important;
+}
+.pos-codecanyon .pos-cart-name {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--pos-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+.pos-codecanyon .pos-cart-sku {
+  font-size: 11px;
+  color: var(--pos-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pos-codecanyon .pos-cart-controls {
+  flex-wrap: wrap;
+  gap: 6px !important;
+}
+.pos-codecanyon .pos-qty-stepper {
+  display: inline-flex;
+  align-items: stretch;
+  height: 34px;
+  border: 1px solid var(--pos-border);
+  border-radius: 10px;
+  background: var(--pos-surface);
+  flex-shrink: 0;
+  overflow: hidden;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.pos-codecanyon .pos-qty-stepper:focus-within {
+  border-color: var(--pos-primary);
+  box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.15);
+}
+.pos-codecanyon .pos-qty-btn {
+  width: 32px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: var(--pos-surface-2);
+  color: var(--pos-text);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 120ms ease, color 120ms ease;
+}
+.pos-codecanyon .pos-qty-btn:hover {
+  background: var(--pos-primary-soft);
+  color: var(--pos-primary-text);
+}
+.pos-codecanyon .pos-qty-btn:active { background: var(--pos-primary-soft-2); }
+.pos-codecanyon .pos-qty-input {
+  flex: none;
+  width: 40px;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none !important;
+  padding: 0;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  font-family: var(--pos-font-num);
+  font-variant-numeric: tabular-nums;
+  background: transparent;
+  color: var(--pos-text);
+  outline: none;
+}
+.pos-codecanyon .pos-cart-unit {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--pos-text-2);
+  white-space: nowrap;
+}
+.pos-codecanyon .pos-cart-select {
+  height: 34px;
+  padding: 0 4px;
+  max-width: 120px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid var(--pos-border);
+  border-radius: 10px;
+  background-color: var(--pos-surface);
+  color: var(--pos-text);
+  outline: none;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.pos-codecanyon .pos-cart-select:focus { border-color: var(--pos-primary); }
+.pos-codecanyon .pos-cart-icon-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pos-text-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+.pos-codecanyon .pos-cart-icon-btn:hover { background: var(--pos-surface-2); color: var(--pos-text); }
+.pos-codecanyon .pos-cart-icon-btn.is-danger:hover { background: var(--pos-danger-soft); color: var(--pos-danger); }
+.pos-codecanyon .pos-cart-line-total {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--pos-text);
+  white-space: nowrap;
+}
+
+/* Totals */
+.pos-codecanyon .pos-totals-rows > div {
+  padding: 3px 0 !important;
+  font-size: 13px !important;
+}
+.pos-codecanyon .pos-totals-rows > div > span:last-child { font-weight: 600 !important; }
+.pos-codecanyon .pos-sale-options {
+  margin: 0 0 6px;
+  border-bottom: 1px solid var(--pos-border-soft);
+}
+.pos-codecanyon .pos-sale-options summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--pos-text-2);
+  user-select: none;
+}
+.pos-codecanyon .pos-sale-options summary::-webkit-details-marker { display: none; }
+.pos-codecanyon .pos-sale-options summary::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 4px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 150ms ease;
+}
+.pos-codecanyon .pos-sale-options[open] summary::after { transform: rotate(-135deg); }
+.pos-codecanyon .pos-sale-options summary:hover { color: var(--pos-primary-text); }
+.pos-codecanyon .pos-field-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--pos-text-2);
+  margin-bottom: 4px;
+}
+.pos-codecanyon .pos-field-box {
+  height: 38px;
+  border: 1px solid var(--pos-border);
+  border-radius: 10px;
+  background: var(--pos-surface);
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+.pos-codecanyon .pos-field-box:focus-within,
+.pos-codecanyon .pos-field-input:focus {
+  border-color: var(--pos-primary);
+  box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.15);
+}
+.pos-codecanyon .pos-field-box input { font-size: 14px !important; font-weight: 600; }
+.pos-codecanyon .pos-field-input {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--pos-border);
+  border-radius: 10px;
+  background: var(--pos-surface);
+  font-size: 13px;
+  color: var(--pos-text);
+  outline: none;
+}
+.pos-codecanyon .pos-grand-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--pos-border);
+}
+.pos-codecanyon .pos-grand-total-label {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--pos-text);
+}
+.pos-codecanyon .pos-grand-total-value {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--pos-primary-text);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+/* Pay — in the cart on every breakpoint */
+.pos-codecanyon .pos-shell-mobile-pay-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  height: 54px;
+  margin: 10px 0 0;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--pos-primary);
+  color: var(--pos-on-primary);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 18px -6px rgba(var(--pos-primary-rgb), 0.55);
+  transition: background 120ms ease, box-shadow 120ms ease, transform 80ms ease;
+}
+.pos-codecanyon .pos-shell-mobile-pay-btn:hover:not(:disabled) { background: var(--pos-primary-hover); }
+.pos-codecanyon .pos-shell-mobile-pay-btn:active:not(:disabled) { transform: translateY(1px); }
+.pos-codecanyon .pos-shell-mobile-pay-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--pos-surface), 0 0 0 6px rgba(var(--pos-primary-rgb), 0.45);
+}
+.pos-codecanyon .pos-shell-mobile-pay-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.pos-codecanyon .pos-shell-mobile-pay-btn-amount {
+  margin-inline-start: auto;
+  font-family: var(--pos-font-num);
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Products ---------- */
+.pos-codecanyon .pos-shell-search-input::placeholder { color: var(--pos-text-3); }
+.pos-codecanyon .pos-shell-search-input:focus {
+  border-color: var(--pos-primary) !important;
+  box-shadow: 0 0 0 4px rgba(var(--pos-primary-rgb), 0.12) !important;
+}
+.pos-search-results {
+  border-color: var(--pos-border-soft);
+  border-radius: 12px;
+  background: var(--pos-surface);
+  box-shadow: var(--pos-shadow-lg);
+}
+.pos-search-results .pos-shell-autocomplete-item {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--pos-text);
+}
+.pos-search-results .pos-shell-autocomplete-item:hover,
+.pos-search-results .pos-shell-autocomplete-item:focus-visible {
+  background: var(--pos-primary-soft);
+  color: var(--pos-primary-text);
+}
+.pos-search-clear { top: 8px; color: var(--pos-text-3); }
+.pos-search-clear:hover { background: var(--pos-surface-2); color: var(--pos-text); }
+
+.pos-codecanyon .pos-shell-action-btn:hover:not(:disabled) {
+  background: var(--pos-primary-soft) !important;
+  border-color: var(--pos-primary-border) !important;
+  color: var(--pos-primary-text) !important;
+}
+
+.pos-codecanyon .pos-shell-product-card {
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--pos-shadow);
+  color: var(--pos-text);
+}
+.pos-codecanyon .pos-shell-product-card:hover {
+  border-color: var(--pos-primary-border) !important;
+  box-shadow: 0 10px 24px -10px rgba(var(--pos-primary-rgb), 0.35);
+  transform: translateY(-1px);
+}
+.pos-codecanyon .pos-shell-product-card:active { transform: scale(0.985); }
+.pos-codecanyon .pos-shell-product-card:focus-visible {
+  outline: none;
+  border-color: var(--pos-primary) !important;
+  box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.22);
+}
+.pos-codecanyon .pos-shell-product-card.is-out .pos-card-media { filter: grayscale(0.7); opacity: 0.7; }
+.pos-codecanyon .pos-card-media {
+  aspect-ratio: 4 / 3;
+  max-height: 150px;
+  padding: 10px;
+  background-origin: content-box !important;
+  border-bottom: 1px solid var(--pos-border-soft);
+}
+.pos-codecanyon .pos-card-discount {
+  position: absolute;
+  top: 8px;
+  inset-inline-start: 8px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  border: 1px solid rgba(var(--pos-accent-rgb), 0.45);
+  background: var(--pos-accent-soft);
+  color: var(--pos-accent-strong);
+  font-size: 11px;
+  font-weight: 700;
+}
+.pos-codecanyon .pos-card-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  min-height: calc(1.35em * 2);
+  margin: 2px 0 6px;
+  color: var(--pos-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+.pos-codecanyon .pos-card-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 20px;
+  margin-bottom: 8px;
+}
+.pos-codecanyon .pos-card-sku {
+  min-width: 0;
+  font-size: 11px;
+  color: var(--pos-text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.pos-codecanyon .pos-shell-card-stock {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--pos-success-soft);
+  color: var(--pos-success-strong);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pos-codecanyon .pos-shell-card-stock.is-low {
+  background: var(--pos-danger-soft);
+  color: var(--pos-danger-strong);
+}
+.pos-codecanyon .pos-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+}
+.pos-codecanyon .pos-card-price {
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--pos-primary-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pos-codecanyon .pos-shell-add-btn {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--pos-primary-soft);
+  color: var(--pos-primary-text);
+  transition: background 120ms ease, color 120ms ease;
+}
+.pos-codecanyon .pos-shell-product-card:hover .pos-shell-add-btn {
+  background: var(--pos-primary);
+  color: var(--pos-on-primary);
+}
+.pos-codecanyon .pos-page-arrow:hover:not(:disabled) {
+  border-color: var(--pos-primary-border) !important;
+  color: var(--pos-primary-text) !important;
+}
+.pos-codecanyon .pos-page-arrow:disabled { opacity: 0.4; cursor: not-allowed !important; }
+/* Chevrons point the reading direction */
+[dir="rtl"] .pos-codecanyon .pos-page-arrow svg { transform: scaleX(-1); }
+
+/* ---------- Bottom action bar ---------- */
+.pos-codecanyon .pos-shell-pay-bar .pos-shell-action-btn {
+  border-color: var(--pos-border-soft) !important;
+  background: var(--pos-surface) !important;
+  font-weight: 600 !important;
+}
+
+/* Pay lives in the cart now: hide the old bar total + button where the cart shows them. */
+@media (min-width: 769px) {
+  .pos-codecanyon .pos-shell-pay-bar .pos-shell-pay-btn,
+  .pos-codecanyon .pos-shell-pay-bar .pos-shell-pay-total {
+    display: none !important;
+  }
+}
+
+/* ---------- Desktop (≥1025px) ---------- */
+@media (min-width: 1025px) {
+  .pos-codecanyon .pos-shell-header {
+    height: 64px;
+    min-height: 64px;
+    gap: 10px !important;
+    padding: 0 20px !important;
+  }
+  .pos-codecanyon .pos-shell-icon-btn,
+  .pos-codecanyon button.pos-shell-icon-btn,
+  .pos-codecanyon .pos-shell-dd-icon {
+    width: 38px !important;
+    height: 38px !important;
+  }
+  .pos-codecanyon .pos-shell-cart-aside {
+    flex: 0 0 clamp(400px, 36vw, 540px);
+    width: auto;
+  }
+  .pos-codecanyon .pos-shell-cart-scroll { padding: 8px 12px !important; }
+  .pos-codecanyon .pos-cart-header {
+    margin: -8px -12px 10px -12px;
+    padding: 14px 16px;
+  }
+  .pos-codecanyon .pos-shell-products-grid {
+    grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
+    gap: 12px;
+  }
+  .pos-codecanyon .pos-shell-pay-bar {
+    height: 64px;
+    min-height: 64px;
+    padding: 0 20px !important;
+    gap: 10px !important;
+  }
+  .pos-codecanyon .pos-shell-pay-bar .pos-shell-action-btn {
+    height: 42px !important;
+    padding: 0 16px !important;
+    border-radius: 12px !important;
+  }
+}
+
+/* ---------- Tablet (769–1024px) ---------- */
+@media (min-width: 769px) and (max-width: 1024px) {
+  .pos-codecanyon .pos-shell-pay-bar {
+    height: auto;
+    min-height: 60px;
+    flex-wrap: nowrap;
+  }
+  .pos-codecanyon .pos-shell-pay-bar .pos-shell-action-btn {
+    white-space: nowrap;
+  }
+  /* Side-by-side here, so the cart gets the full column height (the
+     ≤1024 rule above caps it at 42vh, meant for the stacked layout) */
+  .pos-codecanyon .pos-shell-cart-aside,
+  .pos-codecanyon .pos-shell-main > aside {
+    max-height: none;
+  }
+  /* The sync suffix wrapped the status onto 4 lines at ~800px */
+  .pos-codecanyon .pos-shell-pay-bar > div:first-child { white-space: nowrap; }
+  .pos-codecanyon .pos-shell-pay-bar > div:first-child span[style*="opacity: 0.7"] { display: none; }
+  /* Half-width product pane: 2–3 roomy columns instead of 3 cramped ones */
+  .pos-codecanyon .pos-shell-products-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+  }
+}
+
+/* ---------- Tablet + phone (≤1024px) ---------- */
+@media (max-width: 1024px) {
+  /* logical border on the brand block — the physical resets above miss it in RTL */
+  .pos-codecanyon .pos-shell-header > div:first-child {
+    border-inline-end: 0 !important;
+    padding-inline-end: 0 !important;
+  }
+  .pos-codecanyon .pos-card-media { max-height: 120px; padding: 8px; }
+  .pos-codecanyon .pos-card-name { font-size: 13px; }
+  .pos-codecanyon .pos-card-price { font-size: 15px; }
+  .pos-codecanyon .pos-shell-add-btn { width: 32px; height: 32px; }
+}
+
+/* ---------- Phone (≤768px) ---------- */
+@media (max-width: 768px) {
+  /* Row 1: logo at the start edge, icons after it (margin-right:auto above
+     pushed the logo into the middle of the icons in RTL) */
+  .pos-codecanyon .pos-shell-header > div:first-child {
+    order: -1 !important;
+    margin-right: 0 !important;
+    margin-inline-end: auto !important;
+  }
+  /* The title*= hooks above only match English titles; key the same
+     placement off classes so Arabic gets the intended rows too. */
+  .pos-codecanyon .pos-shell-header > .pos-shell-today-btn,
+  .pos-codecanyon .pos-shell-header > .pos-shell-exchange-btn { order: 2 !important; }
+  .pos-codecanyon .pos-shell-header > .pos-shell-sync-btn { order: 3 !important; }
+  .pos-codecanyon .pos-shell-cart-aside,
+  .pos-codecanyon .pos-shell-main > aside {
+    border-inline-end: 0 !important;
+  }
+  .pos-codecanyon .pos-shell-mobile-pay-btn {
+    width: 100%;
+    margin: 12px 0 0;
+  }
+  .pos-codecanyon .pos-shell-mobile-tabbar {
+    box-shadow: 0 -4px 16px -6px rgba(23, 23, 26, 0.12);
+  }
+  .pos-codecanyon .pos-shell-mobile-tab { color: var(--pos-text-3); }
+  .pos-codecanyon .pos-shell-mobile-tab-active {
+    color: var(--pos-primary-text);
+    font-weight: 700;
+  }
+  .pos-codecanyon .pos-shell-mobile-tab svg {
+    box-sizing: content-box;
+    padding: 3px 14px;
+    border-radius: 99px;
+    transition: background 150ms ease;
+  }
+  .pos-codecanyon .pos-shell-mobile-tab-active svg {
+    background: var(--pos-primary-soft);
+  }
+  .pos-codecanyon .pos-shell-mobile-cart-header { display: none !important; }
+}
+
+/* ---------- Dark mode niceties ---------- */
+.pos-scope.pos-dark .pos-codecanyon ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); }
+.pos-scope.pos-dark .pos-shift-chip span:first-child { box-shadow: none !important; }
+
 </style>
 
 <!-- Non-scoped block: targets html/body/#app which Vue's scoped CSS cannot reach.
@@ -18031,8 +18778,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
        flush with the screen edge — nudge it inward. */
     right: 8px !important;
     left: auto !important;
-    background: #ffffff;
-    border: 1px solid #e6e6ec;
+    background: var(--pos-surface);
+    border: 1px solid var(--pos-border);
     border-radius: 12px;
     box-shadow: 0 -8px 28px rgba(20, 20, 40, 0.16);
   }
@@ -18040,7 +18787,7 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
     padding: 10px 12px;
     border-radius: 8px;
     font-size: 13px;
-    color: #1f1f2c;
+    color: var(--pos-text);
     /* The menu items are <a>/<button>/<router-link> — normalize the buttons
        so they match the links rather than inheriting Bootstrap's button box. */
     width: 100%;
@@ -18052,8 +18799,8 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   }
   .pos-codecanyon .pos-shell-mobile-tab-menu .dropdown-item:active,
   .pos-codecanyon .pos-shell-mobile-tab-menu .dropdown-item:hover {
-    background: #f3f3f7;
-    color: #6f53d9;
+    background: var(--pos-surface-2);
+    color: var(--pos-primary);
   }
 }
 
@@ -18182,7 +18929,7 @@ html.pos-active:fullscreen,
 html.pos-active:-webkit-full-screen,
 html.pos-active:-moz-full-screen,
 html.pos-active:-ms-fullscreen {
-  background: #f7f7fb !important;
+  background: var(--pos-bg) !important;
 }
 html.pos-active:fullscreen body,
 html.pos-active:-webkit-full-screen body,
@@ -18190,7 +18937,7 @@ html.pos-active:-moz-full-screen body,
 html.pos-active:-ms-fullscreen body {
   margin: 0 !important;
   padding: 0 !important;
-  background: #f7f7fb !important;
+  background: var(--pos-bg) !important;
 }
 
 /* In fullscreen, also hide the global app sidebar / topnav / footer
@@ -18243,13 +18990,13 @@ html.pos-active:fullscreen .layout-sidebar-large .main-content-wrap {
   max-height: calc(100vh - 3.5rem);
   display: flex;
   flex-direction: column;
-  box-shadow: 0 24px 60px -20px rgba(31, 31, 44, 0.35),
-              0 8px 24px -8px rgba(31, 31, 44, 0.18);
+  box-shadow: 0 24px 60px -20px rgba(var(--pos-ink-rgb), 0.35),
+              0 8px 24px -8px rgba(var(--pos-ink-rgb), 0.18);
 }
 .ts-modal-modern .modal-body,
 .ts-modal-modern .ts-modal-body-wrap {
   padding: 0 !important;
-  background: #f7f7fb;
+  background: var(--pos-bg);
   flex: 1 1 auto;
   min-height: 0;
   overflow-x: hidden;
@@ -18283,13 +19030,13 @@ html.pos-active:fullscreen .layout-sidebar-large .main-content-wrap {
   max-height: calc(100vh - 3.5rem);
   display: flex;
   flex-direction: column;
-  box-shadow: 0 24px 60px -20px rgba(31, 31, 44, 0.35),
-              0 8px 24px -8px rgba(31, 31, 44, 0.18);
+  box-shadow: 0 24px 60px -20px rgba(var(--pos-ink-rgb), 0.35),
+              0 8px 24px -8px rgba(var(--pos-ink-rgb), 0.18);
 }
 .ps-modal-modern .modal-body,
 .ps-modal-modern .ps-modal-body-wrap {
   padding: 0 !important;
-  background: #ffffff;
+  background: var(--pos-surface);
   flex: 1 1 auto;
   min-height: 0;
   overflow-x: hidden;
@@ -18315,12 +19062,12 @@ html.pos-active:fullscreen .layout-sidebar-large .main-content-wrap {
   border: 0;
   border-radius: 16px;
   overflow: hidden;
-  box-shadow: 0 24px 60px -20px rgba(31, 31, 44, 0.35),
-              0 8px 24px -8px rgba(31, 31, 44, 0.18);
+  box-shadow: 0 24px 60px -20px rgba(var(--pos-ink-rgb), 0.35),
+              0 8px 24px -8px rgba(var(--pos-ink-rgb), 0.18);
 }
 .pos-confirm-clear-body {
   padding: 24px !important;
-  background: #ffffff;
+  background: var(--pos-surface);
 }
 .pos-confirm-clear {
   display: flex;
@@ -18332,8 +19079,8 @@ html.pos-active:fullscreen .layout-sidebar-large .main-content-wrap {
   width: 56px;
   height: 56px;
   border-radius: 50%;
-  background: #fef2f2;
-  color: #d64545;
+  background: var(--pos-danger-soft);
+  color: var(--pos-danger);
   display: grid;
   place-items: center;
   margin-bottom: 16px;
@@ -18346,13 +19093,13 @@ html.pos-active:fullscreen .layout-sidebar-large .main-content-wrap {
 .pos-confirm-clear-title {
   font-size: 16px;
   font-weight: 600;
-  color: #1f1f2c;
+  color: var(--pos-text);
   margin: 0 0 6px;
   line-height: 1.35;
 }
 .pos-confirm-clear-msg {
   font-size: 13px;
-  color: #54546a;
+  color: var(--pos-text-2);
   margin: 0 0 20px;
   line-height: 1.5;
 }
@@ -18382,22 +19129,208 @@ html.pos-active:fullscreen .layout-sidebar-large .main-content-wrap {
   height: 15px;
 }
 .pos-confirm-btn-secondary {
-  background: #ffffff;
-  color: #1f1f2c;
-  border: 1px solid #e6e6ec;
+  background: var(--pos-surface);
+  color: var(--pos-text);
+  border: 1px solid var(--pos-border);
 }
 .pos-confirm-btn-secondary:hover {
-  background: #f5f3fd;
-  color: #6f53d9;
-  border-color: #6f53d9;
+  background: var(--pos-primary-soft);
+  color: var(--pos-primary);
+  border-color: var(--pos-primary);
 }
 .pos-confirm-btn-danger {
-  background: #d64545;
+  background: var(--pos-danger);
   color: #ffffff;
-  border: 1px solid #d64545;
+  border: 1px solid var(--pos-danger);
 }
 .pos-confirm-btn-danger:hover {
   background: #b83838;
   border-color: #b83838;
 }
+
+/* ============================================
+   ELERAKY BRAND — Bootstrap shim + modal chrome (phase 7)
+   Unscoped because the BModal / BDropdown shims render their own wrappers
+   (.modal-content, .dropdown-menu …) outside this page's scope id. Every
+   selector is prefixed with .pos-scope (doubled where it must beat the
+   vendored Bootstrap compiled under `.pos-scope`) so nothing leaks into the
+   admin. Colours read the --pos-* tokens bound on .pos-scope.
+   ============================================ */
+.pos-scope.pos-scope .btn-primary {
+  background-color: var(--pos-primary);
+  border-color: var(--pos-primary);
+  color: var(--pos-on-primary);
+}
+.pos-scope.pos-scope .btn-primary:hover,
+.pos-scope.pos-scope .btn-primary:focus,
+.pos-scope.pos-scope .btn-primary:not(:disabled):not(.disabled):active,
+.pos-scope.pos-scope .btn-primary:not(:disabled):not(.disabled).active {
+  background-color: var(--pos-primary-strong);
+  border-color: var(--pos-primary-strong);
+  color: var(--pos-on-primary);
+  box-shadow: none;
+}
+.pos-scope.pos-scope .btn-outline-primary {
+  color: var(--pos-primary-text);
+  border-color: var(--pos-primary-border);
+}
+.pos-scope.pos-scope .btn-outline-primary:hover,
+.pos-scope.pos-scope .btn-outline-primary:not(:disabled):not(.disabled):active {
+  background-color: var(--pos-primary);
+  border-color: var(--pos-primary);
+  color: var(--pos-on-primary);
+}
+.pos-scope.pos-scope .btn { border-radius: var(--pos-radius-sm); font-weight: 600; }
+.pos-scope.pos-scope .text-primary { color: var(--pos-primary-text) !important; }
+.pos-scope.pos-scope .bg-primary,
+.pos-scope.pos-scope .badge-primary { background-color: var(--pos-primary) !important; color: var(--pos-on-primary); }
+.pos-scope.pos-scope .page-link { color: var(--pos-primary-text); border-color: var(--pos-border); background-color: var(--pos-surface); }
+.pos-scope.pos-scope .page-item.active .page-link {
+  background-color: var(--pos-primary);
+  border-color: var(--pos-primary);
+  color: var(--pos-on-primary);
+}
+.pos-scope.pos-scope .custom-control-input:checked ~ .custom-control-label::before {
+  background-color: var(--pos-primary);
+  border-color: var(--pos-primary);
+}
+.pos-scope.pos-scope .custom-control-input:focus ~ .custom-control-label::before {
+  box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.18);
+}
+.pos-scope.pos-scope .form-control:focus,
+.pos-scope.pos-scope .custom-select:focus {
+  border-color: var(--pos-primary);
+  box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.15);
+}
+.pos-scope.pos-scope .form-control,
+.pos-scope.pos-scope .custom-select {
+  border-radius: var(--pos-radius-sm);
+  border-color: var(--pos-border);
+}
+.pos-scope.pos-scope .form-control.is-invalid,
+.pos-scope.pos-scope .custom-select.is-invalid,
+.pos-scope.pos-scope .was-validated .form-control:invalid {
+  border-color: var(--pos-danger);
+}
+.pos-scope.pos-scope .form-control.is-invalid:focus {
+  box-shadow: 0 0 0 3px rgba(192, 57, 43, 0.18);
+}
+.pos-scope.pos-scope .form-control.is-valid,
+.pos-scope.pos-scope .was-validated .form-control:valid {
+  border-color: var(--pos-success);
+}
+
+/* Modal chrome (all in-place b-modals: drafts, calculator, customer, settings …) */
+.pos-scope .modal-backdrop.show { background-color: #17171a; opacity: 0.45; }
+.pos-scope .modal-content {
+  border: 0;
+  border-radius: var(--pos-radius-lg);
+  box-shadow: var(--pos-shadow-lg);
+  background-color: var(--pos-surface);
+  color: var(--pos-text);
+}
+.pos-scope .modal-header {
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--pos-border-soft);
+}
+.pos-scope .modal-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--pos-text);
+}
+.pos-scope .modal-header .close {
+  width: 34px;
+  height: 34px;
+  margin: -4px;
+  padding: 0;
+  border-radius: var(--pos-radius-sm);
+  font-size: 24px;
+  line-height: 1;
+  color: var(--pos-text-3);
+  text-shadow: none;
+  opacity: 1;
+  transition: background 120ms ease, color 120ms ease;
+}
+.pos-scope .modal-header .close:hover { background: var(--pos-surface-2); color: var(--pos-text); }
+.pos-scope .modal-body { padding: 20px; }
+.pos-scope .modal-footer { padding: 12px 20px; border-top: 1px solid var(--pos-border-soft); }
+
+/* Tables inside POS modals (drafts list, today's sales …) */
+.pos-scope .modal .table { color: var(--pos-text); margin-bottom: 0; }
+.pos-scope .modal .table thead th {
+  border-top: 0;
+  border-bottom: 1px solid var(--pos-border);
+  background: var(--pos-surface-2);
+  color: var(--pos-text-2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pos-scope .modal .table thead th:first-child { border-start-start-radius: var(--pos-radius-sm); border-end-start-radius: var(--pos-radius-sm); }
+.pos-scope .modal .table thead th:last-child { border-start-end-radius: var(--pos-radius-sm); border-end-end-radius: var(--pos-radius-sm); }
+.pos-scope .modal .table td {
+  vertical-align: middle;
+  border-top: 1px solid var(--pos-border-soft);
+  font-variant-numeric: tabular-nums;
+}
+.pos-scope .modal .table tbody tr:hover { background: var(--pos-bg); }
+.pos-scope .pos-drafts-table .text-right { text-align: end !important; }
+.pos-scope .pos-drafts-table .btn-sm {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.pos-scope .pos-drafts-table .mr-2 { margin-right: 0 !important; margin-inline-end: 6px; }
+.pos-scope .pos-drafts-table .btn-outline-success {
+  color: var(--pos-primary-text);
+  border-color: var(--pos-primary-border);
+}
+.pos-scope .pos-drafts-table .btn-outline-success:hover:not(:disabled) {
+  background: var(--pos-primary);
+  border-color: var(--pos-primary);
+  color: var(--pos-on-primary);
+}
+.pos-scope .pos-drafts-table .btn-outline-danger {
+  color: var(--pos-danger);
+  border-color: var(--pos-danger-border);
+}
+.pos-scope .pos-drafts-table .btn-outline-danger:hover {
+  background: var(--pos-danger);
+  border-color: var(--pos-danger);
+  color: #fff;
+}
+
+/* Dropdown menus (language / display / user / "More") */
+.pos-scope .dropdown-menu {
+  border-color: var(--pos-border-soft);
+  border-radius: 12px;
+  background-color: var(--pos-surface);
+  box-shadow: var(--pos-shadow-lg);
+  color: var(--pos-text);
+}
+.pos-scope .dropdown-item { color: var(--pos-text); border-radius: 8px; }
+.pos-scope .dropdown-item:hover,
+.pos-scope .dropdown-item:focus { background-color: var(--pos-primary-soft); color: var(--pos-primary-text); }
+
+/* Dark mode safety net: legacy Bootstrap surfaces are hardcoded light. */
+.pos-scope.pos-dark .form-control,
+.pos-scope.pos-dark .custom-select,
+.pos-scope.pos-dark .input-group-text,
+.pos-scope.pos-dark .vs__dropdown-toggle,
+.pos-scope.pos-dark .vs__dropdown-menu {
+  background-color: var(--pos-surface-2);
+  border-color: var(--pos-border);
+  color: var(--pos-text);
+}
+.pos-scope.pos-dark .vs__selected,
+.pos-scope.pos-dark .vs__search,
+.pos-scope.pos-dark label,
+.pos-scope.pos-dark .col-form-label,
+.pos-scope.pos-dark .text-muted { color: var(--pos-text-2) !important; }
+.pos-scope.pos-dark .table { color: var(--pos-text); }
+.pos-scope.pos-dark .spinner:after { background: var(--pos-surface); }
 </style>
