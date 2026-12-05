@@ -274,7 +274,7 @@ watch(() => props.open, v => { if (v && !loaded.value) load(); });
 </script>
 
 <style scoped>
-/* Palette: iris #214d35 (sales) · sky #1677ff (purchases) · teal #13c2c2
+/* Palette: brand green #214d35 (sales) · sky #1677ff (purchases) · teal #13c2c2
    (stock) · emerald #10b981 (in/profit) · rose #f43f5e (out) · mist #f7f7f9. */
 
 .ts-head {

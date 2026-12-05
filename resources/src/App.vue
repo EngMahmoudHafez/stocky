@@ -60,6 +60,35 @@ function primaryShades(primary, dark) {
   return Object.values(shades).every(Boolean) ? shades : {};
 }
 
+// On a dark surface a deep primary (the brand green) is unreadable as link /
+// selected-item text, so dark mode lifts its lightness, keeping the hue.
+function liftForDark(hex) {
+  const x = String(hex || '').replace('#', '');
+  if (!/^[0-9a-f]{6}$/i.test(x)) return hex;
+  let [r, g, b] = [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (l >= 0.38) return hex;
+  const d = max - min;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (d) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+  }
+  h *= 60;
+  const L = 0.42;
+  const c = (1 - Math.abs(2 * L - 1)) * s;
+  const xx = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = L - c / 2;
+  const [r1, g1, b1] = h < 60 ? [c, xx, 0] : h < 120 ? [xx, c, 0] : h < 180 ? [0, c, xx]
+    : h < 240 ? [0, xx, c] : h < 300 ? [xx, 0, c] : [c, 0, xx];
+  return '#' + [r1, g1, b1].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('');
+}
+const primary = computed(() => (ui.dark ? liftForDark(ui.primaryColor) : ui.primaryColor));
+
 // Ant's own dark algorithm drives every component; no custom dark CSS needed.
 // Only colour, radius and shadow change here: control heights and font sizes
 // stay Ant's defaults because POS (also mounted by this provider) is tuned to
@@ -68,8 +97,8 @@ const theme = computed(() => ({
   algorithm: ui.dark ? antTheme.darkAlgorithm : antTheme.defaultAlgorithm,
   token: {
     // Driven by the customizer (persisted in the ui store); defaults to brand.
-    colorPrimary: ui.primaryColor,
-    ...primaryShades(ui.primaryColor, ui.dark),
+    colorPrimary: primary.value,
+    ...primaryShades(primary.value, ui.dark),
     borderRadius: 10,
     borderRadiusLG: 14,
     borderRadiusSM: 8,

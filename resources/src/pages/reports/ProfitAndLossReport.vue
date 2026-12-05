@@ -480,7 +480,7 @@ const barChart = computed(() => ({
   options: {
     chart: { type: 'bar', background: 'transparent', toolbar: { show: false } },
     theme: { mode: ui.dark ? 'dark' : 'light' },
-    colors: ['#1677ff', '#52c41a', '#ff4d4f', '#d48806', '#214d35'],
+    colors: ['#1677ff', '#52c41a', '#ff4d4f', '#d48806', '#6d28d9'],
     plotOptions: { bar: { distributed: true, borderRadius: 6, columnWidth: '55%' } },
     dataLabels: { enabled: true, formatter: v => money(v) },
     legend: { show: false },

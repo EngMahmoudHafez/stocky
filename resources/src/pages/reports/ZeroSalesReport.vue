@@ -171,7 +171,7 @@ const bucketOptions = computed(() => {
     chart: { type: 'bar', background: 'transparent', fontFamily: 'inherit', toolbar: { show: false } },
     plotOptions: { bar: { columnWidth: '55%', borderRadius: 4, distributed: true } },
     // Staleness is a sequence: one hue stepping darker, "never sold" distinct.
-    colors: ['#ddd6fe', '#c4b5fd', '#a78bfa', '#8b5cf6', '#214d35', '#f59e0b'],
+    colors: ['#ddd6fe', '#c4b5fd', '#a78bfa', '#8b5cf6', '#6d28d9', '#f59e0b'],
     legend: { show: false },
     dataLabels: { enabled: false },
     xaxis: {

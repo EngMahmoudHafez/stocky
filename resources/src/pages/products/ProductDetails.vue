@@ -561,7 +561,7 @@ async function exportPdfSheet() {
     const doc = new jsPDF({ orientation: 'portrait' });
     const pageW = doc.internal.pageSize.getWidth();
     const pageH = doc.internal.pageSize.getHeight();
-    const PURPLE = [33, 77, 53]; // brand green
+    const BRAND = [33, 77, 53]; // brand green
 
     doc.setFontSize(16);
     doc.text(String(p.name || ''), 14, 18);
@@ -569,7 +569,7 @@ async function exportPdfSheet() {
     doc.setTextColor(120);
     doc.text(String(p.code || '') + (p.gtin ? `  ·  ${p.gtin}` : ''), 14, 24);
     doc.setTextColor(0);
-    doc.setDrawColor(...PURPLE);
+    doc.setDrawColor(...BRAND);
     doc.setLineWidth(0.8);
     doc.line(14, 27, pageW - 14, 27);
 
@@ -607,7 +607,7 @@ async function exportPdfSheet() {
         sy = 18;
       }
       doc.setFontSize(11);
-      doc.setTextColor(...PURPLE);
+      doc.setTextColor(...BRAND);
       doc.text(String(s.title), 14, sy);
       doc.setTextColor(0);
       autoTable(doc, {
@@ -615,7 +615,7 @@ async function exportPdfSheet() {
         body: s.rows.map(r => r.map(v => String(v ?? ''))),
         startY: sy + 2,
         styles: { fontSize: 8 },
-        headStyles: { fillColor: PURPLE },
+        headStyles: { fillColor: BRAND },
       });
     }
 
