@@ -1,0 +1,17 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+    - phpstan-baseline.neon
+
+parameters:
+    paths:
+        - app
+        - routes
+        - database/seeders
+    # Start low: the baseline freezes today's findings so CI only fails on new
+    # ones. Raise the level once the baseline shrinks.
+    excludePaths:
+        # Generated per-language string tables; duplicate keys there are data.
+        - database/seeders/translations
+    level: 1
+    tmpDir: storage/framework/cache/phpstan
+    reportUnmatchedIgnoredErrors: false

@@ -1,0 +1,1146 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Product;
+use App\Models\product_warehouse;
+use App\Models\ProductVariant;
+use App\Models\Role;
+use App\Models\Setting;
+use App\Models\Transfer;
+use App\Models\TransferDetail;
+use App\Models\Unit;
+use App\Models\User;
+use App\Models\UserWarehouse;
+use App\Models\Warehouse;
+use App\Policies\TransferPolicy;
+use App\Services\BatchService;
+use App\Services\Inventory\StockBatch;
+use App\Services\TransferReceiving;
+use App\utils\helpers;
+use ArPHP\I18N\Arabic;
+use Carbon\Carbon;
+use DB;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use PDF;
+
+class TransferController extends BaseController
+{
+    // ------------ Show All Transfers  -----------\\
+
+    public function index(request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'view', Transfer::class);
+        $user = Auth::user();
+        // New way: Check user's record_view field (user-level boolean)
+        // Backward compatibility: If record_view is null, fall back to role permission check
+        $view_records = $user->hasRecordView();
+        $is_all_warehouses = $user->is_all_warehouses;
+        $canReceive = app(TransferPolicy::class)->hasReceivePermission($user);
+
+        $warehouse_ids = [];
+        if (! $is_all_warehouses) {
+            $warehouse_ids = UserWarehouse::where('user_id', $user->id)
+                ->pluck('warehouse_id')
+                ->toArray();
+        }
+
+        // How many items do you want to display.
+        $perPage = $request->limit;
+        $pageStart = \Request::get('page', 1);
+        // Start displaying items from this number;
+        $offSet = ($pageStart * $perPage) - $perPage;
+        $order = $request->SortField;
+        $dir = $request->SortType;
+        $helpers = new helpers;
+        // Filter fields With Params to retrieve
+        $columns = [0 => 'Ref', 1 => 'from_warehouse_id', 2 => 'to_warehouse_id', 3 => 'statut'];
+        $param = [0 => 'like', 1 => '=', 2 => '=', 3 => 'like'];
+        $data = [];
+
+        // Check If User Has Permission View  All Records
+        $transfers = Transfer::with('from_warehouse', 'to_warehouse')
+            ->where('deleted_at', '=', null)
+            ->where(function ($query) use ($view_records, $user, $canReceive, $is_all_warehouses, $warehouse_ids) {
+                if (! $view_records) {
+                    $query->where('user_id', $user->id);
+                    if ($canReceive) {
+                        $query->orWhere(function ($incoming) use ($is_all_warehouses, $warehouse_ids) {
+                            $incoming->whereNotNull('dispatched_at');
+                            if (! $is_all_warehouses) {
+                                $incoming->whereIn('to_warehouse_id', $warehouse_ids);
+                            }
+                        });
+                    }
+                }
+            })->when($request->filled('receipt_status'), fn ($query) => $query->where('receipt_status', $request->input('receipt_status')));
+
+            // ✅ Restrict by warehouses (from OR to)
+        if (! $is_all_warehouses) {
+            $transfers->where(function ($q) use ($warehouse_ids) {
+                $q->whereIn('from_warehouse_id', $warehouse_ids)
+                ->orWhereIn('to_warehouse_id', $warehouse_ids);
+            });
+        }
+
+        // Multiple Filter
+        $Filtred = $helpers->filter($transfers, $columns, $param, $request)
+        // Search With Multiple Param
+            ->where(function ($query) use ($request) {
+                return $query->when($request->filled('search'), function ($query) use ($request) {
+                    return $query->where('Ref', 'LIKE', "%{$request->search}%")
+                        ->orWhere('statut', 'LIKE', "%{$request->search}%")
+                        ->orWhere(function ($query) use ($request) {
+                            return $query->whereHas('from_warehouse', function ($q) use ($request) {
+                                $q->where('name', 'LIKE', "%{$request->search}%");
+                            });
+                        })
+                        ->orWhere(function ($query) use ($request) {
+                            return $query->whereHas('to_warehouse', function ($q) use ($request) {
+                                $q->where('name', 'LIKE', "%{$request->search}%");
+                            });
+                        });
+                });
+            });
+
+        $totalRows = $Filtred->count();
+        if ($perPage == '-1') {
+            $perPage = $totalRows;
+        }
+        $transfers = $Filtred->offset($offSet)
+            ->limit($perPage)
+            ->orderBy($order, $dir)
+            ->get();
+
+        foreach ($transfers as $transfer) {
+            $item['id'] = $transfer->id;
+            $item['date'] = $transfer['date'].' '.$transfer['time'];
+            $item['Ref'] = $transfer->Ref;
+            $item['from_warehouse'] = $transfer['from_warehouse']->name;
+            $item['to_warehouse'] = $transfer['to_warehouse']->name;
+            $item['GrandTotal'] = $transfer->GrandTotal;
+            $item['items'] = $transfer->items;
+            $item['statut'] = $transfer->statut;
+            // NEW: explicit approval status (old NULL rows are treated as approved in the model accessor)
+            $item['approval_status'] = $transfer->approval_status;
+            $item['receipt_status'] = $transfer->receipt_status;
+            $item['can_change_dispatch'] = $transfer->receipt_status === null
+                || ($transfer->receipt_status === Transfer::AWAITING_DISPATCH
+                    && ($view_records || $transfer->user_id === $user->id)
+                    && ($is_all_warehouses || in_array($transfer->from_warehouse_id, $warehouse_ids)));
+            $item['can_receive'] = $canReceive && $transfer->awaitsReceipt()
+                && ($is_all_warehouses || in_array($transfer->to_warehouse_id, $warehouse_ids));
+            $data[] = $item;
+        }
+
+        // get warehouses assigned to user
+        $user_auth = auth()->user();
+        if ($user_auth->is_all_warehouses) {
+            $warehouses = Warehouse::where('deleted_at', '=', null)->get(['id', 'name']);
+        } else {
+            $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)->pluck('warehouse_id')->toArray();
+            $warehouses = Warehouse::where('deleted_at', '=', null)->whereIn('id', $warehouses_id)->get(['id', 'name']);
+        }
+
+        return response()->json([
+            'totalRows' => $totalRows,
+            'warehouses' => $warehouses,
+            'transfers' => $data,
+        ]);
+    }
+
+    // ------------ Store New Transfer -----------\\
+
+    public function store(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'create', Transfer::class);
+
+        $this->validateTransferRequest($request);
+        $this->authorizeWarehouse($request->user('api'), (int) $request->input('transfer.from_warehouse'));
+        $usesReceiving = ! $this->containsBatchTrackedProducts($request->input('details'));
+
+        $id = \DB::transaction(function () use ($request, $usesReceiving) {
+            $order = new Transfer;
+
+            $order->date = $request->transfer['date'];
+            $order->Ref = $this->getNumberOrder();
+            $order->from_warehouse_id = $request->transfer['from_warehouse'];
+            $order->to_warehouse_id = $request->transfer['to_warehouse'];
+            $order->items = count($request['details']);
+            $order->tax_rate = $request->transfer['tax_rate'] ? $request->transfer['tax_rate'] : 0;
+            $order->TaxNet = $request->transfer['TaxNet'] ? $request->transfer['TaxNet'] : 0;
+            $order->discount = $request->transfer['discount'] ? $request->transfer['discount'] : 0;
+            $order->shipping = $request->transfer['shipping'] ? $request->transfer['shipping'] : 0;
+            $order->statut = $usesReceiving ? 'pending' : $request->transfer['statut'];
+            $order->receipt_status = $usesReceiving ? Transfer::AWAITING_DISPATCH : null;
+            $order->notes = $request->transfer['notes'];
+            $order->GrandTotal = $request['GrandTotal'];
+            $order->user_id = Auth::user()->id;
+            // NEW APPROVAL LOGIC:
+            // All NEW transfers start as "pending" and do NOT move stock until explicitly approved.
+            $order->approval_status = 'pending';
+            $order->save();
+
+            $data = $request['details'];
+
+            // Stock movement is gated behind approval: new transfers only create
+            // the header & details; stock moves when a manager approves.
+            $shouldAffectStock = $order->isApproved();
+            $persistedDetails = [];
+
+            foreach ($data as $key => $value) {
+                $persistedDetails[$key] = TransferDetail::create([
+                    'transfer_id' => $order->id,
+                    'quantity' => $value['quantity'],
+                    'purchase_unit_id' => $value['purchase_unit_id'],
+                    'product_id' => $value['product_id'],
+                    'product_variant_id' => $value['product_variant_id'],
+                    'cost' => $value['Unit_cost'],
+                    'TaxNet' => $value['tax_percent'],
+                    'tax_method' => $value['tax_method'],
+                    'discount' => $value['discount'],
+                    'discount_method' => $value['discount_Method'],
+                    'total' => $value['subtotal'],
+                ]);
+            }
+
+            if ($shouldAffectStock) {
+                $stock = new StockBatch('transfer', $order->id);
+                $this->addTransferStock($stock, $order->from_warehouse_id, $order->to_warehouse_id, $order->statut, $persistedDetails, +1);
+                $stock->apply(['reason' => 'create']);
+            }
+
+            // Pharmacy: apply per-batch movement only when warehouse stock is also being
+            // touched (i.e. the transfer was created already approved AND its statut is
+            // either "completed" or "sent"). Pending/draft transfers don't move batches yet.
+            if ($shouldAffectStock && in_array($request->transfer['statut'], ['completed', 'sent'], true)) {
+                $batchService = app(BatchService::class);
+                if ($batchService->isSupported()) {
+                    $batchService->applyForTransferWithAutoFallback(
+                        $order,
+                        array_values($data),
+                        $persistedDetails
+                    );
+                }
+            }
+
+            return $order->id;
+        }, 10);
+
+        return response()->json(['success' => true, 'id' => $id]);
+    }
+
+    /**
+     * Queue the stock effect of legacy transfer lines ($sign -1 undoes them):
+     * "sent" takes the goods out of the source; "completed" also puts them
+     * into the destination; anything else moves nothing. Quantities are
+     * converted from the line's unit to base units.
+     */
+    private function addTransferStock(StockBatch $stock, int $fromId, int $toId, ?string $statut, iterable $lines, int $sign): void
+    {
+        if (! in_array($statut, ['completed', 'sent'], true)) {
+            return;
+        }
+        foreach ($lines as $line) {
+            $base = StockBatch::purchaseBaseQuantity((float) $line['quantity'], $line['purchase_unit_id'] ?? null, (int) $line['product_id']);
+            $stock->add($fromId, (int) $line['product_id'], $line['product_variant_id'] ?? null, -$sign * $base);
+            if ($statut === 'completed') {
+                $stock->add($toId, (int) $line['product_id'], $line['product_variant_id'] ?? null, $sign * $base);
+            }
+        }
+    }
+
+    // ------------- Update Transfer -----------\\
+
+    public function update(Request $request, $id)
+    {
+
+        $this->authorizeForUser($request->user('api'), 'update', Transfer::class);
+
+        $this->validateTransferRequest($request);
+
+        \DB::transaction(function () use ($request, $id) {
+            $user = Auth::user();
+            // New way: Check user's record_view field (user-level boolean)
+            // Backward compatibility: If record_view is null, fall back to role permission check
+            $view_records = $user->hasRecordView();
+            $current_Transfer = $this->lockedTransfer($id);
+            $this->authorizeDispatchChange($user, $current_Transfer);
+
+            // Check If User Has Permission view All Records
+            if (! $view_records) {
+                // Check If User->id === Transfer->id
+                $this->authorizeForUser($request->user('api'), 'check_record', $current_Transfer);
+            }
+
+            $Old_Details = TransferDetail::where('transfer_id', $id)->get();
+            $data = $request['details'];
+            $Trans = $request->transfer;
+            // Legacy transfers (no receiving workflow) had no branch check at all.
+            $this->authorizeWarehouse($user, $current_Transfer->from_warehouse_id);
+            $this->authorizeWarehouse($user, (int) $Trans['from_warehouse']);
+            if ($current_Transfer->receipt_status !== null) {
+                abort_if($this->containsBatchTrackedProducts($data), 422, __('transfers.batch_workflow'));
+                $Trans['statut'] = 'pending';
+                $current_Transfer->approval_status = 'pending';
+            }
+            $length = count($data);
+
+            // Only already-approved transfers affect stock at update time.
+            // Pending or rejected transfers never touch stock here.
+            $isApproved = $current_Transfer->isApproved();
+
+            // Get Ids details
+            $new_products_id = [];
+            foreach ($data as $new_detail) {
+                $new_products_id[] = $new_detail['id'] ?? 0;
+            }
+
+            // Pharmacy: reverse old batch movements before the warehouse-stock reversal
+            // below so the per-batch ledger ends up consistent. Only matters when the
+            // current transfer is one that actually touched stock (approved + not pending).
+            $batchService = app(BatchService::class);
+            if ($batchService->isSupported()
+                && $isApproved
+                && in_array($current_Transfer->statut, ['completed', 'sent'], true)) {
+                $batchService->reverseForTransferDetails($Old_Details);
+            }
+
+            $old_products_id = $Old_Details->pluck('id')->all();
+            foreach ($Old_Details as $old_detail) {
+                if (! in_array($old_detail->id, $new_products_id)) {
+                    $old_detail->delete();
+                }
+            }
+
+            // Update Data with New request
+            $newPersistedDetails = [];
+            foreach ($data as $key => $product_detail) {
+
+                // Absent on lines added during the edit (only stored details carry
+                // it), so default to 1 = "has a unit, process it".
+                if (($product_detail['no_unit'] ?? 1) !== 0) {
+                    $TransDetail['transfer_id'] = $id;
+                    $TransDetail['quantity'] = $product_detail['quantity'];
+                    $TransDetail['purchase_unit_id'] = $product_detail['purchase_unit_id'];
+                    $TransDetail['product_id'] = $product_detail['product_id'];
+                    $TransDetail['product_variant_id'] = $product_detail['product_variant_id'];
+                    $TransDetail['cost'] = $product_detail['Unit_cost'];
+                    $TransDetail['TaxNet'] = $product_detail['tax_percent'];
+                    $TransDetail['tax_method'] = $product_detail['tax_method'];
+                    $TransDetail['discount'] = $product_detail['discount'];
+                    $TransDetail['discount_method'] = $product_detail['discount_Method'];
+                    $TransDetail['total'] = $product_detail['subtotal'];
+
+                    if (! in_array($product_detail['id'] ?? 0, $old_products_id)) {
+                        $persistedDetail = TransferDetail::Create($TransDetail);
+                    } else {
+                        TransferDetail::where('id', $product_detail['id'])->update($TransDetail);
+                        $persistedDetail = TransferDetail::find($product_detail['id']);
+                    }
+                    $newPersistedDetails[$key] = $persistedDetail;
+                }
+            }
+
+            // Stock (approved legacy transfers only): undo the stored lines with
+            // the stored warehouses/status, apply the new ones, netted per item.
+            // Refused if the source lacks the goods or the destination already
+            // sold what would be taken back.
+            if ($isApproved) {
+                $stock = new StockBatch('transfer', (int) $id);
+                $this->addTransferStock($stock, $current_Transfer->from_warehouse_id, $current_Transfer->to_warehouse_id, $current_Transfer->statut, $Old_Details, -1);
+                $this->addTransferStock($stock, (int) $Trans['from_warehouse'], (int) $Trans['to_warehouse'], $Trans['statut'], TransferDetail::where('transfer_id', $id)->get(), +1);
+                $stock->apply(['reason' => 'edit']);
+            }
+
+            $current_Transfer->update([
+                'to_warehouse_id' => $Trans['to_warehouse'],
+                'from_warehouse_id' => $Trans['from_warehouse'],
+                'date' => $Trans['date'],
+                'notes' => $Trans['notes'],
+                'statut' => $Trans['statut'],
+                'items' => count($request['details']),
+                'tax_rate' => $Trans['tax_rate'] ? $Trans['tax_rate'] : 0,
+                'TaxNet' => $Trans['TaxNet'] ? $Trans['TaxNet'] : 0,
+                'discount' => $Trans['discount'] ? $Trans['discount'] : 0,
+                'shipping' => $Trans['shipping'] ? $Trans['shipping'] : 0,
+                'GrandTotal' => $request['GrandTotal'],
+            ]);
+
+            // Pharmacy: re-apply per-batch movements now that TransferDetail rows exist.
+            // Only when the new state actually touches stock (approved + completed/sent).
+            // Keep input + persisted in lockstep so no_unit==0 rows don't misalign indices.
+            if ($batchService->isSupported()
+                && $isApproved
+                && in_array($Trans['statut'], ['completed', 'sent'], true)) {
+                $alignedInput = [];
+                $alignedPersisted = [];
+                foreach ($data as $key => $product_detail) {
+                    if (isset($newPersistedDetails[$key])) {
+                        $alignedInput[] = $product_detail;
+                        $alignedPersisted[] = $newPersistedDetails[$key];
+                    }
+                }
+                $batchService->applyForTransferWithAutoFallback(
+                    $current_Transfer->fresh(),
+                    $alignedInput,
+                    $alignedPersisted
+                );
+            }
+
+        }, 10);
+
+        return response()->json(['success' => true]);
+    }
+
+    // ------------ Delete Transfer -----------\\
+
+    public function destroy(Request $request, $id)
+    {
+        $this->authorizeForUser($request->user('api'), 'delete', Transfer::class);
+
+        \DB::transaction(function () use ($id, $request) {
+            $this->deleteTransfer($request, $id);
+        }, 10);
+
+        return response()->json(['success' => true]);
+    }
+
+    // -------------- Delete by selection  ---------------\\
+
+    public function delete_by_selection(Request $request)
+    {
+
+        $this->authorizeForUser($request->user('api'), 'delete', Transfer::class);
+
+        $request->validate(['selectedIds' => ['required', 'array'], 'selectedIds.*' => ['integer']]);
+
+        \DB::transaction(function () use ($request) {
+            foreach ($request->selectedIds as $Transfer_id) {
+                $this->deleteTransfer($request, $Transfer_id);
+            }
+        }, 10);
+
+        return response()->json(['success' => true]);
+    }
+
+    /**
+     * Soft-delete one transfer inside the caller's transaction. An approved
+     * legacy transfer's stock is moved back (refused when the destination
+     * has already sold or moved the goods — correct the count first).
+     */
+    private function deleteTransfer(Request $request, $id): void
+    {
+        $user = Auth::user();
+        $current_Transfer = $this->lockedTransfer($id);
+        $this->authorizeDispatchChange($user, $current_Transfer);
+        $this->authorizeWarehouse($user, $current_Transfer->from_warehouse_id);
+        $Old_Details = TransferDetail::where('transfer_id', $id)->get();
+
+        // Check If User Has Permission view All Records
+        if (! $user->hasRecordView()) {
+            $this->authorizeForUser($request->user('api'), 'check_record', $current_Transfer);
+        }
+
+        // Only already-approved transfers affect stock when being deleted.
+        $isApproved = $current_Transfer->isApproved();
+
+        // Pharmacy: reverse batch movements before warehouse-stock reversal so the
+        // per-batch ledger mirrors the warehouse change.
+        $batchService = app(BatchService::class);
+        if ($batchService->isSupported()
+            && $isApproved
+            && in_array($current_Transfer->statut, ['completed', 'sent'], true)) {
+            $batchService->reverseForTransferDetails($Old_Details);
+        }
+
+        if ($isApproved) {
+            $stock = new StockBatch('transfer', (int) $id);
+            $this->addTransferStock($stock, $current_Transfer->from_warehouse_id, $current_Transfer->to_warehouse_id, $current_Transfer->statut, $Old_Details, -1);
+            $stock->apply(['reason' => 'delete']);
+        }
+
+        $current_Transfer->details()->delete();
+        $current_Transfer->update([
+            'deleted_at' => Carbon::now(),
+        ]);
+    }
+    // ------------ Reference Number of transfers  -----------\\
+
+    // ------ batches_for_transfer ---------------\\
+    //
+    // Returns FEFO-ordered active batches at the SOURCE warehouse for batch-tracked
+    // products. Mirrors batches_for_sale but authorized via the Transfer policy.
+
+    public function batches_for_transfer(Request $request, $product_id, $warehouse_id, $variant_id = null)
+    {
+        $this->authorizeForUser($request->user('api'), 'create', Transfer::class);
+
+        $productId = (int) $product_id;
+        $warehouseId = (int) $warehouse_id;
+        $variantId = ($variant_id !== null && $variant_id !== '' && $variant_id !== 'null' && (int) $variant_id > 0)
+            ? (int) $variant_id
+            : null;
+
+        $batchService = app(BatchService::class);
+
+        return response()->json([
+            'supported' => $batchService->isSupported(),
+            'batches' => $batchService->availableBatchesForSale($productId, $variantId, $warehouseId),
+        ]);
+    }
+
+    public function getNumberOrder()
+    {
+        // Get prefix from settings, fallback to 'TR' if not set
+        $setting = \App\Models\Setting::where('deleted_at', '=', null)->first();
+        $prefix = !empty($setting->transfer_prefix) ? $setting->transfer_prefix : 'TR';
+        
+        // Get the last transfer with a reference that starts with the prefix
+        $last = DB::table('transfers')
+            ->where('Ref', 'like', $prefix.'_%')
+            ->latest('id')
+            ->first();
+
+        if ($last) {
+            $item = $last->Ref;
+            $nwMsg = explode('_', $item);
+            
+            // Ensure valid structure before processing
+            if (isset($nwMsg[1]) && is_numeric($nwMsg[1])) {
+                $inMsg = $nwMsg[1] + 1;
+                $code = $nwMsg[0].'_'.str_pad($inMsg, 4, '0', STR_PAD_LEFT);
+            } else {
+                $code = $prefix.'_0001'; // Fallback if reference is corrupted
+            }
+        } else {
+            $code = $prefix.'_0001';
+        }
+
+        return $code;
+
+    }
+
+    // ------------- Show Form Edit Transfer-----------\\
+
+    public function edit(Request $request, $id)
+    {
+
+        $this->authorizeForUser($request->user('api'), 'update', Transfer::class);
+        $user = Auth::user();
+        // New way: Check user's record_view field (user-level boolean)
+        // Backward compatibility: If record_view is null, fall back to role permission check
+        $view_records = $user->hasRecordView();
+        $Transfer_data = Transfer::with('details.product.unit')
+            ->where('deleted_at', '=', null)
+            ->findOrFail($id);
+        $this->authorizeDispatchChange($user, $Transfer_data);
+
+        /**
+         * Warehouses restriction
+         * Allow if:
+         * - user has access to all warehouses
+         * - OR at least one of (from_warehouse_id OR to_warehouse_id)
+         *   belongs to user assigned warehouses
+         */
+        $user_auth = auth()->user();
+
+        if (! $user_auth->is_all_warehouses) {
+
+            $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)
+                ->pluck('warehouse_id')
+                ->toArray();
+
+            $fromAllowed = !empty($Transfer_data->from_warehouse_id) 
+                && in_array($Transfer_data->from_warehouse_id, $warehouses_id);
+
+            $toAllowed = !empty($Transfer_data->to_warehouse_id) 
+                && in_array($Transfer_data->to_warehouse_id, $warehouses_id);
+
+            // Allow if at least one warehouse matches
+            if (! $fromAllowed && ! $toAllowed) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You are not allowed to access this transfer (warehouse restriction).',
+                ], 403);
+            }
+        }
+
+        $details = [];
+        // Check If User Has Permission view All Records
+        if (! $view_records) {
+            // Check If User->id === Transfer->id
+            $this->authorizeForUser($request->user('api'), 'check_record', $Transfer_data);
+        }
+
+        if ($Transfer_data->from_warehouse_id) {
+            if (Warehouse::where('id', $Transfer_data->from_warehouse_id)
+                ->where('deleted_at', '=', null)
+                ->first()) {
+                $transfer['from_warehouse'] = $Transfer_data->from_warehouse_id;
+            } else {
+                $transfer['from_warehouse'] = '';
+            }
+        } else {
+            $transfer['from_warehouse'] = '';
+        }
+
+        if ($Transfer_data->to_warehouse_id) {
+            if (Warehouse::where('id', $Transfer_data->to_warehouse_id)->where('deleted_at', '=', null)->first()) {
+                $transfer['to_warehouse'] = $Transfer_data->to_warehouse_id;
+            } else {
+                $transfer['to_warehouse'] = '';
+            }
+        } else {
+            $transfer['to_warehouse'] = '';
+        }
+
+        $transfer['statut'] = $Transfer_data->statut;
+        $transfer['receipt_status'] = $Transfer_data->receipt_status;
+        $transfer['notes'] = $Transfer_data->notes;
+        $transfer['date'] = $Transfer_data->date;
+        $transfer['tax_rate'] = $Transfer_data->tax_rate;
+        $transfer['TaxNet'] = $Transfer_data->TaxNet;
+        $transfer['discount'] = $Transfer_data->discount;
+        $transfer['shipping'] = $Transfer_data->shipping;
+
+        $batchesByDetail = app(BatchService::class)->batchesForTransferDetails($Transfer_data['details']);
+
+        $detail_id = 0;
+        foreach ($Transfer_data['details'] as $detail) {
+            // -------check if detail has purchase_unit_id Or Null
+            if ($detail->purchase_unit_id !== null) {
+                $unit = Unit::where('id', $detail->purchase_unit_id)->first();
+                $data['no_unit'] = 1;
+            } else {
+                $product_unit_purchase_id = Product::with('unitPurchase')
+                    ->where('id', $detail->product_id)
+                    ->first();
+                $unit = Unit::where('id', $product_unit_purchase_id['unitPurchase']->id)->first();
+                $data['no_unit'] = 0;
+            }
+
+            if ($detail->product_variant_id) {
+                $item_product = product_warehouse::where('product_id', $detail->product_id)
+                    ->where('deleted_at', '=', null)
+                    ->where('product_variant_id', $detail->product_variant_id)
+                    ->where('warehouse_id', $Transfer_data->from_warehouse_id)
+                    ->first();
+
+                $productsVariants = ProductVariant::where('product_id', $detail->product_id)
+                    ->where('id', $detail->product_variant_id)->first();
+
+                $item_product ? $data['del'] = 0 : $data['del'] = 1;
+                $data['name'] = '['.$productsVariants->name.']'.$detail['product']['name'];
+                $data['code'] = $productsVariants->code;
+
+                $data['product_variant_id'] = $detail->product_variant_id;
+
+                if ($unit && $unit->operator == '/') {
+                    $data['stock'] = $item_product ? $item_product->qte * $unit->operator_value : 0;
+                } elseif ($unit && $unit->operator == '*') {
+                    $data['stock'] = $item_product ? $item_product->qte / $unit->operator_value : 0;
+                } else {
+                    $data['stock'] = 0;
+                }
+                $data['unitPurchase'] = $detail['product']['unitPurchase']->ShortName;
+
+            } else {
+                $item_product = product_warehouse::where('product_id', $detail->product_id)
+                    ->where('deleted_at', '=', null)->where('warehouse_id', $Transfer_data->from_warehouse_id)
+                    ->where('product_variant_id', '=', null)->first();
+
+                $item_product ? $data['del'] = 0 : $data['del'] = 1;
+                $data['product_variant_id'] = null;
+                $data['code'] = $detail['product']['code'];
+                $data['name'] = $detail['product']['name'];
+
+                if ($unit && $unit->operator == '/') {
+                    $data['stock'] = $item_product ? $item_product->qte * $unit->operator_value : 0;
+                } elseif ($unit && $unit->operator == '*') {
+                    $data['stock'] = $item_product ? $item_product->qte / $unit->operator_value : 0;
+                } else {
+                    $data['stock'] = 0;
+                }
+            }
+
+            $data['id'] = $detail->id;
+            $data['detail_id'] = $detail_id += 1;
+            $data['quantity'] = $detail->quantity;
+            $data['product_id'] = $detail->product_id;
+            $data['etat'] = 'current';
+            $data['qte_copy'] = $detail->quantity;
+            $data['unitPurchase'] = $unit->ShortName;
+            $data['purchase_unit_id'] = $unit->id;
+
+            if ($detail->discount_method == '2') {
+                $data['DiscountNet'] = $detail->discount;
+            } else {
+                $data['DiscountNet'] = $detail->cost * $detail->discount / 100;
+            }
+            $tax_cost = $detail->TaxNet * (($detail->cost - $data['DiscountNet']) / 100);
+            $data['Unit_cost'] = $detail->cost;
+            $data['tax_percent'] = $detail->TaxNet;
+            $data['tax_method'] = $detail->tax_method;
+            $data['discount'] = $detail->discount;
+            $data['discount_Method'] = $detail->discount_method;
+
+            if ($detail->tax_method == '1') {
+                $data['Net_cost'] = $detail->cost - $data['DiscountNet'];
+                $data['taxe'] = $tax_cost;
+                $data['subtotal'] = ($data['Net_cost'] * $data['quantity']) + ($tax_cost * $data['quantity']);
+            } else {
+                $data['Net_cost'] = ($detail->cost - $data['DiscountNet'] - $tax_cost);
+                $data['taxe'] = $detail->cost - $data['Net_cost'] - $data['DiscountNet'];
+                $data['subtotal'] = ($data['Net_cost'] * $data['quantity']) + ($tax_cost * $data['quantity']);
+            }
+
+            $data['is_batch_tracked'] = (bool) ($detail['product']['is_batch_tracked'] ?? false);
+            // The picker stores selected source batches under product_batch_id; we map
+            // the saved pivot rows to that shape so the picker UI re-hydrates correctly.
+            $existingBatches = $batchesByDetail[(int) $detail->id] ?? [];
+            $data['batches'] = array_map(function ($b) {
+                return [
+                    'product_batch_id' => $b['source_batch_id'],
+                    'batch_no' => $b['batch_no'],
+                    'expiry_date' => $b['expiry_date'],
+                    'qty_available' => 0, // hydrated by fetch_batches_for_detail on edit page
+                    'qty' => $b['qty'],
+                ];
+            }, $existingBatches);
+
+            $details[] = $data;
+        }
+
+        // get warehouses assigned to user
+        $user_auth = auth()->user();
+
+        if ($user_auth->is_all_warehouses) {
+
+            $warehouses = Warehouse::where('deleted_at', '=', null)->get(['id', 'name']);
+
+        } else {
+
+            $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)
+                ->pluck('warehouse_id')
+                ->toArray();
+
+            $warehouses = Warehouse::where('deleted_at', '=', null)
+                ->whereIn('id', $warehouses_id)
+                ->get(['id', 'name']);
+
+            // ✅ Append current transfer warehouses (from/to) if not assigned
+            $appendIds = array_filter([
+                $Transfer_data->from_warehouse_id ?? null
+            ]);
+
+            $missingIds = array_diff($appendIds, $warehouses_id);
+
+            if (! empty($missingIds)) {
+                $missingWarehouses = Warehouse::where('deleted_at', '=', null)
+                    ->whereIn('id', $missingIds)
+                    ->get(['id', 'name']);
+
+                $warehouses = $warehouses->merge($missingWarehouses)->unique('id')->values();
+            }
+        }
+
+        $to_warehouses = Warehouse::where('deleted_at', '=', null)->get(['id', 'name']);
+
+        return response()->json([
+            'details' => $details,
+            'transfer' => $transfer,
+            'warehouses' => $warehouses,
+            'to_warehouses' => $to_warehouses,
+        ]);
+    }
+
+    // ---------------- Get Details Transfer -----------------\\
+
+    public function show(Request $request, $id)
+    {
+
+        $user = $request->user('api');
+        $this->authorizeForUser($user, 'view', Transfer::class);
+        $Transfer_data = Transfer::with('details.product.unitPurchase', 'dispatcher:id,username', 'resolver:id,username')
+            ->where('deleted_at', '=', null)
+            ->findOrFail($id);
+        $this->authorizeForUser($user, 'viewRecord', $Transfer_data);
+        $policy = app(TransferPolicy::class);
+
+        $details = [];
+        $transfer['id'] = $Transfer_data->id;
+        $transfer['date'] = $Transfer_data->date.' '.$Transfer_data->time;
+        $transfer['note'] = $Transfer_data->notes;
+        $transfer['Ref'] = $Transfer_data->Ref;
+        $transfer['from_warehouse'] = $Transfer_data['from_warehouse']->name;
+        $transfer['to_warehouse'] = $Transfer_data['to_warehouse']->name;
+        $transfer['items'] = $Transfer_data->items;
+        $transfer['statut'] = $Transfer_data->statut;
+        $transfer['approval_status'] = $Transfer_data->approval_status;
+        $transfer['receipt_status'] = $Transfer_data->receipt_status;
+        $transfer['dispatched_by'] = $Transfer_data->dispatcher?->username;
+        $transfer['dispatched_at'] = $Transfer_data->dispatched_at?->toDateTimeString();
+        $transfer['can_change_dispatch'] = $Transfer_data->receipt_status === null
+            || ($Transfer_data->receipt_status === Transfer::AWAITING_DISPATCH
+                && $policy->warehouseAccess($user, $Transfer_data->from_warehouse_id));
+        $transfer['can_receive'] = $Transfer_data->awaitsReceipt() && $policy->receive($user, $Transfer_data);
+        $transfer['receipt_version'] = $Transfer_data->receipt_version;
+        $transfer['receipt_request_id'] = $transfer['can_receive'] ? (string) Str::uuid() : null;
+        $transfer['can_resolve'] = $Transfer_data->awaitsResolution()
+            && $policy->update($user) && $policy->warehouseAccess($user, $Transfer_data->from_warehouse_id);
+        $transfer['resolve_request_id'] = $transfer['can_resolve'] ? (string) Str::uuid() : null;
+        $transfer['resolved_by'] = $Transfer_data->resolver?->username;
+        $transfer['resolved_at'] = $Transfer_data->resolved_at?->toDateTimeString();
+        $transfer['loss_value'] = round((float) $Transfer_data['details']->sum('lost_value'), 2);
+        $transfer['GrandTotal'] = $Transfer_data->GrandTotal;
+
+        $batchesByDetail = app(BatchService::class)->batchesForTransferDetails($Transfer_data['details']);
+
+        foreach ($Transfer_data['details'] as $detail) {
+
+            $unit = $detail->purchase_unit_id !== null
+                ? Unit::find($detail->purchase_unit_id)
+                : $detail->product?->unitPurchase;
+
+            if ($detail->product_variant_id) {
+
+                $productsVariants = ProductVariant::where('product_id', $detail->product_id)
+                    ->where('id', $detail->product_variant_id)->first();
+
+                $data['code'] = $productsVariants->code;
+                $data['name'] = '['.$productsVariants->name.']'.$detail['product']['name'];
+
+            } else {
+                $data['code'] = $detail['product']['code'];
+                $data['name'] = $detail['product']['name'];
+            }
+
+            $data['id'] = $detail->id;
+            $data['quantity'] = $detail->quantity;
+            $data['received_quantity'] = $detail->received_quantity;
+            $data['returned_quantity'] = (float) $detail->returned_quantity;
+            $data['lost_quantity'] = (float) $detail->lost_quantity;
+            $data['lost_value'] = (float) $detail->lost_value;
+            $data['unit'] = $unit?->ShortName;
+            $data['total'] = $detail->total;
+            $data['is_batch_tracked'] = (bool) ($detail['product']['is_batch_tracked'] ?? false);
+            $data['batches'] = $batchesByDetail[(int) $detail->id] ?? [];
+
+            $details[] = $data;
+        }
+
+        return response()->json([
+            'details' => $details,
+            'transfer' => $transfer,
+            'receipts' => $Transfer_data->receipts()->with('receiver:id,username')->orderBy('id')->get()
+                ->map(fn ($receipt) => [
+                    'id' => $receipt->id,
+                    'action' => $receipt->action,
+                    'notes' => $receipt->notes,
+                    'lines' => $receipt->lines,
+                    'received_by' => $receipt->receiver?->username,
+                    'created_at' => $receipt->created_at->toDateTimeString(),
+                ]),
+        ]);
+    }
+
+    // ---------------- Show Form Create Transfer ---------------\\
+
+    public function create(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'create', Transfer::class);
+
+        // get warehouses assigned to user
+        $user_auth = auth()->user();
+        if ($user_auth->is_all_warehouses) {
+            $warehouses = Warehouse::where('deleted_at', '=', null)->get(['id', 'name']);
+        } else {
+            $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)->pluck('warehouse_id')->toArray();
+            $warehouses = Warehouse::where('deleted_at', '=', null)->whereIn('id', $warehouses_id)->get(['id', 'name']);
+        }
+
+        $to_warehouses = Warehouse::where('deleted_at', '=', null)->get(['id', 'name']);
+
+        return response()->json(['warehouses' => $warehouses, 'to_warehouses' => $to_warehouses]);
+    }
+
+    // -------------- transfer_pdf -----------\\
+
+    public function transfer_pdf(Request $request, $id)
+    {
+        $details = [];
+        $helpers = new helpers;
+        $transfer_data = Transfer::with('details.product.unitPurchase')
+            ->where('deleted_at', '=', null)
+            ->findOrFail($id);
+
+        if ($transfer_data->receipt_status !== null) {
+            $user = $request->user('api');
+            abort_unless($user, 401);
+            $this->authorizeForUser($user, 'view', Transfer::class);
+            $this->authorizeForUser($user, 'viewRecord', $transfer_data);
+        }
+
+        $batchesByDetail = app(BatchService::class)->batchesForTransferDetails($transfer_data['details']);
+
+        $transfer['from_warehouse'] = $transfer_data['from_warehouse']->name;
+        $transfer['to_warehouse'] = $transfer_data['to_warehouse']->name;
+
+        $transfer['statut'] = $transfer_data->statut;
+        // Expose approval_status in case PDFs need it in the future.
+        $transfer['approval_status'] = $transfer_data->approval_status;
+        $transfer['Ref'] = $transfer_data->Ref;
+        $transfer['date'] = $transfer_data->date.' '.$transfer_data->time;
+
+        $detail_id = 0;
+        foreach ($transfer_data['details'] as $detail) {
+
+            // -------check if detail has purchase_unit_id Or Null
+            if ($detail->purchase_unit_id !== null) {
+                $unit = Unit::where('id', $detail->purchase_unit_id)->first();
+            } else {
+                $product_unit_purchase_id = Product::with('unitPurchase')
+                    ->where('id', $detail->product_id)
+                    ->first();
+                $unit = Unit::where('id', $product_unit_purchase_id['unitPurchase']->id)->first();
+            }
+
+            if ($detail->product_variant_id) {
+
+                $productsVariants = ProductVariant::where('product_id', $detail->product_id)
+                    ->where('id', $detail->product_variant_id)->first();
+
+                $data['code'] = $productsVariants->code;
+                $data['name'] = '['.$productsVariants->name.']'.$detail['product']['name'];
+            } else {
+                $data['code'] = $detail['product']['code'];
+                $data['name'] = $detail['product']['name'];
+            }
+
+            $data['detail_id'] = $detail_id += 1;
+            $data['quantity'] = number_format($detail->quantity, 2, '.', '');
+            $data['unit_purchase'] = $unit->ShortName;
+            $data['is_batch_tracked'] = (bool) ($detail['product']['is_batch_tracked'] ?? false);
+            $data['batches'] = $batchesByDetail[(int) $detail->id] ?? [];
+
+            $details[] = $data;
+        }
+
+        $settings = Setting::where('deleted_at', '=', null)->first();
+        $Html = view('pdf.transfer_pdf', [
+            'setting' => $settings,
+            'transfer' => $transfer,
+            'details' => $details,
+        ])->render();
+
+        $arabic = new Arabic;
+        $p = $arabic->arIdentify($Html);
+
+        for ($i = count($p) - 1; $i >= 0; $i -= 2) {
+            $utf8ar = $arabic->utf8Glyphs(substr($Html, $p[$i - 1], $p[$i] - $p[$i - 1]));
+            $Html = substr_replace($Html, $utf8ar, $p[$i - 1], $p[$i] - $p[$i - 1]);
+        }
+
+        $pdf = PDF::loadHTML($Html);
+
+        return $pdf->download('transfer.pdf');
+
+    }
+
+    // -------------- Approval Workflow (NEW) -----------\\
+
+    /**
+     * Approve a pending stock transfer and apply its stock movement once.
+     */
+    public function approve(Request $request, $id)
+    {
+        $this->authorizeForUser($request->user('api'), 'update', Transfer::class);
+
+        \DB::transaction(function () use ($request, $id) {
+            $user = Auth::user();
+            // New way: Check user's record_view field (user-level boolean)
+            // Backward compatibility: If record_view is null, fall back to role permission check
+            $view_records = $user->hasRecordView();
+            $transfer = $this->lockedTransfer($id);
+            if ($transfer->receipt_status !== null) {
+                $this->authorizeWarehouse($user, $transfer->from_warehouse_id);
+            }
+
+            if (! $view_records) {
+                $this->authorizeForUser($request->user('api'), 'check_record', $transfer);
+            }
+
+            // OLD TRANSFERS SAFETY: never double-apply stock for already approved transfers.
+            if ($transfer->isApproved()) {
+                // No-op; return gracefully.
+                return;
+            }
+
+            if ($transfer->approval_status === 'rejected') {
+                abort(422, 'Rejected transfers cannot be approved without editing.');
+            }
+
+            if ($transfer->receipt_status === Transfer::AWAITING_DISPATCH) {
+                app(TransferReceiving::class)->dispatch($transfer, $user->id);
+
+                return;
+            }
+
+            // Apply initial stock movement based on the stored header + details.
+            $this->applyInitialStockMovement($transfer);
+
+            $transfer->approval_status = 'approved';
+            $transfer->save();
+        }, 10);
+
+        return response()->json(['success' => true]);
+    }
+
+    /**
+     * Mark a pending transfer as rejected – no stock movement is ever applied.
+     */
+    public function reject(Request $request, $id)
+    {
+        $this->authorizeForUser($request->user('api'), 'update', Transfer::class);
+
+        \DB::transaction(function () use ($request, $id) {
+            $user = Auth::user();
+            // New way: Check user's record_view field (user-level boolean)
+            // Backward compatibility: If record_view is null, fall back to role permission check
+            $view_records = $user->hasRecordView();
+            $transfer = $this->lockedTransfer($id);
+            if ($transfer->receipt_status !== null) {
+                $this->authorizeWarehouse($user, $transfer->from_warehouse_id);
+            }
+
+            if (! $view_records) {
+                $this->authorizeForUser($request->user('api'), 'check_record', $transfer);
+            }
+
+            // If it was already approved, we don't silently roll back stock here.
+            if ($transfer->isApproved()) {
+                abort(422, 'Approved transfers cannot be rejected via this action.');
+            }
+
+            $transfer->approval_status = 'rejected';
+            $transfer->save();
+        }, 10);
+
+        return response()->json(['success' => true]);
+    }
+
+    public function receive(Request $request, $id, TransferReceiving $receiving)
+    {
+        $user = $request->user('api');
+        $this->authorizeForUser($user, 'view', Transfer::class);
+        $receipt = $request->validate([
+            'request_id' => ['required', 'uuid'],
+            'version' => ['required', 'integer', 'min:0'],
+            'action' => ['required', Rule::in(['receive', 'reject'])],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'lines' => ['required_if:action,receive', 'array'],
+            'lines.*.detail_id' => ['required', 'integer', 'distinct'],
+            'lines.*.counted_quantity' => ['required', 'numeric', 'decimal:0,3', 'min:0', 'max:999999999.999'],
+        ]);
+
+        DB::transaction(function () use ($receiving, $receipt, $user, $id) {
+            $transfer = $this->lockedTransfer($id);
+            $this->authorizeForUser($user, 'receive', $transfer);
+            $receiving->record($transfer, $user->id, $receipt);
+        }, 5);
+
+        return response()->json(['success' => true]);
+    }
+
+    /**
+     * Close a rejected / short-received transfer: every outstanding line goes
+     * back to the source warehouse or is written off as transit loss. Needs
+     * transfer_edit and access to the source warehouse (whose stock it is).
+     */
+    public function resolve(Request $request, $id, TransferReceiving $receiving)
+    {
+        $user = $request->user('api');
+        $this->authorizeForUser($user, 'update', Transfer::class);
+        $resolution = $request->validate([
+            'request_id' => ['required', 'uuid'],
+            'version' => ['required', 'integer', 'min:0'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+            'lines' => ['present', 'array'],
+            'lines.*.detail_id' => ['required', 'integer', 'distinct'],
+            'lines.*.resolution' => ['required', Rule::in(['return', 'loss'])],
+        ]);
+
+        DB::transaction(function () use ($receiving, $resolution, $user, $id) {
+            $transfer = $this->lockedTransfer($id);
+            $this->authorizeWarehouse($user, $transfer->from_warehouse_id);
+            $receiving->resolve($transfer, $user->id, $resolution);
+            \App\Services\AuditLog::record('transfer.resolve', $transfer, ['warehouse_id' => $transfer->from_warehouse_id, 'meta' => ['lines' => $resolution['lines'], 'notes' => $resolution['notes'] ?? null, 'to_warehouse_id' => $transfer->to_warehouse_id]]);
+        }, 5);
+
+        return response()->json(['success' => true]);
+    }
+
+    private function lockedTransfer($id): Transfer
+    {
+        return Transfer::whereNull('deleted_at')->lockForUpdate()->findOrFail($id);
+    }
+
+    private function authorizeWarehouse(User $user, int $warehouseId): void
+    {
+        abort_unless(app(TransferPolicy::class)->warehouseAccess($user, $warehouseId), 403);
+    }
+
+    private function authorizeDispatchChange(User $user, Transfer $transfer): void
+    {
+        if ($transfer->receipt_status === null) {
+            return;
+        }
+
+        $this->authorizeWarehouse($user, $transfer->from_warehouse_id);
+        abort_unless($transfer->receipt_status === Transfer::AWAITING_DISPATCH, 409, __('transfers.dispatched_locked'));
+    }
+
+    private function validateTransferRequest(Request $request): void
+    {
+        $warehouse = Rule::exists('warehouses', 'id')->whereNull('deleted_at');
+        $request->validate([
+            'transfer.from_warehouse' => ['required', 'integer', $warehouse],
+            'transfer.to_warehouse' => ['required', 'integer', 'different:transfer.from_warehouse', $warehouse],
+            'details' => ['required', 'array', 'min:1'],
+            'details.*.product_id' => ['required', 'integer', Rule::exists('products', 'id')->whereNull('deleted_at')],
+            'details.*.product_variant_id' => ['nullable', 'integer', Rule::exists('product_variants', 'id')->whereNull('deleted_at')],
+            'details.*.purchase_unit_id' => ['nullable', 'integer', Rule::exists('units', 'id')->whereNull('deleted_at')],
+            'details.*.quantity' => ['required', 'numeric', 'decimal:0,3', 'min:0.001', 'max:999999999.999'],
+        ]);
+    }
+
+    private function containsBatchTrackedProducts(array $details): bool
+    {
+        return app(BatchService::class)->isSupported()
+            && Product::whereIn('id', array_column($details, 'product_id'))->where('is_batch_tracked', true)->exists();
+    }
+
+    /**
+     * Apply stock movement for an unapproved legacy transfer (no receiving
+     * workflow) from its saved details, once, at approval time. Through
+     * StockService: the source must hold the goods (no more negative stock).
+     */
+    protected function applyInitialStockMovement(Transfer $transfer)
+    {
+        $stock = new StockBatch('transfer', $transfer->id);
+        $this->addTransferStock($stock, $transfer->from_warehouse_id, $transfer->to_warehouse_id, $transfer->statut,
+            TransferDetail::where('transfer_id', $transfer->id)->get(), +1);
+        $stock->apply(['reason' => 'approve']);
+
+        // Pharmacy: per-batch movements are NOT auto-FEFO'd at approval time. The
+        // strict picker is the source of truth — for a pending transfer to update
+        // the per-batch ledger on approval, the user must edit it after approval
+        // and pick batches explicitly (the same flow they'd use to fix any line).
+        // Warehouse stock above is still moved either way; only the per-batch
+        // ledger is left untouched when no batches were saved.
+    }
+}

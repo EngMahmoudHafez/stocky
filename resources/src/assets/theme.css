@@ -1,0 +1,202 @@
+/* Page chrome only. All component styling and the light/dark palette come from
+ * Ant Design's theme algorithm (see App.vue) — never hard-code surface colors
+ * here, or dark mode will show light patches through the layout gaps. */
+
+/* The window scrollbar is always present, so it can't pop in/out (and shift
+   the whole layout) when a page's height changes between loading states.
+   overflow-x lives HERE, not on body: hidden on one axis forces the other
+   axis to compute as auto, which would turn body into a second scroll
+   container and show two vertical scrollbars. */
+html {
+  overflow-y: scroll;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+/* POS manages its own 100vh layout (html gets .pos-active there) — keep its
+   original scroll behaviour, no permanent gutter. */
+html.pos-active {
+  overflow-y: auto;
+  scrollbar-gutter: auto;
+}
+
+body {
+  margin: 0;
+  /* No overflow set here on purpose — horizontal clipping is on html (see
+     above); any overflow value on body would make it a scroll container. */
+  /* Ant Design's default font stack. Ant themes its own components via
+     CSS-in-JS, but plain elements and ApexCharts (which use fontFamily:
+     'inherit') would otherwise fall back to the browser default serif. */
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    'Segoe UI Symbol', 'Noto Color Emoji';
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Arabic UI: Cairo (loaded in next.blade.php) in front of the same stack.
+   Ant styles its components with :where(.css-…) selectors, so the class
+   selectors here win without !important; the DataTable font preference
+   (more specific) still applies to table cells. Other languages unchanged. */
+html[lang="ar"] body,
+html[lang="ar"] [class^="ant-"],
+html[lang="ar"] [class*=" ant-"] {
+  font-family: 'Cairo', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, 'Noto Sans', sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+    'Segoe UI Symbol', 'Noto Color Emoji';
+}
+/* Figures line up in table columns. */
+html[lang="ar"] .ant-table {
+  font-variant-numeric: tabular-nums;
+}
+/* Receipts and barcode labels keep their previous font (sizes are tuned
+   for the printer); they still win wherever they set their own. */
+html[lang="ar"] :where(#invoice-POS, #print_barcode_label, .barcode-item, .barcode-box) {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, 'Noto Sans', sans-serif;
+}
+
+/* a-layout paints the app background (colorBgLayout) in both themes. */
+
+/* Content fills the full width of the layout on every desktop size (no cap). */
+.page {
+  width: 100%;
+}
+
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+/* ---------------------------------------------------------------------------
+ * Admin shell — "light & clean" look shared with the storefront.
+ * Scoped to .admin-shell (AdminLayout) so POS, the portal and the customer
+ * display keep their own styling. Colours come from Ant tokens via the
+ * --admin-* variables AdminLayout sets; shadows are light-theme only.
+ * ------------------------------------------------------------------------ */
+
+/* Page header pattern: bold, slightly tighter title; quiet breadcrumb. */
+.admin-shell .page-header h1.ant-typography,
+.admin-shell .page-header h2.ant-typography,
+.admin-shell .page-header h3.ant-typography,
+.admin-shell .page-header h4.ant-typography {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.admin-shell .page-header h3.ant-typography {
+  font-size: 22px;
+  line-height: 1.35;
+}
+.admin-shell .page-header .ant-breadcrumb {
+  font-size: 12.5px;
+}
+
+/* Cards: white surface, soft warm border, soft shadow. Nested cards (a card
+   inside a card) stay flat so panels don't stack shadows. */
+.admin-shell:not(.admin-shell--dark) .ant-layout-content .ant-card-bordered {
+  box-shadow: 0 1px 2px rgba(23, 23, 26, 0.04), 0 4px 16px -8px rgba(23, 23, 26, 0.1);
+}
+.admin-shell:not(.admin-shell--dark) .ant-layout-content .ant-card .ant-card {
+  box-shadow: none;
+}
+.admin-shell .ant-layout-content .ant-card-head-title {
+  font-weight: 600;
+}
+
+/* Tables: header text colour/background come from tokens (App.vue). */
+.admin-shell .ant-layout-content .ant-table-thead > tr > th::before {
+  /* Ant's vertical separators between header cells — drop for a cleaner row. */
+  background-color: transparent !important;
+}
+
+/* Deltas read correctly on light and dark surfaces. */
+.kpi-delta-up { color: #52c41a; font-size: 13px; font-weight: 600; }
+.kpi-delta-down { color: #ff4d4f; font-size: 13px; font-weight: 600; }
+
+.chart-card .ant-card-body { padding-top: 8px; }
+
+.payment-row { margin-bottom: 16px; }
+.payment-row:last-child { margin-bottom: 0; }
+.payment-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+
+/* a-upload-dragger's root is an inline <span>; block children below it in the
+   same card can then escape the card's height calculation (buttons rendered
+   outside the card on the import wizards). Newer antd makes it a block. */
+.ant-upload-wrapper {
+  display: block;
+}
+
+/* Wide tables must scroll INSIDE their card, never bleed out of it:
+   .ant-table-container is capped at the .ant-spin-container width and the
+   overflow moves to .ant-table-content's own horizontal scrollbar. */
+.ant-table-wrapper {
+  max-width: 100%;
+}
+.ant-table-wrapper .ant-spin-container {
+  width: 100%;
+}
+.ant-table-wrapper .ant-table,
+.ant-table-wrapper .ant-table-container {
+  max-width: 100%;
+}
+.ant-table-wrapper .ant-table-content {
+  overflow-x: auto;
+}
+
+/* Report KPI tiles (22 report pages share this markup with scoped styles that
+   truncate the value with an ellipsis). In Arabic the ellipsis eats the START
+   of the number — 19,173.00 showed as "73.00…" on phones — so an amount must
+   wrap instead of being cut. Card-qualified selector so it outranks the
+   pages' scoped rules. */
+.ant-card.kpi-card .kpi-value {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
+/* Filter captions are <label>s now (linked to their control with for/id);
+   labels are inline by default, so keep them on their own line as before. */
+label.filter-label {
+  display: block;
+}
+
+/* Phones: Ant's size="small" buttons are 24px tall — too small to hit
+   reliably with a thumb (row actions, table toolbars). Give them a 40px
+   touch target below the tablet breakpoint; desktop density is unchanged. */
+@media (max-width: 767px) {
+  .ant-btn.ant-btn-sm {
+    min-height: 40px;
+    padding-inline: 10px;
+    /* Ant buttons are inline-block: center icon/text in the taller box. */
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ant-btn.ant-btn-sm.ant-btn-icon-only {
+    min-width: 40px;
+  }
+}
+
+/* Printing any page hides the app chrome. This rule used to live only in the
+   detail pages (SaleDetails, PurchaseDetails, QuotationDetails, HrPayslip,
+   return invoices) as :global(), and reached every page only because all CSS
+   shipped as one file. Now that page CSS loads with its page, it lives here so
+   printing from any page still behaves the same. */
+@media print {
+  .ant-layout-sider,
+  .ant-layout-header,
+  .page-header {
+    display: none !important;
+  }
+}

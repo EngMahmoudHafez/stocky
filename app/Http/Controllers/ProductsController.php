@@ -1,0 +1,2197 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Exports\StockExport;
+use App\Imports\OpeningStockRowsImport;
+use App\Imports\ProductImport;
+use App\Models\Brand;
+use App\Models\Adjustment;
+use App\Models\AdjustmentDetail;
+use App\Models\Category;
+use App\Services\CatalogAttributes;
+use App\Services\Inventory\DeleteGuard;
+use App\Services\Inventory\StockBatch;
+use App\Services\Inventory\WarehouseAccess;
+use App\Models\SubCategory;
+use App\Models\CombinedProduct;
+use App\Models\CountStock;
+use App\Models\Product;
+use App\Models\ProductImage;
+use App\Models\ProductPack;
+use App\Models\product_warehouse;
+use App\Models\ProductVariant;
+use App\Models\Setting;
+use App\Models\Unit;
+use App\Models\User;
+use App\Models\UserWarehouse;
+use App\Models\Warehouse;
+use App\Http\Controllers\Products\Concerns\SavesProductDetails;
+use App\Models\WarehouseLocation;
+use App\Models\ProductWarehouseLocation;
+use App\Services\ProductGalleryService;
+use App\Support\CountStockFiles;
+use App\utils\helpers;
+use Carbon\Carbon;
+use DB;
+use Excel;
+use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Intervention\Image\ImageManagerStatic as Image;
+
+class ProductsController extends BaseController
+{
+    use SavesProductDetails;
+
+    // ------------ Get ALL Products --------------\\
+
+    public function index(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'view', Product::class);
+
+        $perPage = $request->integer('limit', 10);
+        $pageStart = (int) ($request->get('page', 1));
+        $offSet = ($pageStart * max($perPage, 1)) - max($perPage, 1);
+        $order = $request->get('SortField', 'id');
+        $dir = $request->get('SortType', 'desc');
+
+        $helpers = new helpers;
+        $warehouseId = $request->integer('warehouse_id');
+
+          // ✅ assigned warehouses (user scope)
+        $user_auth = auth()->user();
+        if ($user_auth->is_all_warehouses) {
+            $warehouses = Warehouse::whereNull('deleted_at')->get(['id', 'name']);
+            $allowedWarehouseIds = $warehouses->pluck('id')->toArray();
+        } else {
+            $allowedWarehouseIds = UserWarehouse::where('user_id', $user_auth->id)->pluck('warehouse_id')->toArray();
+            $warehouses = Warehouse::whereNull('deleted_at')->whereIn('id', $allowedWarehouseIds)->get(['id', 'name']);
+        }
+
+        // ✅ if warehouse_id provided but not allowed => ignore it (don’t break anything)
+        if ($warehouseId && ! in_array($warehouseId, $allowedWarehouseIds, true)) {
+            $warehouseId = null;
+        }
+
+        // 'code' is handled separately below so it can also match variant codes —
+        // the generic filter can only compare columns on products itself.
+        $columns = [0 => 'name', 1 => 'category_id', 2 => 'brand_id', 3 => 'sub_category_id'];
+        $param = [0 => 'like', 1 => '=', 2 => '=', 3 => '='];
+
+        $productsQuery = Product::with('unit', 'category', 'subCategory', 'brand', 'categories')
+            ->whereNull('deleted_at');
+         
+
+
+        // Multiple Filter
+        $filtered = $helpers->filter($productsQuery, $columns, $param, $request)
+            ->where(function ($query) use ($request) {
+                return $query->when($request->filled('search'), function ($query) use ($request) {
+                    $s = $request->search;
+
+                    return $query->where('products.name', 'LIKE', "%{$s}%")
+                        ->orWhere('products.code', 'LIKE', "%{$s}%")
+                        // A variant's own code/name only lives on product_variants,
+                        // so without this a scanned variant barcode finds nothing.
+                        ->orWhere(function ($q) use ($s) {
+                            $q->whereHas('variants', function ($vq) use ($s) {
+                                $vq->whereNull('deleted_at')
+                                    ->where(function ($w) use ($s) {
+                                        $w->where('code', 'LIKE', "%{$s}%")
+                                            ->orWhere('name', 'LIKE', "%{$s}%");
+                                    });
+                            });
+                        })
+                        ->orWhere(function ($q) use ($s) {
+                            $q->whereHas('category', function ($cq) use ($s) {
+                                $cq->where('name', 'LIKE', "%{$s}%");
+                            });
+                        })
+                        ->orWhere(function ($q) use ($s) {
+                            $q->whereHas('categories', function ($cq) use ($s) {
+                                $cq->where('name', 'LIKE', "%{$s}%");
+                            });
+                        })
+                        ->orWhere(function ($q) use ($s) {
+                            $q->whereHas('brand', function ($bq) use ($s) {
+                                $bq->where('name', 'LIKE', "%{$s}%");
+                            });
+                        });
+                });
+            });
+
+        // Code filter: matches the product's own code OR any of its variant codes,
+        // so a variant barcode typed/scanned into the Code box finds its parent.
+        if ($request->filled('code')) {
+            $code = $request->code;
+            $filtered->where(function ($q) use ($code) {
+                $q->where('products.code', 'LIKE', "%{$code}%")
+                    ->orWhereHas('variants', function ($vq) use ($code) {
+                        $vq->whereNull('deleted_at')->where('code', 'LIKE', "%{$code}%");
+                    });
+            });
+        }
+
+        CatalogAttributes::filterProducts($filtered, CatalogAttributes::filters($request));
+
+        // Optional status filter: status=1 (active), status=0 (inactive)
+        if ($request->filled('status') && $request->status !== '') {
+            $status = $request->status;
+            if ($status === '1' || $status === 1 || $status === 'active') {
+                $filtered->where('is_active', 1);
+            } elseif ($status === '0' || $status === 0 || $status === 'inactive') {
+                $filtered->where('is_active', 0);
+            }
+        }
+
+        // Optional warehouse filter: only products that have stock rows in the given warehouse
+        if ($warehouseId) {
+            $filtered->whereExists(function ($q) use ($warehouseId) {
+                $q->select(DB::raw(1))
+                    ->from('product_warehouse')
+                    ->whereColumn('product_warehouse.product_id', 'products.id')
+                    ->where('product_warehouse.warehouse_id', $warehouseId)
+                    ->whereNull('product_warehouse.deleted_at');
+            });
+        }
+
+        $totalRows = (clone $filtered)->count();
+        if ($perPage === -1) {
+            $perPage = $totalRows;
+        }
+
+        // 'quantity' is not a products column — it is the sum of product_warehouse
+        // stock, so sorting by it needs a subquery scoped exactly like the
+        // displayed quantity (selected warehouse, else the user's allowed ones).
+        if ($order === 'quantity') {
+            $qtySub = product_warehouse::selectRaw('COALESCE(SUM(qte), 0)')
+                ->whereColumn('product_warehouse.product_id', 'products.id')
+                ->whereNull('deleted_at');
+            if ($warehouseId) {
+                $qtySub->where('warehouse_id', $warehouseId);
+            } elseif (! $user_auth->is_all_warehouses) {
+                $qtySub->whereIn('warehouse_id', $allowedWarehouseIds);
+            }
+            $filtered->orderBy($qtySub, $dir === 'asc' ? 'asc' : 'desc');
+        } else {
+            $filtered->orderBy($order, $dir);
+        }
+
+        $products = $filtered->offset($offSet)
+            ->limit($perPage)
+            ->get();
+
+        $hasVariantWholesale = Schema::hasColumn('product_variants', 'wholesale');
+        $hasVariantMinPrice = Schema::hasColumn('product_variants', 'min_price');
+
+        $data = [];
+        foreach ($products as $product) {
+            $item = [];
+
+            $item['id'] = $product->id;
+            $item['code'] = $product->code;
+            // Variant products list the parent code first and every variant code
+            // under it; other types leave this empty.
+            $item['variant_codes'] = [];
+            $item['material'] = $product->material;
+            $item['season'] = $product->season;
+            $item['category'] = optional($product->category)->name;
+            $item['sub_category'] = optional($product->subCategory)->name;
+            $item['categories_display'] = $product->categories->isNotEmpty()
+                ? $product->categories->pluck('name')->filter()->unique()->values()->implode("\n")
+                : ($item['category'] ?? '');
+            $item['brand'] = $product->brand ? $product->brand->name : 'N/D';
+
+            $isActive = (int) ($product->is_active ?? 1) === 1;
+            $item['status'] = $isActive ? __('Active') : __('Inactif');
+            $item['is_active'] = $isActive;
+
+            $firstimage = explode(',', (string) $product->image);
+            $item['image'] = $firstimage[0] ?? '';
+
+            if ($product->type === 'is_single') {
+
+                $item['type'] = 'Single';
+                $item['name'] = $product->name; // PLAIN TEXT
+                // IMPORTANT: keep backend numeric formatting *machine‑friendly*:
+                // - 2 decimals
+                // - NO thousands separator (third param '.', fourth param '')
+                // So the frontend priceFormat helper can safely re‑format.
+                $item['cost'] = number_format((float) $product->cost, helpers::price_decimals(), '.', '');
+                $item['price'] = number_format((float) $product->price, helpers::price_decimals(), '.', '');
+                $item['wholesale_price'] = number_format((float) $product->wholesale_price, helpers::price_decimals(), '.', '');
+                $item['min_price'] = number_format((float) $product->min_price, helpers::price_decimals(), '.', '');
+                $item['unit'] = optional($product->unit)->ShortName;
+
+                $qtyQuery = product_warehouse::where('product_id', $product->id)
+                    ->whereNull('deleted_at');
+                if ($warehouseId) {
+                    $qtyQuery->where('warehouse_id', $warehouseId);
+                } elseif (! $user_auth->is_all_warehouses) {
+                    // ✅ if no warehouse filter selected, keep qty within allowed warehouses only
+                    $qtyQuery->whereIn('warehouse_id', $allowedWarehouseIds);
+                }
+
+                $qty = $qtyQuery->sum('qte');
+
+                $item['quantity'] = number_format((float) $qty, 2, '.', '').' '.$item['unit'];
+
+            } elseif ($product->type === 'is_combo') {
+
+                $item['type'] = 'Combo';
+                $item['name'] = $product->name; // PLAIN TEXT
+                $item['cost'] = number_format((float) $product->cost, helpers::price_decimals(), '.', '');
+                $item['price'] = number_format((float) $product->price, helpers::price_decimals(), '.', '');
+                $item['wholesale_price'] = number_format((float) $product->wholesale_price, helpers::price_decimals(), '.', '');
+                $item['min_price'] = number_format((float) $product->min_price, helpers::price_decimals(), '.', '');
+                $item['unit'] = optional($product->unit)->ShortName;
+
+                $qtyQuery = product_warehouse::where('product_id', $product->id)
+                    ->whereNull('deleted_at');
+
+                if ($warehouseId) {
+                    $qtyQuery->where('warehouse_id', $warehouseId);
+                } elseif (! $user_auth->is_all_warehouses) {
+                    $qtyQuery->whereIn('warehouse_id', $allowedWarehouseIds);
+                }
+
+                $qty = $qtyQuery->sum('qte');
+
+                $item['quantity'] = number_format((float) $qty, 2, '.', '').' '.$item['unit'];
+
+            } elseif ($product->type === 'is_variant') {
+
+                $item['type'] = 'Variable';
+
+                $variants = ProductVariant::where('product_id', $product->id)
+                    ->whereNull('deleted_at')
+                    ->get();
+
+                // For variant products, display the parent product name
+                $item['name'] = $product->name;
+                $item['variant_codes'] = $variants->pluck('code')->filter()->values()->all();
+                $item['cost'] = $variants
+                    ->map(fn ($v) => number_format((float) $v->cost, helpers::price_decimals(), '.', ''))
+                    ->implode("\n");
+                $item['price'] = $variants
+                    ->map(fn ($v) => number_format((float) $v->price, helpers::price_decimals(), '.', ''))
+                    ->implode("\n");
+                $item['wholesale_price'] = $hasVariantWholesale
+                    ? $variants
+                        ->map(fn ($v) => number_format((float) $v->wholesale, helpers::price_decimals(), '.', ''))
+                        ->implode("\n")
+                    : null;
+                $item['min_price'] = $hasVariantMinPrice
+                    ? $variants
+                        ->map(fn ($v) => number_format((float) $v->min_price, helpers::price_decimals(), '.', ''))
+                        ->implode("\n")
+                    : null;
+                $item['unit'] = optional($product->unit)->ShortName;
+
+                $qtyQuery = product_warehouse::where('product_id', $product->id)
+                    ->whereNull('deleted_at');
+
+                if ($warehouseId) {
+                    $qtyQuery->where('warehouse_id', $warehouseId);
+                } elseif (! $user_auth->is_all_warehouses) {
+                    $qtyQuery->whereIn('warehouse_id', $allowedWarehouseIds);
+                }
+
+                $qty = $qtyQuery->sum('qte');
+
+                $item['quantity'] = number_format((float) $qty, 2, '.', '').' '.$item['unit'];
+
+            } else {
+
+                $item['type'] = 'Service';
+                $item['name'] = $product->name; // PLAIN TEXT
+                $item['cost'] = number_format((float) $product->cost, helpers::price_decimals(), '.', '');
+                // A service is never stocked, so quantity/unit stay blank.
+                $item['quantity'] = '----';
+                $item['unit'] = '----';
+                $item['price'] = number_format((float) $product->price, helpers::price_decimals(), '.', '');
+                $item['wholesale_price'] = number_format((float) $product->wholesale_price, helpers::price_decimals(), '.', '');
+                $item['min_price'] = number_format((float) $product->min_price, helpers::price_decimals(), '.', '');
+            }
+
+            $data[] = $item;
+        }
+
+        // warehouses for user
+        $user_auth = auth()->user();
+        if ($user_auth->is_all_warehouses) {
+            $warehouses = Warehouse::whereNull('deleted_at')->get(['id', 'name']);
+        } else {
+            $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)->pluck('warehouse_id')->toArray();
+            $warehouses = Warehouse::whereNull('deleted_at')->whereIn('id', $warehouses_id)->get(['id', 'name']);
+        }
+
+        $categories = Category::whereNull('deleted_at')->get(['id', 'name']);
+        $subcategories = SubCategory::orderBy('name')->get(['id', 'name', 'category_id']);
+        $brands = Brand::whereNull('deleted_at')->get(['id', 'name']);
+
+        return response()->json([
+            'warehouses' => $warehouses,
+            'categories' => $categories,
+            'subcategories' => $subcategories,
+            'brands' => $brands,
+            'catalog_options' => CatalogAttributes::options(),
+            'products' => $data,
+            'totalRows' => $totalRows,
+        ]);
+    }
+
+    // ------------------------------- WAREHOUSE LOCATIONS (quick-add from product forms) --------------------------\\
+    // This endpoint exists to allow creating locations from Create/Edit Product without relying on
+    // WarehouseLocationController authorization.
+    public function storeWarehouseLocation(Request $request)
+    {
+        // Allow users who can create products to add location hints
+        $this->authorizeForUser($request->user('api'), 'create', Product::class);
+
+        $user_auth = auth()->user();
+        if ($user_auth->is_all_warehouses) {
+            $allowedWarehouseIds = Warehouse::whereNull('deleted_at')->pluck('id')->toArray();
+        } else {
+            $allowedWarehouseIds = UserWarehouse::where('user_id', $user_auth->id)->pluck('warehouse_id')->toArray();
+        }
+
+        $request->validate([
+            'warehouse_id' => ['required', 'integer', Rule::in($allowedWarehouseIds)],
+            'code' => [
+                'required',
+                'string',
+                'max:64',
+                Rule::unique('warehouse_locations')->where(function ($q) use ($request) {
+                    return $q->whereNull('deleted_at')
+                        ->where('warehouse_id', $request->warehouse_id);
+                }),
+            ],
+            'name' => ['nullable', 'string', 'max:192'],
+        ]);
+
+        $loc = WarehouseLocation::create([
+            'warehouse_id' => (int) $request->warehouse_id,
+            'code' => trim((string) $request->code),
+            'name' => $request->name ? trim((string) $request->name) : null,
+            'is_active' => 1,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'location' => $loc,
+        ]);
+    }
+
+    // -------------- Store new  Product  ---------------\\
+
+    public function store(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'create', Product::class);
+        $this->prepareCatalogVariants($request);
+
+        try {
+
+            // define validation rules for product
+            $productRules = [
+                'code' => [
+                    'required',
+                    // One code = one live product or variant, across both tables (Arabic message).
+                    function ($attribute, $value, $fail) {
+                        foreach (\App\Services\ProductCodes::productCodeErrors(trim((string) $value), null) as $error) {
+                            $fail($error);
+                        }
+                    },
+                ],
+                'name' => [
+                    'required',
+                    'string',
+                    'max:255',
+                    'regex:/^[^<>]*$/', // prevents <script>, <details>, etc.
+                ],
+                'Type_barcode' => 'required',
+                'gtin' => 'nullable|string|max:64',
+                'material' => 'nullable|string|max:100',
+                'season' => 'nullable|string|max:100',
+                'size_guide_id' => ['nullable', 'integer', Rule::exists('size_guides', 'id')->whereNull('deleted_at')],
+                'category_id' => 'required',
+                'type' => 'required',
+                'tax_method' => 'required',
+                'discount_method' => 'required',
+                'sub_category_id' => 'nullable|integer',
+                'sub_category_id' => 'nullable|integer',
+                'unit_id' => Rule::requiredIf($request->type != 'is_service'),
+                'cost' => Rule::requiredIf($request->type == 'is_single' || $request->type == 'is_combo'),
+                'price' => Rule::requiredIf($request->type != 'is_variant'),
+            ];
+
+            // if type is not is_variant, add validation for variants array
+            if ($request->type == 'is_variant') {
+                $productRules['variants'] = [
+                    'required',
+                    function ($attribute, $value, $fail) use ($request) {
+                        // check if array is not empty
+                        if (empty($value)) {
+                            $fail('The variants array is required.');
+
+                            return;
+                        }
+
+                        // check for duplicate codes in variants array
+                        $variants = json_decode($request->variants, true);
+
+                        if ($variants) {
+                            foreach ($variants as $variant) {
+                                if (! array_key_exists('text', $variant) || empty($variant['text'])) {
+                                    $fail('Variant Name cannot be empty.');
+
+                                    return;
+                                } elseif (! array_key_exists('code', $variant) || empty($variant['code'])) {
+                                    $fail('Variant code cannot be empty.');
+
+                                    return;
+                                } elseif (! array_key_exists('cost', $variant) || empty($variant['cost'])) {
+                                    $fail('Variant cost cannot be empty.');
+
+                                    return;
+                                } elseif (! array_key_exists('price', $variant) || empty($variant['price'])) {
+                                    $fail('Variant price cannot be empty.');
+
+                                    return;
+                                }
+                            }
+                        } else {
+                            $fail('The variants data is invalid.');
+
+                            return;
+                        }
+
+                        // check if variant name empty
+                        $names = array_column($variants, 'text');
+                        if ($names) {
+                            foreach ($names as $name) {
+                                if (empty($name)) {
+                                    $fail('Variant Name cannot be empty.');
+
+                                    return;
+                                }
+                            }
+                        } else {
+                            $fail('Variant Name cannot be empty.');
+
+                            return;
+                        }
+
+                        // check if variant cost empty
+                        $all_cost = array_column($variants, 'cost');
+                        if ($all_cost) {
+                            foreach ($all_cost as $cost) {
+                                if (empty($cost)) {
+                                    $fail('Variant Cost cannot be empty.');
+
+                                    return;
+                                }
+                            }
+                        } else {
+                            $fail('Variant Cost cannot be empty.');
+
+                            return;
+                        }
+
+                        // check if variant price empty
+                        $all_price = array_column($variants, 'price');
+                        if ($all_price) {
+                            foreach ($all_price as $price) {
+                                if (empty($price)) {
+                                    $fail('Variant Price cannot be empty.');
+
+                                    return;
+                                }
+                            }
+                        } else {
+                            $fail('Variant Price cannot be empty.');
+
+                            return;
+                        }
+
+                        // check if code empty
+                        $codes = array_column($variants, 'code');
+                        if ($codes) {
+                            foreach ($codes as $code) {
+                                if (empty($code)) {
+                                    $fail('Variant code cannot be empty.');
+
+                                    return;
+                                }
+                            }
+                        } else {
+                            $fail('Variant code cannot be empty.');
+
+                            return;
+                        }
+
+                        // Repeated in the request, same as the product code, or used
+                        // by another product / variant (Arabic messages).
+                        foreach (\App\Services\ProductCodes::variantCodeErrors($variants, trim((string) $request['code']), null) as $error) {
+                            $fail($error);
+                        }
+                    },
+                ];
+            }
+
+            // validate the request data
+            $validatedData = $request->validate($productRules, [
+                'code.unique' => 'Product code already used.',
+                'code.required' => 'This field is required',
+            ]);
+
+            \DB::transaction(function () use ($request) {
+
+                // -- Create New Product
+                $Product = new Product;
+
+                // -- Field Required
+                $Product->type = $request['type'];
+                $Product->name = $request['name'];
+                $Product->code = $request['code'];
+                $Product->gtin = $request->filled('gtin') ? trim((string) $request->input('gtin')) : null;
+                $Product->Type_barcode = $request['Type_barcode'];
+                $Product->category_id = $request['category_id'];
+                $Product->sub_category_id = $request['sub_category_id'] ?? null;
+                $Product->brand_id = $request['brand_id'];
+                $Product->note = $request['note'];
+                $Product->tags = $this->normalizeTags($request->input('tags'));
+                $Product->faqs = $this->normalizeFaqs($request->input('faqs'));
+                $Product->size_guide_id = $request->input('size_guide_id') ? (int) $request->input('size_guide_id') : null;
+                $Product->material = $request->input('material');
+                $Product->season = $request->input('season');
+                $Product->TaxNet = $request['TaxNet'] ? $request['TaxNet'] : 0;
+                $Product->tax_method = $request['tax_method'];
+                $Product->discount = $request['discount'] ? $request['discount'] : 0;
+                $Product->discount_method = $request['discount_method'];
+
+                $Product->points = $request['points'] ? $request['points'] : 0;
+
+                // —————— Warranty & Guarantee ——————
+                $Product->warranty_period = $request['warranty_period'] ?? null;
+                $Product->warranty_unit = $request['warranty_unit'] ?? null;
+                $Product->warranty_terms = $request['warranty_terms'] ?? null;
+
+                // casted boolean
+                $Product->has_guarantee = filter_var($request['has_guarantee'], FILTER_VALIDATE_BOOLEAN);
+                $Product->guarantee_period = $request['guarantee_period'] ?? null;
+                $Product->guarantee_unit = $request['guarantee_unit'] ?? null;
+
+                // -- check if type is_single
+                if ($request['type'] == 'is_single' || $request['type'] == 'is_combo') {
+                    $Product->price = $request['price'];
+                    // ✅ Handle new prices safely (default to 0)
+                    $Product->wholesale_price = ! empty($request['wholesale_price']) ? $request['wholesale_price'] : 0;
+                    $Product->min_price = ! empty($request['min_price']) ? $request['min_price'] : 0;
+
+                    $Product->cost = $request['cost'];
+
+                    $Product->unit_id = $request['unit_id'];
+                    $Product->unit_sale_id = $request['unit_sale_id'] ? $request['unit_sale_id'] : $request['unit_id'];
+                    $Product->unit_purchase_id = $request['unit_purchase_id'] ? $request['unit_purchase_id'] : $request['unit_id'];
+
+                    $Product->stock_alert = $request['stock_alert'] ? $request['stock_alert'] : 0;
+                    $Product->weight = $request['weight'] ? $request['weight'] : null;
+                    $Product->length = $request->filled('length') ? $request['length'] : null;
+                    $Product->width = $request->filled('width') ? $request['width'] : null;
+                    $Product->height = $request->filled('height') ? $request['height'] : null;
+
+                    $manage_stock = 1;
+
+                    // -- check if type is_variant
+                } elseif ($request['type'] == 'is_variant') {
+
+                    $Product->price = 0;
+                    $Product->cost = 0;
+                    $Product->wholesale_price = 0;
+                    $Product->min_price = 0;
+
+                    $Product->unit_id = $request['unit_id'];
+                    $Product->unit_sale_id = $request['unit_sale_id'] ? $request['unit_sale_id'] : $request['unit_id'];
+                    $Product->unit_purchase_id = $request['unit_purchase_id'] ? $request['unit_purchase_id'] : $request['unit_id'];
+
+                    $Product->stock_alert = $request['stock_alert'] ? $request['stock_alert'] : 0;
+                    $Product->weight = $request['weight'] ? $request['weight'] : null;
+                    $Product->length = $request->filled('length') ? $request['length'] : null;
+                    $Product->width = $request->filled('width') ? $request['width'] : null;
+                    $Product->height = $request->filled('height') ? $request['height'] : null;
+
+                    $manage_stock = 1;
+
+                    // -- check if type is_service
+                } else {
+                    $Product->price = $request['price'];
+                    $Product->wholesale_price = ! empty($request['wholesale_price']) ? $request['wholesale_price'] : 0;
+                    $Product->min_price = ! empty($request['min_price']) ? $request['min_price'] : 0;
+                    $Product->cost = 0;
+
+                    $Product->unit_id = null;
+                    $Product->unit_sale_id = null;
+                    $Product->unit_purchase_id = null;
+
+                    $Product->stock_alert = 0;
+                    $Product->weight = null;
+
+                    $manage_stock = 0;
+
+                }
+
+                $Product->is_variant = $request['is_variant'] == 'true' ? 1 : 0;
+                $Product->is_imei = $request['is_imei'] == 'true' ? 1 : 0;
+                $Product->not_selling = $request['not_selling'] == 'true' ? 1 : 0;
+                $Product->is_active = filter_var($request->input('is_active', true), FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+                $Product->is_featured = $request['is_featured'] == 'true' ? 1 : 0;
+                $Product->hide_from_online_store = $request['hide_from_online_store'] == 'true' ? 1 : 0;
+                $Product->is_returnable = filter_var($request->input('is_returnable', true), FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+
+                $Product->is_classified = filter_var($request->input('is_classified', false), FILTER_VALIDATE_BOOLEAN);
+                $Product->is_preorder = filter_var($request->input('is_preorder', false), FILTER_VALIDATE_BOOLEAN);
+                $Product->preorder_always = $Product->is_preorder && filter_var($request->input('preorder_always', false), FILTER_VALIDATE_BOOLEAN);
+                $Product->preorder_available_date = $Product->is_preorder && $request->filled('preorder_available_date') && $request['preorder_available_date'] !== 'null'
+                    ? $request['preorder_available_date'] : null;
+                $Product->preorder_limit = $Product->is_preorder && $request->filled('preorder_limit') && $request['preorder_limit'] !== '' && $request['preorder_limit'] !== 'null'
+                    ? (int) $request['preorder_limit'] : null;
+                $Product->preorder_note = $Product->is_preorder && $request->filled('preorder_note') && $request['preorder_note'] !== 'null'
+                    ? $request['preorder_note'] : null;
+
+                // Pharmacy / Batch & Expiry tracking (per-product opt-in; defaults preserve legacy behavior)
+                $Product->is_batch_tracked = filter_var($request->input('is_batch_tracked', false), FILTER_VALIDATE_BOOLEAN);
+                $Product->shelf_life_days = $request->filled('shelf_life_days') && $request['shelf_life_days'] !== 'null' && $request['shelf_life_days'] !== ''
+                    ? (int) $request['shelf_life_days'] : null;
+                $Product->generic_name = $request->filled('generic_name') && $request['generic_name'] !== 'null' ? $request['generic_name'] : null;
+                $Product->strength = $request->filled('strength') && $request['strength'] !== 'null' ? $request['strength'] : null;
+                $Product->dosage_form = $request->filled('dosage_form') && $request['dosage_form'] !== 'null' ? $request['dosage_form'] : null;
+                $Product->pack_size = $request->filled('pack_size') && $request['pack_size'] !== 'null' ? $request['pack_size'] : null;
+                $Product->manufacturer = $request->filled('manufacturer') && $request['manufacturer'] !== 'null' ? $request['manufacturer'] : null;
+                $Product->prescription_required = filter_var($request->input('prescription_required', false), FILTER_VALIDATE_BOOLEAN);
+                $Product->drug_schedule = $request->filled('drug_schedule') && $request['drug_schedule'] !== 'null' ? $request['drug_schedule'] : null;
+
+                if ($request->hasFile('image')) {
+                    $image = $request->file('image');
+                    $ext = strtolower($image->getClientOriginalExtension());
+                    if (! in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)) {
+                        $ext = 'jpg';
+                    }
+                    $filename = rand(11111111, 99999999).'.'.$ext;
+
+                    $image_resize = Image::make($image->getRealPath());
+
+                    // Downscale per the Resize Product Images setting (off = original size)
+                    helpers::apply_product_image_resize($image_resize)
+                        ->save(public_path('/images/products/'.$filename));
+
+                } else {
+                    $filename = 'no-image.png';
+                }
+
+                $Product->image = $filename;
+                $Product->save();
+
+                $this->syncProductMultiCategories($request, $Product);
+
+                app(ProductGalleryService::class)->syncAfterCreate($request, $Product, $filename);
+
+                if ($request['type'] == 'is_combo') {
+                    $materiels = json_decode($request['materiels'], true);
+
+                    $syncData = [];
+                    foreach ($materiels as $materiel) {
+                        $syncData[$materiel['product_id']] = ['quantity' => $materiel['quantity']];
+                    }
+
+                    // Sync the combined products
+                    $Product->combinedProducts()->sync($syncData);
+                }
+
+                // Store Variants Product
+                if ($request['type'] == 'is_variant') {
+                    $variants = json_decode($request->variants);
+
+                    $hasWholesaleColumn = Schema::hasColumn('product_variants', 'wholesale');
+                    $hasMinPriceColumn = Schema::hasColumn('product_variants', 'min_price');
+                    $hasGtinColumn = Schema::hasColumn('product_variants', 'gtin');
+                    $variantImages = $request->file('variant_images', []);
+                    $Product_variants_data = [];
+                    foreach ($variants as $index => $variant) {
+                        $newVariantImage = is_array($variantImages) ? ($variantImages[$index] ?? null) : null;
+                        if ($newVariantImage) {
+                            $variantImageName = $this->storeVariantImage($newVariantImage);
+                        } elseif (isset($variant->image) && $variant->image !== '' && $variant->image !== 'null') {
+                            // Preserve an existing filename (e.g. when duplicating a product).
+                            $variantImageName = $variant->image;
+                        } else {
+                            $variantImageName = 'no-image.png';
+                        }
+
+                        $row = [
+                            'product_id' => $Product->id,
+                            'name' => $variant->text,
+                            'color' => $variant->color ?? null,
+                            'size' => $variant->size ?? null,
+                            'cost' => $variant->cost,
+                            'price' => $variant->price,
+                            'code' => $variant->code,
+                            'image' => $variantImageName,
+                        ];
+                        if ($hasGtinColumn) {
+                            $row['gtin'] = isset($variant->gtin) && $variant->gtin !== ''
+                                ? $variant->gtin
+                                : null;
+                        }
+                        if ($hasWholesaleColumn) {
+                            $row['wholesale'] = isset($variant->wholesale) && $variant->wholesale !== ''
+                                ? $variant->wholesale
+                                : 0;
+                        }
+                        if ($hasMinPriceColumn) {
+                            $row['min_price'] = isset($variant->min_price) && $variant->min_price !== ''
+                                ? $variant->min_price
+                                : 0;
+                        }
+                        $Product_variants_data[] = $row;
+                    }
+                    if (! empty($Product_variants_data)) {
+                        ProductVariant::insert($Product_variants_data);
+                    }
+                }
+
+                // Multi-Pack Selling: persist selling packs. Runs after the
+                // variants are inserted so variant pack rows can resolve their
+                // freshly created variant ids by name.
+                $this->syncProductPacks($request, $Product);
+
+                // 1) gather all warehouse IDs
+                $warehouseIds = Warehouse::whereNull('deleted_at')
+                    ->pluck('id')
+                    ->toArray();
+
+                if ($warehouseIds) {
+                    $isSingle = $request->input('type') === 'is_single';
+                    $isVariant = $request->input('is_variant') === 'true';
+
+                    // fetch variants if needed — ordered by id so positions match
+                    // the request's variants array (bulk insert preserves order)
+                    $variants = $isVariant
+                        ? ProductVariant::where('product_id', $Product->id)
+                            ->whereNull('deleted_at')
+                            ->orderBy('id')
+                            ->get()
+                            ->values()
+                        : collect();
+
+                    // decode the JSON blob you appended from the frontend
+                    $payloadWs = json_decode($request->input('warehouses', '[]'), true);
+                    // Opening stock per variant: { warehouse_id: [qty by variant position] }
+                    $variantOpening = json_decode($request->input('variant_opening', '[]'), true) ?: [];
+
+                    $insertRows = [];
+                    $openingMoves = [];
+
+                    foreach ($warehouseIds as $wid) {
+                        // grab or default
+                        $whData = $payloadWs[$wid] ?? [];
+
+                        $qty = $isSingle
+                        ? (float) ($whData['qte'] ?? 0)
+                        : 0;
+
+                        if ($isVariant) {
+                            foreach ($variants as $vIndex => $variant) {
+                                $insertRows[] = [
+                                    'product_id' => $Product->id,
+                                    'warehouse_id' => $wid,
+                                    'product_variant_id' => $variant->id,
+                                    'manage_stock' => $manage_stock,
+                                    'qte' => 0,
+                                ];
+                                $openingMoves[] = [(int) $wid, (int) $variant->id, (float) ($variantOpening[$wid][$vIndex] ?? 0)];
+                            }
+                        } else {
+                            $insertRows[] = [
+                                'product_id' => $Product->id,
+                                'warehouse_id' => $wid,
+                                'manage_stock' => $manage_stock,
+                                'qte' => 0,
+                            ];
+                            $openingMoves[] = [(int) $wid, null, $qty];
+                        }
+                    }
+
+                    // bulk insert (empty rows), then the opening quantities through
+                    // StockService: locked row + stock_movements ("opening_stock").
+                    product_warehouse::insert($insertRows);
+                    $stockService = app(\App\Services\StockService::class);
+                    foreach ($openingMoves as [$wid, $variantId, $openingQty]) {
+                        $stockService->move($wid, (int) $Product->id, $variantId, $openingQty, 'opening_stock', (int) $Product->id, [
+                            'allow_negative' => true, 'reason' => 'Opening stock (product create)',
+                        ]);
+                    }
+
+                    // Store default warehouse location (Rack/Location) per warehouse (no stock-by-location)
+                    $now = now();
+                    $pwlRows = [];
+                    foreach ($warehouseIds as $wid) {
+                        $whData = $payloadWs[$wid] ?? [];
+                        $locationId = $whData['warehouse_location_id'] ?? null;
+
+                        $pwlRows[] = [
+                            'product_id' => $Product->id,
+                            'warehouse_id' => $wid,
+                            'warehouse_location_id' => $locationId ?: null,
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ];
+                    }
+                    if (! empty($pwlRows)) {
+                        ProductWarehouseLocation::insert($pwlRows);
+                    }
+
+                    /**
+                     * Step 5: record opening stock as "virtual" adjustments for COGS/average-cost only.
+                     *
+                     * We:
+                     *  - do NOT touch product_warehouse here (it was already populated above),
+                     *  - create minimal Adjustment + AdjustmentDetail rows so ReportController::averageCostBulk
+                     *    can see an initial quantity and value when there are no purchases yet.
+                     *
+                     * This keeps existing stock logic intact while giving the Profit & Loss report
+                     * a proper cost basis for products created with opening stock.
+                     */
+                    if ($isSingle && $manage_stock && is_array($payloadWs) && ! empty($payloadWs)) {
+                        foreach ($warehouseIds as $wid) {
+                            $whData = $payloadWs[$wid] ?? null;
+                            $openingQty = $whData && isset($whData['qte']) ? (float) $whData['qte'] : 0.0;
+
+                            if ($openingQty <= 0) {
+                                continue;
+                            }
+
+                            // Create a lightweight adjustment header per warehouse
+                            $adjRef = app('App\Http\Controllers\AdjustmentController')->getNumberOrder();
+
+                            $adjustment = Adjustment::create([
+                                'date' => now()->toDateString(),
+                                'time' => now()->toTimeString(),
+                                'Ref' => $adjRef,
+                                'warehouse_id' => $wid,
+                                'items' => 1,
+                                'notes' => 'Opening stock (auto)',
+                                'user_id' => Auth::id(),
+                            ]);
+
+                            // Single detail row using type "add" so averageCostBulk values it as positive qty
+                            AdjustmentDetail::create([
+                                'adjustment_id' => $adjustment->id,
+                                'product_id' => $Product->id,
+                                'product_variant_id' => null,
+                                'quantity' => $openingQty,
+                                'type' => 'add',
+                            ]);
+                        }
+                    }
+
+                    // Same "virtual" opening-stock adjustments for variant products:
+                    // one header per warehouse, one detail row per variant with stock.
+                    if ($isVariant && $manage_stock && ! empty($variantOpening)) {
+                        foreach ($warehouseIds as $wid) {
+                            $detailRows = [];
+                            foreach ($variants as $vIndex => $variant) {
+                                $q = (float) ($variantOpening[$wid][$vIndex] ?? 0);
+                                if ($q > 0) {
+                                    $detailRows[] = ['variant_id' => $variant->id, 'qty' => $q];
+                                }
+                            }
+                            if (empty($detailRows)) {
+                                continue;
+                            }
+
+                            $adjRef = app('App\Http\Controllers\AdjustmentController')->getNumberOrder();
+
+                            $adjustment = Adjustment::create([
+                                'date' => now()->toDateString(),
+                                'time' => now()->toTimeString(),
+                                'Ref' => $adjRef,
+                                'warehouse_id' => $wid,
+                                'items' => count($detailRows),
+                                'notes' => 'Opening stock (auto)',
+                                'user_id' => Auth::id(),
+                            ]);
+
+                            foreach ($detailRows as $d) {
+                                AdjustmentDetail::create([
+                                    'adjustment_id' => $adjustment->id,
+                                    'product_id' => $Product->id,
+                                    'product_variant_id' => $d['variant_id'],
+                                    'quantity' => $d['qty'],
+                                    'type' => 'add',
+                                ]);
+                            }
+                        }
+                    }
+                }
+
+            }, 10);
+
+            return response()->json(['success' => true]);
+
+        } catch (ValidationException $e) {
+            return response()->json([
+                'status' => 422,
+                'msg' => 'error',
+                'errors' => $e->errors(),
+            ], 422);
+        }
+
+    }
+
+    // -------------- Update Product  ---------------\\
+    // -----------------------------------------------\\
+
+    public function update(Request $request, $id)
+    {
+
+        $this->authorizeForUser($request->user('api'), 'update', Product::class);
+        $this->prepareCatalogVariants($request);
+        try {
+
+            // define validation rules for product
+            $productRules = [
+                'code' => [
+                    'required',
+                    // One code = one live product or variant, across both tables (Arabic message).
+                    function ($attribute, $value, $fail) use ($id) {
+                        foreach (\App\Services\ProductCodes::productCodeErrors(trim((string) $value), (int) $id) as $error) {
+                            $fail($error);
+                        }
+                    },
+                ],
+                'name' => [
+                    'required',
+                    'string',
+                    'max:255',
+                    'regex:/^[^<>]*$/', // prevents <script>, <details>, etc.
+                ],
+                'gtin' => 'nullable|string|max:64',
+                'material' => 'nullable|string|max:100',
+                'season' => 'nullable|string|max:100',
+                'size_guide_id' => ['nullable', 'integer', Rule::exists('size_guides', 'id')->whereNull('deleted_at')],
+                'category_id' => 'required',
+                'tax_method' => 'required',
+                'discount_method' => 'required',
+                'type' => 'required',
+                'unit_id' => Rule::requiredIf($request->type != 'is_service'),
+                'cost' => Rule::requiredIf($request->type == 'is_single' || $request->type == 'is_combo'),
+                'price' => Rule::requiredIf($request->type != 'is_variant'),
+            ];
+
+            // if type is not is_variant, add validation for variants array
+            if ($request->type == 'is_variant') {
+                $productRules['variants'] = [
+                    'required',
+                    function ($attribute, $value, $fail) use ($request, $id) {
+                        // check if array is not empty
+                        if (empty($value)) {
+                            $fail('The variants array is required.');
+
+                            return;
+                        }
+                        // check for duplicate codes in variants array
+                        $variants = $request->variants;
+
+                        if ($variants) {
+                            foreach ($variants as $variant) {
+                                if (! array_key_exists('text', $variant) || empty($variant['text'])) {
+                                    $fail('Variant Name cannot be empty.');
+
+                                    return;
+                                } elseif (! array_key_exists('code', $variant) || empty($variant['code'])) {
+                                    $fail('Variant code cannot be empty.');
+
+                                    return;
+                                } elseif (! array_key_exists('cost', $variant) || empty($variant['cost'])) {
+                                    $fail('Variant cost cannot be empty.');
+
+                                    return;
+                                } elseif (! array_key_exists('price', $variant) || empty($variant['price'])) {
+                                    $fail('Variant price cannot be empty.');
+
+                                    return;
+                                }
+                            }
+                        } else {
+                            $fail('The variants data is invalid.');
+
+                            return;
+                        }
+
+                        // check if variant name empty
+                        $names = array_column($variants, 'text');
+                        if ($names) {
+                            foreach ($names as $name) {
+                                if (empty($name)) {
+                                    $fail('Variant Name cannot be empty.');
+
+                                    return;
+                                }
+                            }
+                        } else {
+                            $fail('Variant Name cannot be empty.');
+
+                            return;
+                        }
+
+                        // check if variant cost empty
+                        $all_cost = array_column($variants, 'cost');
+                        if ($all_cost) {
+                            foreach ($all_cost as $cost) {
+                                if (empty($cost)) {
+                                    $fail('Variant Cost cannot be empty.');
+
+                                    return;
+                                }
+                            }
+                        } else {
+                            $fail('Variant Cost cannot be empty.');
+
+                            return;
+                        }
+
+                        // check if variant price empty
+                        $all_price = array_column($variants, 'price');
+                        if ($all_price) {
+                            foreach ($all_price as $price) {
+                                if (empty($price)) {
+                                    $fail('Variant Price cannot be empty.');
+
+                                    return;
+                                }
+                            }
+                        } else {
+                            $fail('Variant Price cannot be empty.');
+
+                            return;
+                        }
+
+                        // check if code empty
+                        $codes = array_column($variants, 'code');
+                        if ($codes) {
+                            foreach ($codes as $code) {
+                                if (empty($code)) {
+                                    $fail('Variant code cannot be empty.');
+
+                                    return;
+                                }
+                            }
+                        } else {
+                            $fail('Variant code cannot be empty.');
+
+                            return;
+                        }
+
+                        // Repeated in the request, same as the product code, used by
+                        // another product / variant, or a code swap between own
+                        // variants (Arabic messages).
+                        foreach (\App\Services\ProductCodes::variantCodeErrors($variants, trim((string) $request['code']), (int) $id) as $error) {
+                            $fail($error);
+                        }
+                    },
+                ];
+            }
+
+            // validate the request data
+            $validatedData = $request->validate($productRules, [
+                'code.unique' => 'Product code already used.',
+                'code.required' => 'This field is required',
+            ]);
+
+            \DB::transaction(function () use ($request, $id) {
+
+                $Product = Product::where('id', $id)
+                    ->where('deleted_at', '=', null)
+                    ->first();
+
+                // -- Update Product
+                $Product->type = $request['type'];
+                $Product->name = $request['name'];
+                $Product->code = $request['code'];
+                $Product->gtin = $request->filled('gtin') ? trim((string) $request->input('gtin')) : null;
+                $Product->Type_barcode = $request['Type_barcode'];
+                $Product->category_id = $request['category_id'];
+                // normalize optional sub-category (can be null/empty)
+                $Product->sub_category_id = isset($request['sub_category_id']) && $request['sub_category_id'] !== '' && $request['sub_category_id'] !== 'null'
+                    ? $request['sub_category_id']
+                    : null;
+                $Product->brand_id = $request['brand_id'] == 'null' ? null : $request['brand_id'];
+                $Product->TaxNet = $request['TaxNet'];
+                $Product->tax_method = $request['tax_method'];
+                $Product->discount = $request['discount'];
+                $Product->discount_method = $request['discount_method'];
+                $Product->note = $request['note'];
+                $Product->tags = $this->normalizeTags($request->input('tags'));
+                $Product->faqs = $this->normalizeFaqs($request->input('faqs'));
+                $Product->fill($request->only(['size_guide_id', 'material', 'season']));
+                $Product->points = $request['points'];
+
+                // ——— Warranty & Guarantee Tracking ———
+
+                // Warranty
+                $Product->warranty_period = $request['warranty_period'] !== null
+                ? (int) $request['warranty_period']
+                : null;
+                $Product->warranty_unit = $request['warranty_unit'] ?? null;
+                $Product->warranty_terms = $request['warranty_terms'] ?? null;
+
+                // Guarantee
+                // If your form posts 'has_guarantee' only when checked, you might need:
+                $Product->has_guarantee = filter_var($request['has_guarantee'], FILTER_VALIDATE_BOOLEAN);
+
+                $Product->guarantee_period = $request['guarantee_period'] !== null
+                ? (int) $request['guarantee_period']
+                : null;
+                $Product->guarantee_unit = $request['guarantee_unit'] ?? null;
+
+                // -- check if type is_single
+                if ($request['type'] == 'is_single' || $request['type'] == 'is_combo') {
+                    $Product->price = $request['price'];
+                    $Product->cost = $request['cost'];
+                    $Product->wholesale_price = ! empty($request['wholesale_price']) ? $request['wholesale_price'] : 0;
+                    $Product->min_price = ! empty($request['min_price']) ? $request['min_price'] : 0;
+
+                    $Product->unit_id = $request['unit_id'];
+                    $Product->unit_sale_id = $request['unit_sale_id'] ? $request['unit_sale_id'] : $request['unit_id'];
+                    $Product->unit_purchase_id = $request['unit_purchase_id'] ? $request['unit_purchase_id'] : $request['unit_id'];
+
+                    $Product->stock_alert = $request['stock_alert'] ? $request['stock_alert'] : 0;
+                    $Product->weight = $request['weight'] ? $request['weight'] : null;
+                    $Product->length = $request->filled('length') ? $request['length'] : null;
+                    $Product->width = $request->filled('width') ? $request['width'] : null;
+                    $Product->height = $request->filled('height') ? $request['height'] : null;
+                    $Product->is_variant = 0;
+
+                    $manage_stock = 1;
+
+                    // -- check if type is_variant
+                } elseif ($request['type'] == 'is_variant') {
+
+                    $Product->price = 0;
+                    $Product->cost = 0;
+                    $Product->wholesale_price = 0;
+                    $Product->min_price = 0;
+
+                    $Product->unit_id = $request['unit_id'];
+                    $Product->unit_sale_id = $request['unit_sale_id'] ? $request['unit_sale_id'] : $request['unit_id'];
+                    $Product->unit_purchase_id = $request['unit_purchase_id'] ? $request['unit_purchase_id'] : $request['unit_id'];
+
+                    $Product->stock_alert = $request['stock_alert'] ? $request['stock_alert'] : 0;
+                    $Product->weight = $request['weight'] ? $request['weight'] : null;
+                    $Product->length = $request->filled('length') ? $request['length'] : null;
+                    $Product->width = $request->filled('width') ? $request['width'] : null;
+                    $Product->height = $request->filled('height') ? $request['height'] : null;
+                    $Product->is_variant = 1;
+                    $manage_stock = 1;
+
+                    // -- check if type is_service
+                } else {
+                    $Product->price = $request['price'];
+                    $Product->cost = 0;
+                    $Product->wholesale_price = ! empty($request['wholesale_price']) ? $request['wholesale_price'] : 0;
+                    $Product->min_price = ! empty($request['min_price']) ? $request['min_price'] : 0;
+
+                    $Product->unit_id = null;
+                    $Product->unit_sale_id = null;
+                    $Product->unit_purchase_id = null;
+
+                    $Product->stock_alert = 0;
+                    $Product->weight = null;
+                    $Product->length = null;
+                    $Product->width = null;
+                    $Product->height = null;
+                    $Product->is_variant = 0;
+                    $manage_stock = 0;
+
+                }
+
+                if ($request['type'] == 'is_combo') {
+                    $materiels = json_decode($request['materiels'], true);
+
+                    $syncData = [];
+                    foreach ($materiels as $materiel) {
+                        $syncData[$materiel['product_id']] = ['quantity' => $materiel['quantity']];
+                    }
+
+                    // Sync the combined products
+                    $Product->combinedProducts()->sync($syncData);
+                }
+
+                $Product->is_imei = $request['is_imei'] == 'true' ? 1 : 0;
+                $Product->not_selling = $request['not_selling'] == 'true' ? 1 : 0;
+                $Product->is_active = filter_var($request->input('is_active', $Product->is_active ?? 1), FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+                $Product->is_featured = $request['is_featured'] == 'true' ? 1 : 0;
+                $Product->hide_from_online_store = $request['hide_from_online_store'] == 'true' ? 1 : 0;
+                $Product->is_returnable = filter_var($request->input('is_returnable', true), FILTER_VALIDATE_BOOLEAN) ? 1 : 0;
+
+                $Product->is_classified = filter_var($request->input('is_classified', false), FILTER_VALIDATE_BOOLEAN);
+                $Product->is_preorder = filter_var($request->input('is_preorder', false), FILTER_VALIDATE_BOOLEAN);
+                $Product->preorder_always = $Product->is_preorder && filter_var($request->input('preorder_always', false), FILTER_VALIDATE_BOOLEAN);
+                $Product->preorder_available_date = $Product->is_preorder && $request->filled('preorder_available_date') && $request['preorder_available_date'] !== 'null'
+                    ? $request['preorder_available_date'] : null;
+                $Product->preorder_limit = $Product->is_preorder && $request->filled('preorder_limit') && $request['preorder_limit'] !== '' && $request['preorder_limit'] !== 'null'
+                    ? (int) $request['preorder_limit'] : null;
+                $Product->preorder_note = $Product->is_preorder && $request->filled('preorder_note') && $request['preorder_note'] !== 'null'
+                    ? $request['preorder_note'] : null;
+
+                // Pharmacy / Batch & Expiry tracking (per-product opt-in; defaults preserve legacy behavior)
+                $Product->is_batch_tracked = filter_var($request->input('is_batch_tracked', false), FILTER_VALIDATE_BOOLEAN);
+                $Product->shelf_life_days = $request->filled('shelf_life_days') && $request['shelf_life_days'] !== 'null' && $request['shelf_life_days'] !== ''
+                    ? (int) $request['shelf_life_days'] : null;
+                $Product->generic_name = $request->filled('generic_name') && $request['generic_name'] !== 'null' ? $request['generic_name'] : null;
+                $Product->strength = $request->filled('strength') && $request['strength'] !== 'null' ? $request['strength'] : null;
+                $Product->dosage_form = $request->filled('dosage_form') && $request['dosage_form'] !== 'null' ? $request['dosage_form'] : null;
+                $Product->pack_size = $request->filled('pack_size') && $request['pack_size'] !== 'null' ? $request['pack_size'] : null;
+                $Product->manufacturer = $request->filled('manufacturer') && $request['manufacturer'] !== 'null' ? $request['manufacturer'] : null;
+                $Product->prescription_required = filter_var($request->input('prescription_required', false), FILTER_VALIDATE_BOOLEAN);
+                $Product->drug_schedule = $request->filled('drug_schedule') && $request['drug_schedule'] !== 'null' ? $request['drug_schedule'] : null;
+
+                // Store Variants Product
+                $oldVariants = ProductVariant::where('product_id', $id)
+                    ->where('deleted_at', null)
+                    ->get();
+
+                $warehouses = Warehouse::where('deleted_at', null)
+                    ->pluck('id')
+                    ->toArray();
+
+                if ($request['type'] == 'is_variant') {
+
+                    // Uploaded variant images (indexed by variant position) — shared by both update branches below.
+                    $variantImages = $request->file('variant_images', []);
+
+                    if ($oldVariants->isNotEmpty()) {
+                        $new_variants_id = [];
+                        $var = 'id';
+
+                        foreach ($request['variants'] as $new_id) {
+                            if (array_key_exists($var, $new_id)) {
+                                $new_variants_id[] = $new_id['id'];
+                            } else {
+                                $new_variants_id[] = 0;
+                            }
+                        }
+
+                        foreach ($oldVariants as $key => $value) {
+                            $old_variants_id[] = $value->id;
+
+                            // Delete Variant — refused (422) while it still has stock
+                            // or sits on an open transfer: its stock rows would
+                            // vanish with their quantities.
+                            if (! in_array($old_variants_id[$key], $new_variants_id)) {
+                                DeleteGuard::product((int) $id, (int) $value->id);
+                                $ProductVariant = ProductVariant::findOrFail($value->id);
+                                $ProductVariant->deleted_at = Carbon::now();
+                                $ProductVariant->save();
+
+                                $ProductWarehouse = product_warehouse::where('product_variant_id', $value->id)
+                                    ->update(['deleted_at' => Carbon::now()]);
+                            }
+                        }
+
+                        $hasGtinColumn = Schema::hasColumn('product_variants', 'gtin');
+
+                        foreach ($request['variants'] as $key => $variant) {
+                            $variantGtin = isset($variant['gtin']) && $variant['gtin'] !== ''
+                                ? $variant['gtin']
+                                : null;
+
+                            // New uploaded image for this variant (by index) overrides the existing filename.
+                            $newVariantImage = is_array($variantImages) ? ($variantImages[$key] ?? null) : null;
+                            $variantImageName = $newVariantImage
+                                ? $this->storeVariantImage($newVariantImage)
+                                : ((isset($variant['image']) && $variant['image'] !== '' && $variant['image'] !== 'null')
+                                    ? $variant['image']
+                                    : 'no-image.png');
+
+                            if (array_key_exists($var, $variant)) {
+
+                                $ProductVariantDT = new ProductVariant;
+                                // -- Field Required
+                                $ProductVariantDT->product_id = $variant['product_id'];
+                                $ProductVariantDT->name = $variant['text'];
+                                $ProductVariantDT->price = $variant['price'];
+                                $ProductVariantDT->cost = $variant['cost'];
+                                $ProductVariantDT->code = $variant['code'];
+                                if (Schema::hasColumn('product_variants', 'wholesale')) {
+                                    $ProductVariantDT->wholesale = isset($variant['wholesale']) && $variant['wholesale'] !== ''
+                                        ? $variant['wholesale']
+                                        : 0;
+                                }
+                                if (Schema::hasColumn('product_variants', 'min_price')) {
+                                    $ProductVariantDT->min_price = isset($variant['min_price']) && $variant['min_price'] !== ''
+                                        ? $variant['min_price']
+                                        : 0;
+                                }
+
+                                $ProductVariantUP['product_id'] = $variant['product_id'];
+                                $ProductVariantUP['code'] = $variant['code'];
+                                $ProductVariantUP['name'] = $variant['text'];
+                                $ProductVariantUP['price'] = $variant['price'];
+                                $ProductVariantUP['cost'] = $variant['cost'];
+                                if (Schema::hasColumn('product_variants', 'wholesale')) {
+                                    $ProductVariantUP['wholesale'] = isset($variant['wholesale']) && $variant['wholesale'] !== ''
+                                        ? $variant['wholesale']
+                                        : 0;
+                                }
+                                if (Schema::hasColumn('product_variants', 'min_price')) {
+                                    $ProductVariantUP['min_price'] = isset($variant['min_price']) && $variant['min_price'] !== ''
+                                        ? $variant['min_price']
+                                        : 0;
+                                }
+
+                            } else {
+                                $ProductVariantDT = new ProductVariant;
+
+                                // -- Field Required
+                                $ProductVariantDT->product_id = $id;
+                                $ProductVariantDT->code = $variant['code'];
+                                $ProductVariantDT->name = $variant['text'];
+                                $ProductVariantDT->price = $variant['price'];
+                                $ProductVariantDT->cost = $variant['cost'];
+                                if (Schema::hasColumn('product_variants', 'wholesale')) {
+                                    $ProductVariantDT->wholesale = isset($variant['wholesale']) && $variant['wholesale'] !== ''
+                                        ? $variant['wholesale']
+                                        : 0;
+                                }
+                                if (Schema::hasColumn('product_variants', 'min_price')) {
+                                    $ProductVariantDT->min_price = isset($variant['min_price']) && $variant['min_price'] !== ''
+                                        ? $variant['min_price']
+                                        : 0;
+                                }
+
+                                $ProductVariantUP['product_id'] = $id;
+                                $ProductVariantUP['code'] = $variant['code'];
+                                $ProductVariantUP['name'] = $variant['text'];
+                                $ProductVariantUP['price'] = $variant['price'];
+                                $ProductVariantUP['cost'] = $variant['cost'];
+                                $ProductVariantUP['qty'] = 0.00;
+                                if (Schema::hasColumn('product_variants', 'wholesale')) {
+                                    $ProductVariantUP['wholesale'] = isset($variant['wholesale']) && $variant['wholesale'] !== ''
+                                        ? $variant['wholesale']
+                                        : 0;
+                                }
+                                if (Schema::hasColumn('product_variants', 'min_price')) {
+                                    $ProductVariantUP['min_price'] = isset($variant['min_price']) && $variant['min_price'] !== ''
+                                        ? $variant['min_price']
+                                        : 0;
+                                }
+                            }
+
+                            if ($hasGtinColumn) {
+                                $ProductVariantDT->gtin = $variantGtin;
+                                $ProductVariantUP['gtin'] = $variantGtin;
+                            }
+
+                            $ProductVariantDT->image = $variantImageName;
+                            $ProductVariantUP['image'] = $variantImageName;
+
+                            if (! in_array($new_variants_id[$key], $old_variants_id)) {
+                                $ProductVariantDT->fill($this->catalogVariantFields($variant));
+                                $ProductVariantDT->save();
+
+                                // --Store Product warehouse
+                                if ($warehouses) {
+                                    $product_warehouse = [];
+                                    foreach ($warehouses as $warehouse) {
+
+                                        $product_warehouse[] = [
+                                            'product_id' => $id,
+                                            'warehouse_id' => $warehouse,
+                                            'product_variant_id' => $ProductVariantDT->id,
+                                            'manage_stock' => $manage_stock,
+                                        ];
+
+                                    }
+                                    product_warehouse::insert($product_warehouse);
+                                }
+                            } else {
+                                ProductVariant::where('id', $variant['id'])->update($ProductVariantUP + $this->catalogVariantFields($variant));
+                            }
+                        }
+
+                    } else {
+                        // Turning a single product into a colour/size product
+                        // drops its product-level stock rows: only when empty.
+                        DeleteGuard::product((int) $id);
+                        $ProducttWarehouse = product_warehouse::where('product_id', $id)
+                            ->update([
+                                'deleted_at' => Carbon::now(),
+                            ]);
+
+                        foreach ($request['variants'] as $vIdx => $variant) {
+                            $product_warehouse_DT = [];
+                            $ProductVarDT = new ProductVariant;
+
+                            // -- Field Required
+                            $ProductVarDT->product_id = $id;
+                            $ProductVarDT->code = $variant['code'];
+                            if (Schema::hasColumn('product_variants', 'gtin')) {
+                                $ProductVarDT->gtin = isset($variant['gtin']) && $variant['gtin'] !== ''
+                                    ? $variant['gtin']
+                                    : null;
+                            }
+                            $newVarImg = is_array($variantImages) ? ($variantImages[$vIdx] ?? null) : null;
+                            $ProductVarDT->image = $newVarImg
+                                ? $this->storeVariantImage($newVarImg)
+                                : ((isset($variant['image']) && $variant['image'] !== '' && $variant['image'] !== 'null')
+                                    ? $variant['image']
+                                    : 'no-image.png');
+                            $ProductVarDT->name = $variant['text'];
+                            $ProductVarDT->fill($this->catalogVariantFields($variant));
+                            $ProductVarDT->cost = $variant['cost'];
+                            $ProductVarDT->price = $variant['price'];
+                            if (Schema::hasColumn('product_variants', 'wholesale')) {
+                                $ProductVarDT->wholesale = isset($variant['wholesale']) && $variant['wholesale'] !== ''
+                                    ? $variant['wholesale']
+                                    : 0;
+                            }
+                            if (Schema::hasColumn('product_variants', 'min_price')) {
+                                $ProductVarDT->min_price = isset($variant['min_price']) && $variant['min_price'] !== ''
+                                    ? $variant['min_price']
+                                    : 0;
+                            }
+                            $ProductVarDT->save();
+
+                            // -- Store Product warehouse
+                            if ($warehouses) {
+                                foreach ($warehouses as $warehouse) {
+
+                                    $product_warehouse_DT[] = [
+                                        'product_id' => $id,
+                                        'warehouse_id' => $warehouse,
+                                        'product_variant_id' => $ProductVarDT->id,
+                                        'manage_stock' => $manage_stock,
+                                    ];
+                                }
+
+                                product_warehouse::insert($product_warehouse_DT);
+                            }
+                        }
+
+                    }
+                } else {
+                    if ($oldVariants->isNotEmpty()) {
+                        // Dropping the variants drops their stock rows: only when empty.
+                        foreach ($oldVariants as $old_var) {
+                            DeleteGuard::product((int) $id, (int) $old_var['id']);
+                        }
+                        foreach ($oldVariants as $old_var) {
+                            $var_old = ProductVariant::where('product_id', $old_var['product_id'])
+                                ->where('deleted_at', null)
+                                ->first();
+                            $var_old->deleted_at = Carbon::now();
+                            $var_old->save();
+
+                            $ProducttWarehouse = product_warehouse::where('product_variant_id', $old_var['id'])
+                                ->update([
+                                    'deleted_at' => Carbon::now(),
+                                ]);
+                        }
+
+                        if ($warehouses) {
+                            foreach ($warehouses as $warehouse) {
+
+                                $product_warehouse[] = [
+                                    'product_id' => $id,
+                                    'warehouse_id' => $warehouse,
+                                    'product_variant_id' => null,
+                                    'manage_stock' => $manage_stock,
+                                ];
+
+                            }
+                            product_warehouse::insert($product_warehouse);
+                        }
+                    }
+                }
+
+                $currentImage = $Product->image;
+
+                if ($currentImage && $request->hasFile('image')) {
+
+                    $image = $request->file('image');
+                    $path = public_path('/images/products');
+                    $ext = strtolower($image->getClientOriginalExtension());
+                    if (! in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)) {
+                        $ext = 'jpg';
+                    }
+                    $filename = rand(11111111, 99999999).'.'.$ext;
+
+                    // Downscale per the Resize Product Images setting (off = original size)
+                    $image_resize = Image::make($image->getRealPath());
+                    helpers::apply_product_image_resize($image_resize)->save($path.'/'.$filename);
+
+                    // Delete old image if it exists and is not the placeholder
+                    $oldImage = $path.'/'.$currentImage;
+                    if ($currentImage && $currentImage != 'no-image.png' && file_exists($oldImage)) {
+                        @unlink($oldImage);
+                    }
+
+                } elseif (! $currentImage && $request->hasFile('image')) {
+
+                    $image = $request->file('image');
+                    $path = public_path('/images/products');
+                    $ext = strtolower($image->getClientOriginalExtension());
+                    if (! in_array($ext, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)) {
+                        $ext = 'jpg';
+                    }
+                    $filename = rand(11111111, 99999999).'.'.$ext;
+
+                    $image_resize = Image::make($image->getRealPath());
+                    helpers::apply_product_image_resize($image_resize)->save($path.'/'.$filename);
+
+                } else {
+                    // Keep existing image or fallback to default
+                    $filename = $currentImage ? $currentImage : 'no-image.png';
+                }
+
+                $Product->image = $filename;
+                $Product->save();
+
+                $this->syncProductMultiCategories($request, $Product);
+
+                // Multi-Pack Selling: reconcile per-product selling packs
+                $this->syncProductPacks($request, $Product);
+
+                app(ProductGalleryService::class)->syncAfterUpdate($request, $Product);
+
+                // Update default warehouse location (Rack/Location) per warehouse (no stock-by-location)
+                $payloadLoc = json_decode($request->input('warehouse_locations', '{}'), true);
+                if (is_array($payloadLoc)) {
+                    $user_auth = auth()->user();
+                    if ($user_auth->is_all_warehouses) {
+                        $warehouseIds = Warehouse::whereNull('deleted_at')->pluck('id')->toArray();
+                    } else {
+                        $warehouseIds = UserWarehouse::where('user_id', $user_auth->id)->pluck('warehouse_id')->toArray();
+                    }
+
+                    foreach ($warehouseIds as $wid) {
+                        $entry = $payloadLoc[$wid] ?? null;
+                        $locId = is_array($entry) ? ($entry['warehouse_location_id'] ?? null) : $entry;
+                        ProductWarehouseLocation::updateOrCreate(
+                            ['product_id' => $Product->id, 'warehouse_id' => $wid],
+                            ['warehouse_location_id' => $locId ?: null]
+                        );
+                    }
+                }
+
+            }, 10);
+
+            return response()->json(['success' => true]);
+
+        } catch (ValidationException $e) {
+            return response()->json([
+                'status' => 422,
+                'msg' => 'error',
+                'errors' => $e->errors(),
+            ], 422);
+        }
+
+    }
+
+    // -------------- Remove Product  ---------------\\
+    // -----------------------------------------------\\
+
+    public function destroy(Request $request, $id)
+    {
+        $this->authorizeForUser($request->user('api'), 'delete', Product::class);
+
+        // Refused while stock is recorded or a transfer is open (422).
+        DeleteGuard::product((int) $id);
+
+        \DB::transaction(function () use ($id) {
+
+            $Product = Product::findOrFail($id);
+
+            if (Schema::hasTable('category_product')) {
+                $Product->categories()->detach();
+            }
+            if (Schema::hasTable('product_subcategory')) {
+                $Product->subcategories()->detach();
+            }
+
+            ProductGalleryService::deleteAllForProduct($Product);
+
+            $pathIMG = public_path().'/images/products/'.$Product->image;
+            if (file_exists($pathIMG)) {
+                if ($Product->image != 'no-image.png') {
+                    @unlink($pathIMG);
+                }
+            }
+
+            $Product->deleted_at = Carbon::now();
+            $Product->save();
+
+            product_warehouse::where('product_id', $id)->update([
+                'deleted_at' => Carbon::now(),
+            ]);
+
+            ProductVariant::where('product_id', $id)->update([
+                'deleted_at' => Carbon::now(),
+            ]);
+
+        }, 10);
+
+        return response()->json(['success' => true]);
+
+    }
+
+    // -------------- Delete by selection  ---------------\\
+
+    public function delete_by_selection(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'delete', Product::class);
+
+        $request->validate(['selectedIds' => ['required', 'array'], 'selectedIds.*' => ['integer']]);
+        foreach ($request->selectedIds as $product_id) {
+            DeleteGuard::product((int) $product_id);
+        }
+
+        \DB::transaction(function () use ($request) {
+            $selectedIds = $request->selectedIds;
+            foreach ($selectedIds as $product_id) {
+
+                $Product = Product::findOrFail($product_id);
+                $Product->deleted_at = Carbon::now();
+
+                if (Schema::hasTable('category_product')) {
+                    $Product->categories()->detach();
+                }
+                if (Schema::hasTable('product_subcategory')) {
+                    $Product->subcategories()->detach();
+                }
+
+                ProductGalleryService::deleteAllForProduct($Product);
+
+                $pathIMG = public_path().'/images/products/'.$Product->image;
+                if (file_exists($pathIMG)) {
+                    if ($Product->image != 'no-image.png') {
+                        @unlink($pathIMG);
+                    }
+                }
+
+                $Product->save();
+
+                product_warehouse::where('product_id', $product_id)->update([
+                    'deleted_at' => Carbon::now(),
+                ]);
+
+                ProductVariant::where('product_id', $product_id)->update([
+                    'deleted_at' => Carbon::now(),
+                ]);
+            }
+
+        }, 10);
+
+        return response()->json(['success' => true]);
+
+    }
+
+    public function Get_Products_Details(Request $request, $id)
+    {
+        return app(Products\ProductLookupController::class)->Get_Products_Details($request, $id);
+    }
+
+    public function Products_by_Warehouse(request $request, $id)
+    {
+        return app(Products\ProductLookupController::class)->Products_by_Warehouse($request, $id);
+    }
+
+    public function show($id)
+    {
+        //
+    }
+
+    public function show_product_data($id, $variant_id, $warehouse_id = null)
+    {
+        return app(Products\ProductLookupController::class)->show_product_data($id, $variant_id, $warehouse_id);
+    }
+
+    public function Products_Alert(request $request)
+    {
+        return app(Products\ProductLookupController::class)->Products_Alert($request);
+    }
+
+    // ---------------- Show Form Create Product ---------------\\
+
+    public function create(Request $request)
+    {
+
+        $this->authorizeForUser($request->user('api'), 'create', Product::class);
+
+        $categories = Category::with(['sizeGuide' => fn ($query) => $query->where('status', true)->select('id', 'name')])
+            ->get(['id', 'name', 'size_guide_id']);
+        $subcategories = SubCategory::orderBy('name')->get(['id', 'name', 'category_id']);
+        $brands = Brand::where('deleted_at', null)->get(['id', 'name']);
+        $size_guides = \App\Models\SizeGuide::where('deleted_at', null)->where('status', 1)->orderBy('name')->get(['id', 'name']);
+        $units = Unit::where('deleted_at', null)->where('base_unit', null)->get();
+
+        // get warehouses and pad with opening‑stock defaults
+        $user_auth = auth()->user();
+
+        if ($user_auth->is_all_warehouses) {
+            $warehouses = Warehouse::whereNull('deleted_at')->get(['id', 'name']);
+            $allowedWarehouseIds = $warehouses->pluck('id')->toArray();
+        } else {
+            $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)->pluck('warehouse_id')->toArray();
+            $warehouses = Warehouse::whereNull('deleted_at')
+                ->whereIn('id', $warehouses_id)
+                ->get(['id', 'name']);
+            $allowedWarehouseIds = $warehouses->pluck('id')->toArray();
+        }
+
+        // Add `qte` = 0 to each warehouse
+        $warehouses = $warehouses->map(function ($w) {
+            return [
+                'id' => $w->id,
+                'name' => $w->name,
+                'qte' => 0, // opening stock
+            ];
+        });
+
+        $warehouse_locations = WarehouseLocation::whereNull('deleted_at')
+            ->where('is_active', 1)
+            ->whereIn('warehouse_id', $allowedWarehouseIds)
+            ->orderBy('code')
+            ->get(['id', 'warehouse_id', 'code', 'name']);
+
+        // Whether the Barcode (GTIN / UPC / EAN / ISBN) field should be shown on the
+        // create form. Controlled from System Settings; defaults to true.
+        $setting = Setting::whereNull('deleted_at')->first();
+        $show_product_gtin = (bool) ($setting->show_product_gtin ?? true);
+        $show_serial_tracking = (bool) ($setting->show_serial_tracking ?? false);
+        $enable_multi_pack_selling = (bool) ($setting->enable_multi_pack_selling ?? false);
+
+        return response()->json([
+            'categories' => $categories,
+            'subcategories' => $subcategories,
+            'brands' => $brands,
+            'size_guides' => $size_guides,
+            'units' => $units,
+            'warehouses' => $warehouses,
+            'warehouse_locations' => $warehouse_locations,
+            'show_product_gtin' => $show_product_gtin,
+            'show_serial_tracking' => $show_serial_tracking,
+            'enable_multi_pack_selling' => $enable_multi_pack_selling,
+        ]);
+
+    }
+
+    public function Get_element_barcode(Request $request)
+    {
+        return app(Products\ProductLabelController::class)->Get_element_barcode($request);
+    }
+
+    public function Print_Labels_Direct(Request $request)
+    {
+        return app(Products\ProductLabelController::class)->Print_Labels_Direct($request);
+    }
+
+    // ---------------- Show Form Edit Product ---------------\\
+
+    public function edit(Request $request, $id)
+    {
+
+        $this->authorizeForUser($request->user('api'), 'update', Product::class);
+
+        $Product = Product::where('deleted_at', '=', null)->findOrFail($id);
+
+        $item['id'] = $Product->id;
+        $item['type'] = $Product->type;
+        $item['code'] = $Product->code;
+        $item['gtin'] = $Product->gtin ?? '';
+        $item['points'] = $Product->points;
+        $item['Type_barcode'] = $Product->Type_barcode;
+        $item['name'] = $Product->name;
+
+        // ——— Warranty & Guarantee ———
+        $item['warranty_period'] = $Product->warranty_period;
+        $item['warranty_unit'] = $Product->warranty_unit;
+        $item['warranty_terms'] = $Product->warranty_terms;
+
+        $item['has_guarantee'] = (bool) $Product->has_guarantee;
+        $item['guarantee_period'] = $Product->guarantee_period;
+        $item['guarantee_unit'] = $Product->guarantee_unit;
+
+        if ($Product->category_id) {
+            if (Category::where('id', $Product->category_id)
+                ->where('deleted_at', '=', null)
+                ->first()) {
+                $item['category_id'] = $Product->category_id;
+            } else {
+                $item['category_id'] = '';
+            }
+        } else {
+            $item['category_id'] = '';
+        }
+
+        if ($Product->sub_category_id) {
+            // validate against SubCategory model (no soft deletes on this table)
+            if (SubCategory::where('id', $Product->sub_category_id)->first()) {
+                $item['sub_category_id'] = $Product->sub_category_id;
+            } else {
+                $item['sub_category_id'] = '';
+            }
+        } else {
+            $item['sub_category_id'] = '';
+        }
+
+        if ($Product->brand_id) {
+            if (Brand::where('id', $Product->brand_id)
+                ->where('deleted_at', '=', null)
+                ->first()) {
+                $item['brand_id'] = $Product->brand_id;
+            } else {
+                $item['brand_id'] = '';
+            }
+        } else {
+            $item['brand_id'] = '';
+        }
+
+        if ($Product->unit_id) {
+            if (Unit::where('id', $Product->unit_id)
+                ->where('deleted_at', '=', null)
+                ->first()) {
+                $item['unit_id'] = $Product->unit_id;
+            } else {
+                $item['unit_id'] = '';
+            }
+
+            if (Unit::where('id', $Product->unit_sale_id)
+                ->where('deleted_at', '=', null)
+                ->first()) {
+                $item['unit_sale_id'] = $Product->unit_sale_id;
+            } else {
+                $item['unit_sale_id'] = '';
+            }
+
+            if (Unit::where('id', $Product->unit_purchase_id)
+                ->where('deleted_at', '=', null)
+                ->first()) {
+                $item['unit_purchase_id'] = $Product->unit_purchase_id;
+            } else {
+                $item['unit_purchase_id'] = '';
+            }
+
+        } else {
+            $item['unit_id'] = '';
+        }
+
+        $materiels = [];
+        if ($Product->type == 'is_combo') {
+            $combined_products = CombinedProduct::where('product_id', $id)->with('product.unit')->get();
+
+            $materiels = $combined_products->map(function ($combinedProduct) {
+                return [
+                    'product_id' => $combinedProduct->combined_product_id,
+                    'name' => $combinedProduct->product->name,
+                    'code' => $combinedProduct->product->code,
+                    'unit_name' => $combinedProduct->product['unit']->ShortName,
+                    'cost' => $combinedProduct->product->cost,
+                    'quantity' => $combinedProduct->quantity,
+                ];
+            });
+
+        }
+
+        $item['tax_method'] = $Product->tax_method;
+        $item['discount_method'] = $Product->discount_method;
+        $item['discount'] = $Product->discount;
+        $item['price'] = $Product->price;
+        $item['wholesale_price'] = $Product->wholesale_price;
+        $item['min_price'] = $Product->min_price;
+        $item['cost'] = $Product->cost;
+        $item['stock_alert'] = $Product->stock_alert;
+        $item['weight'] = $Product->weight;
+        $item['length'] = $Product->length;
+        $item['width'] = $Product->width;
+        $item['height'] = $Product->height;
+        $item['TaxNet'] = $Product->TaxNet;
+        $item['note'] = $Product->note ? $Product->note : '';
+        $item['tags'] = is_array($Product->tags) ? $Product->tags : [];
+        $item['faqs'] = is_array($Product->faqs) ? $Product->faqs : [];
+        $item['size_guide_id'] = $Product->size_guide_id;
+        $item['material'] = $Product->material;
+        $item['season'] = $Product->season;
+
+        $firstimage = explode(',', $Product->image);
+        $item['image'] = $firstimage[0];
+
+        if ($Product->type == 'is_variant') {
+            $item['is_variant'] = true;
+            $productsVariants = ProductVariant::where('product_id', $id)
+                ->where('deleted_at', null)
+                ->get();
+
+            $var_id = 0;
+            foreach ($productsVariants as $variant) {
+                $variant_item['var_id'] = $var_id += 1;
+                $variant_item['id'] = $variant->id;
+                $variant_item['text'] = $variant->name;
+                $variant_item['color'] = $variant->color;
+                $variant_item['size'] = $variant->size;
+                $variant_item['code'] = $variant->code;
+                $variant_item['gtin'] = $variant->gtin ?? '';
+                $variant_item['image'] = $variant->image ?: 'no-image.png';
+                $variant_item['price'] = $variant->price;
+                $variant_item['cost'] = $variant->cost;
+                $variant_item['wholesale'] = $variant->wholesale ?? 0;
+                $variant_item['min_price'] = $variant->min_price ?? 0;
+                $variant_item['product_id'] = $variant->product_id;
+                $item['ProductVariant'][] = $variant_item;
+            }
+        } else {
+            $item['is_variant'] = false;
+            $item['ProductVariant'] = [];
+        }
+
+        // Multi-Pack Selling: per-product selling packs (empty for products that
+        // don't use them). Variant products carry per-variant pack lists, so each
+        // row exposes its variant id + name for the form to group by.
+        $item['packs'] = [];
+        $packVariantNames = $Product->type == 'is_variant'
+            ? ProductVariant::where('product_id', $id)->whereNull('deleted_at')->pluck('name', 'id')
+            : collect();
+        foreach (ProductPack::where('product_id', $id)->whereNull('deleted_at')->orderBy('is_default', 'desc')->orderBy('id')->get() as $pack) {
+            $item['packs'][] = [
+                'id' => $pack->id,
+                'name' => $pack->name,
+                'multiplier' => (float) $pack->multiplier,
+                'price' => (float) $pack->price,
+                'is_active' => (bool) $pack->is_active,
+                'is_default' => (bool) $pack->is_default,
+                'product_variant_id' => $pack->product_variant_id,
+                'variant_name' => $pack->product_variant_id ? ($packVariantNames[$pack->product_variant_id] ?? null) : null,
+            ];
+        }
+
+        $item['is_imei'] = $Product->is_imei ? true : false;
+        $item['not_selling'] = $Product->not_selling ? true : false;
+        $item['is_featured'] = $Product->is_featured ? true : false;
+        $item['hide_from_online_store'] = $Product->hide_from_online_store ? true : false;
+        $item['is_returnable'] = $Product->is_returnable === null ? true : (bool) $Product->is_returnable;
+        $item['is_active'] = $Product->is_active ? true : false;
+
+        $item['is_classified'] = (bool) $Product->is_classified;
+        $item['is_preorder'] = (bool) $Product->is_preorder;
+        $item['preorder_always'] = (bool) $Product->preorder_always;
+        $item['preorder_available_date'] = $Product->preorder_available_date
+            ? $Product->preorder_available_date->format('Y-m-d') : '';
+        $item['preorder_limit'] = $Product->preorder_limit !== null ? $Product->preorder_limit : '';
+        $item['preorder_note'] = $Product->preorder_note ?? '';
+
+        // Pharmacy / Batch & Expiry payload (always present, defaults are safe for non-pharmacy products)
+        $item['is_batch_tracked'] = (bool) $Product->is_batch_tracked;
+        $item['shelf_life_days'] = $Product->shelf_life_days !== null ? (int) $Product->shelf_life_days : '';
+        $item['generic_name'] = $Product->generic_name ?? '';
+        $item['strength'] = $Product->strength ?? '';
+        $item['dosage_form'] = $Product->dosage_form ?? '';
+        $item['pack_size'] = $Product->pack_size ?? '';
+        $item['manufacturer'] = $Product->manufacturer ?? '';
+        $item['prescription_required'] = (bool) $Product->prescription_required;
+        $item['drug_schedule'] = $Product->drug_schedule ?? '';
+
+        $item['product_images'] = [];
+        if (Schema::hasTable('product_images')) {
+            $item['product_images'] = ProductImage::where('product_id', $id)
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->get()
+                ->map(function ($img) {
+                    return [
+                        'id' => $img->id,
+                        'image_path' => $img->image_path,
+                        'url' => asset('images/products/'.$img->image_path),
+                        'is_main' => (bool) $img->is_main,
+                        'sort_order' => (int) $img->sort_order,
+                    ];
+                })
+                ->values()
+                ->all();
+        }
+
+        $Product->loadMissing(['categories', 'subcategories']);
+
+        $pivotCatIds = $Product->categories->pluck('id')->map(fn ($v) => (int) $v)->values()->all();
+        $primaryCat = (int) ($Product->category_id ?? 0);
+        if ($pivotCatIds === [] && $primaryCat > 0) {
+            $item['assigned_category_ids'] = [$primaryCat];
+        } elseif ($primaryCat > 0) {
+            $item['assigned_category_ids'] = array_values(array_unique(array_merge(
+                [$primaryCat],
+                array_values(array_diff($pivotCatIds, [$primaryCat]))
+            )));
+        } else {
+            $item['assigned_category_ids'] = $pivotCatIds;
+        }
+
+        $pivotSubIds = $Product->subcategories->pluck('id')->map(fn ($v) => (int) $v)->values()->all();
+        $primarySub = (int) ($Product->sub_category_id ?? 0);
+        if ($pivotSubIds === [] && $primarySub > 0) {
+            $item['assigned_subcategory_ids'] = [$primarySub];
+        } elseif ($primarySub > 0) {
+            $item['assigned_subcategory_ids'] = array_values(array_unique(array_merge(
+                [$primarySub],
+                array_values(array_diff($pivotSubIds, [$primarySub]))
+            )));
+        } else {
+            $item['assigned_subcategory_ids'] = $pivotSubIds;
+        }
+
+        $data = $item;
+        $categories = Category::with(['sizeGuide' => fn ($query) => $query->where('status', true)->select('id', 'name')])
+            ->get(['id', 'name', 'size_guide_id']);
+        $all_subcategories = SubCategory::orderBy('name')->get(['id', 'name', 'category_id']);
+        $brands = Brand::where('deleted_at', null)->get(['id', 'name']);
+        $size_guides = \App\Models\SizeGuide::where('deleted_at', null)->where('status', 1)->orderBy('name')->get(['id', 'name']);
+
+        $product_units = Unit::where('id', $Product->unit_id)
+            ->orWhere('base_unit', $Product->unit_id)
+            ->where('deleted_at', null)
+            ->get();
+
+        $units = Unit::where('deleted_at', null)
+            ->where('base_unit', null)
+            ->get();
+
+        // Warehouses assigned to user (for default location selection UI)
+        $user_auth = auth()->user();
+        if ($user_auth->is_all_warehouses) {
+            $warehouses = Warehouse::whereNull('deleted_at')->get(['id', 'name']);
+            $allowedWarehouseIds = $warehouses->pluck('id')->toArray();
+        } else {
+            $allowedWarehouseIds = UserWarehouse::where('user_id', $user_auth->id)->pluck('warehouse_id')->toArray();
+            $warehouses = Warehouse::whereNull('deleted_at')->whereIn('id', $allowedWarehouseIds)->get(['id', 'name']);
+        }
+
+        $warehouse_locations = WarehouseLocation::whereNull('deleted_at')
+            ->whereIn('warehouse_id', $allowedWarehouseIds)
+            ->orderBy('code')
+            ->get(['id', 'warehouse_id', 'code', 'name', 'is_active']);
+
+        $product_warehouse_locations = ProductWarehouseLocation::where('product_id', $id)
+            ->whereIn('warehouse_id', $allowedWarehouseIds)
+            ->get(['warehouse_id', 'warehouse_location_id']);
+
+        $setting = Setting::whereNull('deleted_at')->first();
+        $show_product_gtin = (bool) ($setting->show_product_gtin ?? true);
+        $show_serial_tracking = (bool) ($setting->show_serial_tracking ?? false);
+        $enable_multi_pack_selling = (bool) ($setting->enable_multi_pack_selling ?? false);
+
+        return response()->json([
+            'product' => $data,
+            'categories' => $categories,
+            'all_subcategories' => $all_subcategories,
+            'brands' => $brands,
+            'size_guides' => $size_guides,
+            'units' => $units,
+            'units_sub' => $product_units,
+            'materiels' => $materiels,
+            'warehouses' => $warehouses,
+            'warehouse_locations' => $warehouse_locations,
+            'product_warehouse_locations' => $product_warehouse_locations,
+            'show_product_gtin' => $show_product_gtin,
+            'show_serial_tracking' => $show_serial_tracking,
+            'enable_multi_pack_selling' => $enable_multi_pack_selling,
+        ]);
+
+    }
+
+    public function import_single_products(Request $request)
+    {
+        return app(Products\ProductImportController::class)->import_single_products($request);
+    }
+
+    public function import_service_products(Request $request)
+    {
+        return app(Products\ProductImportController::class)->import_service_products($request);
+    }
+
+    public function import_variant_products(Request $request)
+    {
+        return app(Products\ProductImportController::class)->import_variant_products($request);
+    }
+
+    public function import_update_only(Request $request)
+    {
+        return app(Products\ProductImportController::class)->import_update_only($request);
+    }
+
+    public function count_stock_list(Request $request)
+    {
+        return app(Products\CountStockController::class)->count_stock_list($request);
+    }
+
+    public function store_count_stock(Request $request)
+    {
+        return app(Products\CountStockController::class)->store_count_stock($request);
+    }
+
+    public function download_count_stock(Request $request, $id)
+    {
+        return app(Products\CountStockController::class)->download_count_stock($request, $id);
+    }
+
+    public function get_products_materiels(request $request)
+    {
+        return app(Products\ProductLookupController::class)->get_products_materiels($request);
+    }
+
+    public function opening_stock_meta(Request $request)
+    {
+        return app(Products\OpeningStockController::class)->opening_stock_meta($request);
+    }
+
+    public function opening_stock_import_single(Request $request)
+    {
+        return app(Products\OpeningStockController::class)->opening_stock_import_single($request);
+    }
+
+    public function opening_stock_import_variants(Request $request)
+    {
+        return app(Products\OpeningStockController::class)->opening_stock_import_variants($request);
+    }
+
+    public function cleanNames()
+    {
+        $count = 0;
+
+        \App\Models\Product::where('name', 'REGEXP', '<|>')
+            ->chunkById(200, function ($products) use (&$count) {
+                foreach ($products as $p) {
+                    $old = $p->name;
+                    $p->name = str_replace(['<', '>'], ['‹', '›'], $old);
+                    $p->save();
+                    $count++;
+                }
+            });
+
+        return response()->json([
+            'success' => true,
+            'message' => "Cleaned {$count} products containing < or >.",
+        ]);
+    }
+
+    public function duplicate(Request $request, $id)
+    {
+        return app(Products\ProductDuplicateController::class)->duplicate($request, $id);
+    }
+}
