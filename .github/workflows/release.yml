@@ -82,8 +82,14 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           SRC=$(git rev-parse HEAD)
-          # Built files are committed here even if main ignores them.
+          # Source commit only (no build time), so a re-run on the same commit
+          # finds the same tree and adds nothing.
+          printf '%s\n' "$SRC" > RELEASE
+          # Built files are committed here even if main ignores them. The
+          # server needs no workflows or tests (and a GITHUB_TOKEN push that
+          # adds workflow files can be refused).
           git add -A -f public/js RELEASE
+          git rm -r -q --cached --ignore-unmatch .github tests
           TREE=$(git write-tree)
           if git fetch --quiet origin deploy 2>/dev/null; then
             PARENT=$(git rev-parse FETCH_HEAD)

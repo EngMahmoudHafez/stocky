@@ -55,7 +55,13 @@ if [ "$MODE" = "git" ]; then
     command -v git >/dev/null || die "git is not installed."
     branch="$(git rev-parse --abbrev-ref HEAD)"
     [ "$branch" = "deploy" ] || die "This checkout is on '$branch'. Switch it once to the deploy branch: git fetch origin deploy && git checkout -B deploy origin/deploy (see docs/DEPLOY.md)."
-    git diff --quiet && git diff --cached --quiet || die "There are local edits to tracked files on the server. Look at 'git status' first."
+    # The shop edits some tracked files through the UI (store images, module
+    # switches), so a dirty tree is normal here. git merge --ff-only below
+    # refuses by itself if an incoming change would overwrite one of them.
+    if ! git diff --quiet; then
+        warn "Files changed on the server (kept as they are):"
+        git diff --name-only | sed 's/^/   /' >&2
+    fi
 fi
 
 # ------------------------------------------------------------------ backup
@@ -73,7 +79,7 @@ if [ "$MODE" = "git" ]; then
     say "Pulling the deploy branch"
     before="$(git rev-parse HEAD)"
     run git fetch origin deploy
-    run git merge --ff-only FETCH_HEAD || { artisan up; die "The deploy branch could not fast-forward. Nothing was changed; the site is back up."; }
+    run git merge --ff-only FETCH_HEAD || { artisan up; die "The update could not be applied (see git's message above: usually a file changed on the server that the update also changes). Nothing was changed; the site is back up."; }
     after="$(git rev-parse HEAD)"
     echo "code: ${before:0:7} -> ${after:0:7}"
     if command -v composer >/dev/null; then
