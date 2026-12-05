@@ -16,7 +16,7 @@ class PaymentMethodsSeeder extends Seeder
     {
         $paymentMethods = [
             ['id' => 1, 'name' => 'Credit Card'],
-            ['id' => 2, 'name' => 'Cash'],
+            ['id' => 2, 'name' => 'Cash', 'is_cash' => true],
             ['id' => 3, 'name' => 'Check'],
             ['id' => 4, 'name' => 'TPE'],
             ['id' => 5, 'name' => 'Western Union'],
