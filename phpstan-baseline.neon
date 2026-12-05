@@ -1,1 +1,4249 @@
-parameters: {}
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Relation ''roles'' is not found in App\\Models\\User model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Console/Commands/CheckAssetValidationDue.php
+
+		-
+			message: '#^Method App\\Console\\Commands\\Migrate\:\:handle\(\) should return int but return statement is missing\.$#'
+			identifier: return.missing
+			count: 1
+			path: app/Console/Commands/Migrate.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 2
+			path: app/Console/Commands/SaaSProvisionTenant.php
+
+		-
+			message: '#^Relation ''organizer'' is not found in App\\Models\\Meeting model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Console/Commands/SendMeetingReminders.php
+
+		-
+			message: '#^Relation ''participants'' is not found in App\\Models\\Meeting model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Console/Commands/SendMeetingReminders.php
+
+		-
+			message: '#^Relation ''images'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Console/Commands/StoreImageVariantsCommand.php
+
+		-
+			message: '#^Relation ''variants'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Console/Commands/StoreImageVariantsCommand.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 1
+			path: app/Console/Commands/WooCommerceSync.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 1
+			path: app/Console/Kernel.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 1
+			path: app/Helpers/TenantDetect.php
+
+		-
+			message: '#^Relation ''lines'' is not found in App\\Models\\AccountingV2\\JournalEntry model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/AccountingV2/JournalEntriesController.php
+
+		-
+			message: '#^Called ''count'' on Laravel collection, but could have been retrieved as a query\.$#'
+			identifier: larastan.noUnnecessaryCollectionCall
+			count: 2
+			path: app/Http/Controllers/AccountingV2/ReportsController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\Adjustment model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/AdjustmentController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Adjustment model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/AdjustmentController.php
+
+		-
+			message: '#^Relation ''technician'' is not found in App\\Models\\ServiceJob model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Api/Portal/PortalAppointmentsController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\PortalClient model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Api/Portal/PortalAuthController.php
+
+		-
+			message: '#^Relation ''attachments'' is not found in App\\Models\\Contract model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Api/Portal/PortalContractsController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Api/Portal/PortalInvoicePdfController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Api/Portal/PortalInvoicePdfController.php
+
+		-
+			message: '#^Relation ''unitSale'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Api/Portal/PortalInvoicePdfController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Api/Portal/PortalInvoicesController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Api/Portal/PortalInvoicesController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Api/Portal/PortalInvoicesController.php
+
+		-
+			message: '#^Relation ''group'' is not found in App\\Models\\KnowledgeBaseArticle model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Api/Portal/PortalKnowledgeBaseController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Api/Portal/PortalQuotationsController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Api/Portal/PortalQuotationsController.php
+
+		-
+			message: '#^Relation ''products'' is not found in App\\Models\\Collection model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/Api/Store/CollectionController.php
+
+		-
+			message: '#^Relation ''subcategories'' is not found in App\\Models\\Category model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Api/Store/GuestOrderController.php
+
+		-
+			message: '#^Relation ''registrations'' is not found in App\\Models\\InviteCode model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Api/Store/InviteCodesController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\EcommerceClient model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Api/Store/PendingCustomersController.php
+
+		-
+			message: '#^Relation ''inviteCode'' is not found in App\\Models\\EcommerceClient model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Api/Store/PendingCustomersController.php
+
+		-
+			message: '#^Call to an undefined static method Illuminate\\Support\\Facades\\Auth\:\:User\(\)\.$#'
+			identifier: staticMethod.notFound
+			count: 2
+			path: app/Http/Controllers/AuthController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\ProductBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/BatchReportController.php
+
+		-
+			message: '#^Relation ''variant'' is not found in App\\Models\\ProductBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/BatchReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\ProductBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/BatchReportController.php
+
+		-
+			message: '#^Relation ''customer'' is not found in App\\Models\\Booking model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/BookingController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\Booking model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/BookingController.php
+
+		-
+			message: '#^Relation ''salesPerson'' is not found in App\\Models\\Booking model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/BookingController.php
+
+		-
+			message: '#^Relation ''tray'' is not found in App\\Models\\Booking model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/BookingController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\CashRegister model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/CashRegisterController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\CashRegister model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/CashRegisterController.php
+
+		-
+			message: '#^Relation ''sizeGuide'' is not found in App\\Models\\Category model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/CategorieController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/ClientController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/ClientController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\SaleReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/ClientController.php
+
+		-
+			message: '#^Relation ''sale'' is not found in App\\Models\\SaleReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/ClientController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/ClientController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/ClientController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\SaleReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/ClientController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\EcommerceClient model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/ClientsEcommerceController.php
+
+		-
+			message: '#^Relation ''commissionRules'' is not found in App\\Models\\CommissionProgram model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Commission/CommissionProgramController.php
+
+		-
+			message: '#^Relation ''saleCommissions'' is not found in App\\Models\\CommissionProgram model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Commission/CommissionProgramController.php
+
+		-
+			message: '#^Relation ''paymentMethod'' is not found in App\\Models\\CommissionReceipt model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Commission/CommissionReceiptController.php
+
+		-
+			message: '#^Relation ''saleCommissions'' is not found in App\\Models\\CommissionReceipt model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Commission/CommissionReceiptController.php
+
+		-
+			message: '#^Relation ''salesAgent'' is not found in App\\Models\\CommissionReceipt model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Commission/CommissionReceiptController.php
+
+		-
+			message: '#^Relation ''commissionProgram'' is not found in App\\Models\\SaleCommission model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Commission/CommissionReportController.php
+
+		-
+			message: '#^Relation ''commissionReceipt'' is not found in App\\Models\\SaleCommission model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Commission/CommissionReportController.php
+
+		-
+			message: '#^Relation ''commissionRule'' is not found in App\\Models\\SaleCommission model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Commission/CommissionReportController.php
+
+		-
+			message: '#^Relation ''sale'' is not found in App\\Models\\SaleCommission model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Commission/CommissionReportController.php
+
+		-
+			message: '#^Relation ''salesAgent'' is not found in App\\Models\\SaleCommission model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Commission/CommissionReportController.php
+
+		-
+			message: '#^Relation ''commissionProgram'' is not found in App\\Models\\CommissionRule model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/Commission/CommissionRuleController.php
+
+		-
+			message: '#^Relation ''salesAgent'' is not found in App\\Models\\CommissionRule model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/Commission/CommissionRuleController.php
+
+		-
+			message: '#^Relation ''saleCommissions'' is not found in App\\Models\\SalesAgent model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Commission/SalesAgentController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\SalesAgent model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Commission/SalesAgentController.php
+
+		-
+			message: '#^Relation ''attachments'' is not found in App\\Models\\Contract model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ContractController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Contract model\.$#'
+			identifier: larastan.relationExistence
+			count: 6
+			path: app/Http/Controllers/ContractController.php
+
+		-
+			message: '#^Relation ''comments'' is not found in App\\Models\\Contract model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ContractController.php
+
+		-
+			message: '#^Relation ''contractTasks'' is not found in App\\Models\\Contract model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ContractController.php
+
+		-
+			message: '#^Relation ''employee'' is not found in App\\Models\\Contract model\.$#'
+			identifier: larastan.relationExistence
+			count: 5
+			path: app/Http/Controllers/ContractController.php
+
+		-
+			message: '#^Relation ''notes'' is not found in App\\Models\\Contract model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ContractController.php
+
+		-
+			message: '#^Relation ''project'' is not found in App\\Models\\Contract model\.$#'
+			identifier: larastan.relationExistence
+			count: 6
+			path: app/Http/Controllers/ContractController.php
+
+		-
+			message: '#^Relation ''renewals'' is not found in App\\Models\\Contract model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ContractController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\ContractComment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ContractController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\ContractNote model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ContractController.php
+
+		-
+			message: '#^Relation ''customField'' is not found in App\\Models\\CustomFieldValue model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/CustomFieldController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\Damage model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/DamageController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Damage model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/DamageController.php
+
+		-
+			message: '#^Relation ''PurchaseReturn'' is not found in App\\Models\\PaymentPurchaseReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Relation ''SaleReturn'' is not found in App\\Models\\PaymentSaleReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Relation ''facture'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Relation ''payment_method'' is not found in App\\Models\\PaymentSale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\product_warehouse model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Relation ''productVariant'' is not found in App\\Models\\product_warehouse model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Relation ''purchase'' is not found in App\\Models\\PaymentPurchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Relation ''sale'' is not found in App\\Models\\PaymentSale model\.$#'
+			identifier: larastan.relationExistence
+			count: 6
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\product_warehouse model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/DashboardController.php
+
+		-
+			message: '#^Relation ''account'' is not found in App\\Models\\Deposit model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/DepositsController.php
+
+		-
+			message: '#^Relation ''deposit_category'' is not found in App\\Models\\Deposit model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/DepositsController.php
+
+		-
+			message: '#^Relation ''folder'' is not found in App\\Models\\Document model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/DocumentArchiveController.php
+
+		-
+			message: '#^Relation ''versions'' is not found in App\\Models\\Document model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/DocumentArchiveController.php
+
+		-
+			message: '#^Relation ''account'' is not found in App\\Models\\Expense model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ExpensesController.php
+
+		-
+			message: '#^Relation ''expense_category'' is not found in App\\Models\\Expense model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ExpensesController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Expense model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ExpensesController.php
+
+		-
+			message: '#^Undefined variable\: \$Sales$#'
+			identifier: variable.undefined
+			count: 1
+			path: app/Http/Controllers/ExpensesController.php
+
+		-
+			message: '#^Relation ''driver'' is not found in App\\Models\\VehicleAssignment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/FleetAssignmentController.php
+
+		-
+			message: '#^Relation ''vehicle'' is not found in App\\Models\\VehicleAssignment model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/FleetAssignmentController.php
+
+		-
+			message: '#^Relation ''driver'' is not found in App\\Models\\VehicleFuelLog model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/FleetFuelLogController.php
+
+		-
+			message: '#^Relation ''vehicle'' is not found in App\\Models\\VehicleFuelLog model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/FleetFuelLogController.php
+
+		-
+			message: '#^Relation ''vehicle'' is not found in App\\Models\\VehicleMaintenance model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/FleetMaintenanceController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Vehicle model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/FleetReportController.php
+
+		-
+			message: '#^Relation ''driver'' is not found in App\\Models\\Vehicle model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/FleetVehicleController.php
+
+		-
+			message: '#^Relation ''vehicle'' is not found in App\\Models\\VehicleMaintenance model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/FleetVehicleController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Vehicle model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/FleetVehicleController.php
+
+		-
+			message: '#^Relation ''bed'' is not found in App\\Models\\Admission model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalAdmissionController.php
+
+		-
+			message: '#^Relation ''doctor'' is not found in App\\Models\\Admission model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalAdmissionController.php
+
+		-
+			message: '#^Relation ''patient'' is not found in App\\Models\\Admission model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/HospitalAdmissionController.php
+
+		-
+			message: '#^Relation ''ward'' is not found in App\\Models\\Admission model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalAdmissionController.php
+
+		-
+			message: '#^Relation ''department'' is not found in App\\Models\\Appointment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalAppointmentController.php
+
+		-
+			message: '#^Relation ''doctor'' is not found in App\\Models\\Appointment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalAppointmentController.php
+
+		-
+			message: '#^Relation ''patient'' is not found in App\\Models\\Appointment model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/HospitalAppointmentController.php
+
+		-
+			message: '#^Relation ''bed'' is not found in App\\Models\\Admission model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalBillingController.php
+
+		-
+			message: '#^Relation ''doctor'' is not found in App\\Models\\PatientVisit model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalBillingController.php
+
+		-
+			message: '#^Relation ''invoice'' is not found in App\\Models\\HospitalPayment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalBillingController.php
+
+		-
+			message: '#^Relation ''items'' is not found in App\\Models\\HospitalInvoice model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalBillingController.php
+
+		-
+			message: '#^Relation ''items'' is not found in App\\Models\\LabOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalBillingController.php
+
+		-
+			message: '#^Relation ''items'' is not found in App\\Models\\Prescription model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalBillingController.php
+
+		-
+			message: '#^Relation ''patient'' is not found in App\\Models\\HospitalInvoice model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/HospitalBillingController.php
+
+		-
+			message: '#^Relation ''patient'' is not found in App\\Models\\HospitalPayment model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/HospitalBillingController.php
+
+		-
+			message: '#^Relation ''payments'' is not found in App\\Models\\HospitalInvoice model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalBillingController.php
+
+		-
+			message: '#^Relation ''ward'' is not found in App\\Models\\Admission model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalBillingController.php
+
+		-
+			message: '#^Relation ''doctor'' is not found in App\\Models\\Appointment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalDashboardController.php
+
+		-
+			message: '#^Relation ''patient'' is not found in App\\Models\\Appointment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalDashboardController.php
+
+		-
+			message: '#^Relation ''ward'' is not found in App\\Models\\HospitalBed model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalDashboardController.php
+
+		-
+			message: '#^Relation ''department'' is not found in App\\Models\\Doctor model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/HospitalDoctorController.php
+
+		-
+			message: '#^Relation ''patient'' is not found in App\\Models\\Appointment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalDoctorController.php
+
+		-
+			message: '#^Relation ''doctor'' is not found in App\\Models\\LabOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/HospitalLabController.php
+
+		-
+			message: '#^Relation ''items'' is not found in App\\Models\\LabOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/HospitalLabController.php
+
+		-
+			message: '#^Relation ''patient'' is not found in App\\Models\\LabOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/HospitalLabController.php
+
+		-
+			message: '#^Relation ''bed'' is not found in App\\Models\\Admission model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/HospitalPatientController.php
+
+		-
+			message: '#^Relation ''doctor'' is not found in App\\Models\\Admission model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/HospitalPatientController.php
+
+		-
+			message: '#^Relation ''doctor'' is not found in App\\Models\\Appointment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalPatientController.php
+
+		-
+			message: '#^Relation ''doctor'' is not found in App\\Models\\PatientVisit model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalPatientController.php
+
+		-
+			message: '#^Relation ''doctor'' is not found in App\\Models\\Prescription model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalPatientController.php
+
+		-
+			message: '#^Relation ''items'' is not found in App\\Models\\LabOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalPatientController.php
+
+		-
+			message: '#^Relation ''items'' is not found in App\\Models\\Prescription model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalPatientController.php
+
+		-
+			message: '#^Relation ''ward'' is not found in App\\Models\\Admission model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/HospitalPatientController.php
+
+		-
+			message: '#^Relation ''department'' is not found in App\\Models\\Doctor model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalReportController.php
+
+		-
+			message: '#^Relation ''department'' is not found in App\\Models\\HospitalWard model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalReportController.php
+
+		-
+			message: '#^Relation ''department'' is not found in App\\Models\\PatientVisit model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/HospitalVisitController.php
+
+		-
+			message: '#^Relation ''doctor'' is not found in App\\Models\\Appointment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalVisitController.php
+
+		-
+			message: '#^Relation ''doctor'' is not found in App\\Models\\PatientVisit model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/HospitalVisitController.php
+
+		-
+			message: '#^Relation ''patient'' is not found in App\\Models\\Appointment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalVisitController.php
+
+		-
+			message: '#^Relation ''patient'' is not found in App\\Models\\PatientVisit model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/HospitalVisitController.php
+
+		-
+			message: '#^Relation ''prescriptions'' is not found in App\\Models\\PatientVisit model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalVisitController.php
+
+		-
+			message: '#^Relation ''department'' is not found in App\\Models\\HospitalWard model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/HospitalWardController.php
+
+		-
+			message: '#^Relation ''patient'' is not found in App\\Models\\Admission model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/HospitalWardController.php
+
+		-
+			message: '#^Relation ''assignedUser'' is not found in App\\Models\\KitchenOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/KitchenOrderController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\KitchenOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 5
+			path: app/Http/Controllers/KitchenOrderController.php
+
+		-
+			message: '#^Relation ''dispatchedWarehouse'' is not found in App\\Models\\KitchenOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/KitchenOrderController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\SaleDetail model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/KitchenOrderController.php
+
+		-
+			message: '#^Relation ''sentBy'' is not found in App\\Models\\KitchenOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/KitchenOrderController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\KitchenOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/KitchenOrderController.php
+
+		-
+			message: '#^Relation ''feedbacks'' is not found in App\\Models\\KnowledgeBaseArticle model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/KnowledgeBaseArticleController.php
+
+		-
+			message: '#^Relation ''group'' is not found in App\\Models\\KnowledgeBaseArticle model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/KnowledgeBaseArticleController.php
+
+		-
+			message: '#^Relation ''articles'' is not found in App\\Models\\KnowledgeBaseArticleGroup model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/KnowledgeBaseArticleGroupController.php
+
+		-
+			message: '#^Relation ''segment'' is not found in App\\Models\\MarketingCampaign model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MarketingController.php
+
+		-
+			message: '#^Relation ''template'' is not found in App\\Models\\MarketingCampaign model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MarketingController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\MarketingActivityLog model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MarketingController.php
+
+		-
+			message: '#^Relation ''attachments'' is not found in App\\Models\\Meeting model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MeetingController.php
+
+		-
+			message: '#^Relation ''logs'' is not found in App\\Models\\Meeting model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MeetingController.php
+
+		-
+			message: '#^Relation ''meeting'' is not found in App\\Models\\MeetingParticipant model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MeetingController.php
+
+		-
+			message: '#^Relation ''notes'' is not found in App\\Models\\Meeting model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MeetingController.php
+
+		-
+			message: '#^Relation ''organizer'' is not found in App\\Models\\Meeting model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/MeetingController.php
+
+		-
+			message: '#^Relation ''participants'' is not found in App\\Models\\Meeting model\.$#'
+			identifier: larastan.relationExistence
+			count: 5
+			path: app/Http/Controllers/MeetingController.php
+
+		-
+			message: '#^Relation ''lines'' is not found in App\\Models\\MrpBom model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/MrpBomController.php
+
+		-
+			message: '#^Relation ''operations'' is not found in App\\Models\\MrpBom model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/MrpBomController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\MrpWorkCenter model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MrpBomController.php
+
+		-
+			message: '#^Relation ''materials'' is not found in App\\Models\\MrpProductionOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MrpPlanningController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\MrpProductionOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MrpPlanningController.php
+
+		-
+			message: '#^Relation ''run'' is not found in App\\Models\\MrpPlanningSuggestion model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MrpPlanningController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\MrpPlanningRun model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MrpPlanningController.php
+
+		-
+			message: '#^Relation ''bom'' is not found in App\\Models\\MrpProductionOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MrpProductionController.php
+
+		-
+			message: '#^Relation ''employee'' is not found in App\\Models\\MrpWorkOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MrpProductionController.php
+
+		-
+			message: '#^Relation ''lines'' is not found in App\\Models\\MrpQualityCheck model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MrpProductionController.php
+
+		-
+			message: '#^Relation ''materials'' is not found in App\\Models\\MrpProductionOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/MrpProductionController.php
+
+		-
+			message: '#^Relation ''order'' is not found in App\\Models\\MrpWorkOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/MrpProductionController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\MrpProductionOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MrpProductionController.php
+
+		-
+			message: '#^Relation ''qualityChecks'' is not found in App\\Models\\MrpProductionOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MrpProductionController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\MrpProductionOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MrpProductionController.php
+
+		-
+			message: '#^Relation ''workCenter'' is not found in App\\Models\\MrpWorkOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MrpProductionController.php
+
+		-
+			message: '#^Relation ''workOrders'' is not found in App\\Models\\MrpProductionOrder model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/MrpProductionController.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 5
+			path: app/Http/Controllers/PaymentPurchaseReturnsController.php
+
+		-
+			message: '#^Instantiated class App\\Mail\\PaymentReturn not found\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Http/Controllers/PaymentPurchaseReturnsController.php
+
+		-
+			message: '#^Relation ''PurchaseReturn'' is not found in App\\Models\\PaymentPurchaseReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 8
+			path: app/Http/Controllers/PaymentPurchaseReturnsController.php
+
+		-
+			message: '#^Relation ''account'' is not found in App\\Models\\PaymentPurchaseReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PaymentPurchaseReturnsController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\PaymentPurchaseReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PaymentPurchaseReturnsController.php
+
+		-
+			message: '#^Undefined variable\: \$default_sms_gateway$#'
+			identifier: variable.undefined
+			count: 2
+			path: app/Http/Controllers/PaymentPurchaseReturnsController.php
+
+		-
+			message: '#^Undefined variable\: \$message_text$#'
+			identifier: variable.undefined
+			count: 2
+			path: app/Http/Controllers/PaymentPurchaseReturnsController.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 8
+			path: app/Http/Controllers/PaymentPurchasesController.php
+
+		-
+			message: '#^Relation ''account'' is not found in App\\Models\\PaymentPurchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PaymentPurchasesController.php
+
+		-
+			message: '#^Relation ''purchase'' is not found in App\\Models\\PaymentPurchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 7
+			path: app/Http/Controllers/PaymentPurchasesController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\PaymentPurchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PaymentPurchasesController.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 5
+			path: app/Http/Controllers/PaymentSaleReturnsController.php
+
+		-
+			message: '#^Instantiated class App\\Mail\\PaymentReturn not found\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Http/Controllers/PaymentSaleReturnsController.php
+
+		-
+			message: '#^Relation ''SaleReturn'' is not found in App\\Models\\PaymentSaleReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 8
+			path: app/Http/Controllers/PaymentSaleReturnsController.php
+
+		-
+			message: '#^Relation ''account'' is not found in App\\Models\\PaymentSaleReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PaymentSaleReturnsController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\PaymentSaleReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PaymentSaleReturnsController.php
+
+		-
+			message: '#^Undefined variable\: \$default_sms_gateway$#'
+			identifier: variable.undefined
+			count: 2
+			path: app/Http/Controllers/PaymentSaleReturnsController.php
+
+		-
+			message: '#^Undefined variable\: \$message_text$#'
+			identifier: variable.undefined
+			count: 2
+			path: app/Http/Controllers/PaymentSaleReturnsController.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 8
+			path: app/Http/Controllers/PaymentSalesController.php
+
+		-
+			message: '#^Relation ''account'' is not found in App\\Models\\PaymentSale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PaymentSalesController.php
+
+		-
+			message: '#^Relation ''sale'' is not found in App\\Models\\PaymentSale model\.$#'
+			identifier: larastan.relationExistence
+			count: 7
+			path: app/Http/Controllers/PaymentSalesController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\PaymentSale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PaymentSalesController.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 3
+			path: app/Http/Controllers/Payment_gateway_SettingsController.php
+
+		-
+			message: '#^Relation ''permissions'' is not found in App\\Models\\Role model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/PermissionsController.php
+
+		-
+			message: '#^Variable \$data might not be defined\.$#'
+			identifier: variable.undefined
+			count: 2
+			path: app/Http/Controllers/PermissionsController.php
+
+		-
+			message: '#^Anonymous function has an unused use \$promotionDiscount\.$#'
+			identifier: closure.unusedUse
+			count: 1
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Anonymous function has an unused use \$request\.$#'
+			identifier: closure.unusedUse
+			count: 1
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Call to static method where\(\) on an unknown class App\\Http\\Controllers\\sms_gateway\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 8
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Relation ''Client'' is not found in App\\Models\\Setting model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\DraftSale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 5
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\product_warehouse model\.$#'
+			identifier: larastan.relationExistence
+			count: 8
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Relation ''productVariant'' is not found in App\\Models\\product_warehouse model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Relation ''saleDetails'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Relation ''unitSale'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\DraftSale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\DraftSale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Variable \$customerStripeId might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Variable \$details might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Variable \$orderDetails might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Variable \$productsVariants in empty\(\) always exists and is not falsy\.$#'
+			identifier: empty.variable
+			count: 1
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Variable \$productsVariants in isset\(\) always exists and is not nullable\.$#'
+			identifier: isset.variable
+			count: 1
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Variable \$stripeChargeId might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: app/Http/Controllers/PosController.php
+
+		-
+			message: '#^Relation ''brand'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PosLookupController.php
+
+		-
+			message: '#^Relation ''category'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PosLookupController.php
+
+		-
+			message: '#^Relation ''unitSale'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/PosLookupController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\ProductBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/ProductBatchController.php
+
+		-
+			message: '#^Relation ''variant'' is not found in App\\Models\\ProductBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProductBatchController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\ProductBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProductBatchController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\ProductVariant model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/ProductToolsController.php
+
+		-
+			message: '#^Relation ''category'' is not found in App\\Models\\CountStock model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Products/CountStockController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\CountStock model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Products/CountStockController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\CountStock model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Products/CountStockController.php
+
+		-
+			message: '#^Relation ''images'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Products/ProductDuplicateController.php
+
+		-
+			message: '#^Relation ''variants'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Products/ProductDuplicateController.php
+
+		-
+			message: '#^Variable \$newImage in empty\(\) always exists and is not falsy\.$#'
+			identifier: empty.variable
+			count: 1
+			path: app/Http/Controllers/Products/ProductDuplicateController.php
+
+		-
+			message: '#^Relation ''categories'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Products/ProductLookupController.php
+
+		-
+			message: '#^Relation ''category'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Products/ProductLookupController.php
+
+		-
+			message: '#^Relation ''images'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Products/ProductLookupController.php
+
+		-
+			message: '#^Relation ''location'' is not found in App\\Models\\ProductWarehouseLocation model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Products/ProductLookupController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\CombinedProduct model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Products/ProductLookupController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\product_warehouse model\.$#'
+			identifier: larastan.relationExistence
+			count: 5
+			path: app/Http/Controllers/Products/ProductLookupController.php
+
+		-
+			message: '#^Relation ''productVariant'' is not found in App\\Models\\product_warehouse model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Products/ProductLookupController.php
+
+		-
+			message: '#^Relation ''sizeGuide'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Products/ProductLookupController.php
+
+		-
+			message: '#^Relation ''subCategory'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Products/ProductLookupController.php
+
+		-
+			message: '#^Relation ''subcategories'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Products/ProductLookupController.php
+
+		-
+			message: '#^Relation ''unit'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Products/ProductLookupController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\product_warehouse model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Products/ProductLookupController.php
+
+		-
+			message: '#^Array has 2 duplicate keys with value ''sub_category_id'' \(''sub_category_id'', ''sub_category_id''\)\.$#'
+			identifier: array.duplicateKey
+			count: 1
+			path: app/Http/Controllers/ProductsController.php
+
+		-
+			message: '#^Relation ''brand'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProductsController.php
+
+		-
+			message: '#^Relation ''categories'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProductsController.php
+
+		-
+			message: '#^Relation ''category'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProductsController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\CombinedProduct model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProductsController.php
+
+		-
+			message: '#^Relation ''sizeGuide'' is not found in App\\Models\\Category model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/ProductsController.php
+
+		-
+			message: '#^Relation ''subCategory'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProductsController.php
+
+		-
+			message: '#^Relation ''unit'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProductsController.php
+
+		-
+			message: '#^Variable \$old_variants_id might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: app/Http/Controllers/ProductsController.php
+
+		-
+			message: '#^Variable \$pwlRows in empty\(\) always exists and is not falsy\.$#'
+			identifier: empty.variable
+			count: 1
+			path: app/Http/Controllers/ProductsController.php
+
+		-
+			message: '#^Method App\\Http\\Controllers\\ProjectController\:\:show\(\) should return Illuminate\\Http\\Response but return statement is missing\.$#'
+			identifier: return.missing
+			count: 1
+			path: app/Http/Controllers/ProjectController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Project model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProjectController.php
+
+		-
+			message: '#^Relation ''company'' is not found in App\\Models\\Project model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProjectController.php
+
+		-
+			message: '#^Relation ''project'' is not found in App\\Models\\ProjectMilestone model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProjectMilestoneController.php
+
+		-
+			message: '#^Relation ''employee'' is not found in App\\Models\\ProjectTimeLog model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProjectTimeLogController.php
+
+		-
+			message: '#^Relation ''project'' is not found in App\\Models\\ProjectTimeLog model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProjectTimeLogController.php
+
+		-
+			message: '#^Relation ''task'' is not found in App\\Models\\ProjectTimeLog model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProjectTimeLogController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Project model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/ProjectWorkspaceController.php
+
+		-
+			message: '#^Relation ''project'' is not found in App\\Models\\ProjectMilestone model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/ProjectWorkspaceController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\PromotionUsage model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/PromotionsController.php
+
+		-
+			message: '#^Relation ''products'' is not found in App\\Models\\Promotion model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/PromotionsController.php
+
+		-
+			message: '#^Relation ''promotion'' is not found in App\\Models\\PromotionUsage model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/PromotionsController.php
+
+		-
+			message: '#^Relation ''sale'' is not found in App\\Models\\PromotionUsage model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/PromotionsController.php
+
+		-
+			message: '#^Relation ''warehouses'' is not found in App\\Models\\Promotion model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/PromotionsController.php
+
+		-
+			message: '#^Relation ''provider'' is not found in App\\Models\\Purchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProvidersController.php
+
+		-
+			message: '#^Relation ''provider'' is not found in App\\Models\\PurchaseReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProvidersController.php
+
+		-
+			message: '#^Relation ''purchase'' is not found in App\\Models\\PurchaseReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProvidersController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Purchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProvidersController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\PurchaseReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ProvidersController.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 8
+			path: app/Http/Controllers/PurchasesController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\Purchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 7
+			path: app/Http/Controllers/PurchasesController.php
+
+		-
+			message: '#^Relation ''facture'' is not found in App\\Models\\Purchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchasesController.php
+
+		-
+			message: '#^Relation ''payment_method'' is not found in App\\Models\\PaymentPurchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchasesController.php
+
+		-
+			message: '#^Relation ''provider'' is not found in App\\Models\\Purchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/PurchasesController.php
+
+		-
+			message: '#^Relation ''purchase'' is not found in App\\Models\\PaymentPurchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchasesController.php
+
+		-
+			message: '#^Relation ''unitPurchase'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 6
+			path: app/Http/Controllers/PurchasesController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Purchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchasesController.php
+
+		-
+			message: '#^Variable \$orderDetails might not be defined\.$#'
+			identifier: variable.undefined
+			count: 2
+			path: app/Http/Controllers/PurchasesController.php
+
+		-
+			message: '#^Relation ''PurchaseReturn'' is not found in App\\Models\\PaymentPurchaseReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchasesReturnController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\Purchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchasesReturnController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\PurchaseReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/PurchasesReturnController.php
+
+		-
+			message: '#^Relation ''facture'' is not found in App\\Models\\PurchaseReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchasesReturnController.php
+
+		-
+			message: '#^Relation ''payment_method'' is not found in App\\Models\\PaymentPurchaseReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchasesReturnController.php
+
+		-
+			message: '#^Relation ''provider'' is not found in App\\Models\\PurchaseReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchasesReturnController.php
+
+		-
+			message: '#^Relation ''purchase'' is not found in App\\Models\\PurchaseReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/PurchasesReturnController.php
+
+		-
+			message: '#^Relation ''unitPurchase'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/PurchasesReturnController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\PurchaseReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/PurchasesReturnController.php
+
+		-
+			message: '#^Call to static method Configure\(\) on an unknown class QuickBooksOnline\\API\\DataService\\DataService\.$#'
+			identifier: class.notFound
+			count: 2
+			path: app/Http/Controllers/QuickBooksController.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 8
+			path: app/Http/Controllers/QuotationsController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/QuotationsController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/QuotationsController.php
+
+		-
+			message: '#^Relation ''unitSale'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/QuotationsController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/QuotationsController.php
+
+		-
+			message: '#^Relation ''category'' is not found in App\\Models\\Property model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/RealEstateController.php
+
+		-
+			message: '#^Relation ''properties'' is not found in App\\Models\\PropertyCategory model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/RealEstateController.php
+
+		-
+			message: '#^Relation ''property'' is not found in App\\Models\\PropertyInquiry model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/RealEstateController.php
+
+		-
+			message: '#^Relation ''category'' is not found in App\\Models\\Property model\.$#'
+			identifier: larastan.relationExistence
+			count: 7
+			path: app/Http/Controllers/RealEstateStoreController.php
+
+		-
+			message: '#^Relation ''properties'' is not found in App\\Models\\PropertyCategory model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/RealEstateStoreController.php
+
+		-
+			message: '#^Relation ''application'' is not found in App\\Models\\RecruitInterview model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/RecruitController.php
+
+		-
+			message: '#^Relation ''applications'' is not found in App\\Models\\RecruitCandidate model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/RecruitController.php
+
+		-
+			message: '#^Relation ''applications'' is not found in App\\Models\\RecruitJob model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/RecruitController.php
+
+		-
+			message: '#^Relation ''candidate'' is not found in App\\Models\\RecruitApplication model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/RecruitController.php
+
+		-
+			message: '#^Relation ''category'' is not found in App\\Models\\RecruitJob model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/RecruitController.php
+
+		-
+			message: '#^Relation ''job'' is not found in App\\Models\\RecruitApplication model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/RecruitController.php
+
+		-
+			message: '#^Relation ''jobs'' is not found in App\\Models\\RecruitJobCategory model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/RecruitController.php
+
+		-
+			message: '#^Called ''count'' on Laravel collection, but could have been retrieved as a query\.$#'
+			identifier: larastan.noUnnecessaryCollectionCall
+			count: 1
+			path: app/Http/Controllers/Reports/CustomerReportController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/CustomerReportController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/CustomerReportController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\SaleReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/CustomerReportController.php
+
+		-
+			message: '#^Relation ''sale'' is not found in App\\Models\\SaleReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/CustomerReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/CustomerReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/CustomerReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\SaleReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/CustomerReportController.php
+
+		-
+			message: '#^Relation ''PurchaseReturn'' is not found in App\\Models\\PaymentPurchaseReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 6
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''SaleReturn'' is not found in App\\Models\\PaymentSaleReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 6
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''account'' is not found in App\\Models\\PaymentOpeningBalance model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''account'' is not found in App\\Models\\PaymentPurchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''account'' is not found in App\\Models\\PaymentPurchaseReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''account'' is not found in App\\Models\\PaymentSale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''account'' is not found in App\\Models\\PaymentSaleReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''account'' is not found in App\\Models\\ProviderPaymentOpeningBalance model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\PaymentOpeningBalance model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''deposit_categories'' is not found in App\\Models\\Deposit model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''expense_category'' is not found in App\\Models\\Expense model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''payment_method'' is not found in App\\Models\\PaymentOpeningBalance model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''payment_method'' is not found in App\\Models\\PaymentPurchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''payment_method'' is not found in App\\Models\\PaymentPurchaseReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''payment_method'' is not found in App\\Models\\PaymentSale model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''payment_method'' is not found in App\\Models\\PaymentSaleReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''payment_method'' is not found in App\\Models\\ProviderPaymentOpeningBalance model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''provider'' is not found in App\\Models\\ProviderPaymentOpeningBalance model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''purchase'' is not found in App\\Models\\PaymentPurchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 6
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''sale'' is not found in App\\Models\\PaymentSale model\.$#'
+			identifier: larastan.relationExistence
+			count: 6
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\PaymentOpeningBalance model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\PaymentPurchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\PaymentPurchaseReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\PaymentSale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\PaymentSaleReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\ProviderPaymentOpeningBalance model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/FinanceReportController.php
+
+		-
+			message: '#^Relation ''PurchaseReturn'' is not found in App\\Models\\PurchaseReturnDetails model\.$#'
+			identifier: larastan.relationExistence
+			count: 7
+			path: app/Http/Controllers/Reports/ProductReportController.php
+
+		-
+			message: '#^Relation ''SaleReturn'' is not found in App\\Models\\SaleReturnDetails model\.$#'
+			identifier: larastan.relationExistence
+			count: 7
+			path: app/Http/Controllers/Reports/ProductReportController.php
+
+		-
+			message: '#^Relation ''adjustment'' is not found in App\\Models\\AdjustmentDetail model\.$#'
+			identifier: larastan.relationExistence
+			count: 9
+			path: app/Http/Controllers/Reports/ProductReportController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\AdjustmentDetail model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/ProductReportController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\PurchaseDetail model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Reports/ProductReportController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\PurchaseReturnDetails model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/ProductReportController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\QuotationDetail model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/ProductReportController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\SaleDetail model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/Reports/ProductReportController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\SaleReturnDetails model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/ProductReportController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\TransferDetail model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/ProductReportController.php
+
+		-
+			message: '#^Relation ''purchase'' is not found in App\\Models\\PurchaseDetail model\.$#'
+			identifier: larastan.relationExistence
+			count: 16
+			path: app/Http/Controllers/Reports/ProductReportController.php
+
+		-
+			message: '#^Relation ''quotation'' is not found in App\\Models\\QuotationDetail model\.$#'
+			identifier: larastan.relationExistence
+			count: 7
+			path: app/Http/Controllers/Reports/ProductReportController.php
+
+		-
+			message: '#^Relation ''sale'' is not found in App\\Models\\SaleDetail model\.$#'
+			identifier: larastan.relationExistence
+			count: 42
+			path: app/Http/Controllers/Reports/ProductReportController.php
+
+		-
+			message: '#^Relation ''transfer'' is not found in App\\Models\\TransferDetail model\.$#'
+			identifier: larastan.relationExistence
+			count: 7
+			path: app/Http/Controllers/Reports/ProductReportController.php
+
+		-
+			message: '#^Relation ''unitPurchase'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/Reports/ProductReportController.php
+
+		-
+			message: '#^Relation ''unitSale'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 5
+			path: app/Http/Controllers/Reports/ProductReportController.php
+
+		-
+			message: '#^Relation ''variant'' is not found in App\\Models\\SaleDetail model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/ProductReportController.php
+
+		-
+			message: '#^Relation ''facture'' is not found in App\\Models\\Purchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/PurchaseReportController.php
+
+		-
+			message: '#^Relation ''provider'' is not found in App\\Models\\Purchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Reports/PurchaseReportController.php
+
+		-
+			message: '#^Relation ''provider'' is not found in App\\Models\\PurchaseReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/PurchaseReportController.php
+
+		-
+			message: '#^Relation ''purchase'' is not found in App\\Models\\PurchaseReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/PurchaseReportController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\Purchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/PurchaseReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Purchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Reports/PurchaseReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\PurchaseReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/PurchaseReportController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Reports/SalesReportController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\SaleDetail model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/SalesReportController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/SalesReportController.php
+
+		-
+			message: '#^Relation ''facture'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Reports/SalesReportController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\SaleDetail model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/SalesReportController.php
+
+		-
+			message: '#^Relation ''sale'' is not found in App\\Models\\SaleDetail model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/Reports/SalesReportController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/SalesReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/SalesReportController.php
+
+		-
+			message: '#^Variable \$data might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: app/Http/Controllers/Reports/SalesReportController.php
+
+		-
+			message: '#^Called ''count'' on Laravel collection, but could have been retrieved as a query\.$#'
+			identifier: larastan.noUnnecessaryCollectionCall
+			count: 1
+			path: app/Http/Controllers/Reports/StockReportController.php
+
+		-
+			message: '#^Relation ''brand'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/StockReportController.php
+
+		-
+			message: '#^Relation ''category'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Reports/StockReportController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\ProductBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Reports/StockReportController.php
+
+		-
+			message: '#^Relation ''unit'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/Reports/StockReportController.php
+
+		-
+			message: '#^Relation ''variant'' is not found in App\\Models\\ProductBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/StockReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\ProductBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/StockReportController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\SaleReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''from_warehouse'' is not found in App\\Models\\Transfer model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''provider'' is not found in App\\Models\\Purchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''provider'' is not found in App\\Models\\PurchaseReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''to_warehouse'' is not found in App\\Models\\Transfer model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\Adjustment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\Purchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\PurchaseReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\SaleReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\Transfer model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Adjustment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Purchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\PurchaseReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\SaleReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/UserReportController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/WarehouseReportController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/WarehouseReportController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\SaleReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/WarehouseReportController.php
+
+		-
+			message: '#^Relation ''expense_category'' is not found in App\\Models\\Expense model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/WarehouseReportController.php
+
+		-
+			message: '#^Relation ''provider'' is not found in App\\Models\\Purchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/WarehouseReportController.php
+
+		-
+			message: '#^Relation ''provider'' is not found in App\\Models\\PurchaseReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/WarehouseReportController.php
+
+		-
+			message: '#^Relation ''purchase'' is not found in App\\Models\\PurchaseReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/WarehouseReportController.php
+
+		-
+			message: '#^Relation ''sale'' is not found in App\\Models\\SaleReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/WarehouseReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Expense model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/WarehouseReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Purchase model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/WarehouseReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\PurchaseReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/WarehouseReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/WarehouseReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/WarehouseReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\SaleReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/Reports/WarehouseReportController.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 2
+			path: app/Http/Controllers/SaaS/AccountantController.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 10
+			path: app/Http/Controllers/SaaS/RegisterController.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 15
+			path: app/Http/Controllers/SaaS/SuperAdminController.php
+
+		-
+			message: '#^Relation ''plan'' is not found in App\\Models\\SaaS\\Subscription model\.$#'
+			identifier: larastan.relationExistence
+			count: 9
+			path: app/Http/Controllers/SaaS/SuperAdminController.php
+
+		-
+			message: '#^Relation ''plan'' is not found in App\\Models\\SaaS\\Tenant model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/SaaS/SuperAdminController.php
+
+		-
+			message: '#^Relation ''subscriptions'' is not found in App\\Models\\SaaS\\Tenant model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SaaS/SuperAdminController.php
+
+		-
+			message: '#^Relation ''tenant'' is not found in App\\Models\\SaaS\\Subscription model\.$#'
+			identifier: larastan.relationExistence
+			count: 7
+			path: app/Http/Controllers/SaaS/SuperAdminController.php
+
+		-
+			message: '#^Relation ''tenants'' is not found in App\\Models\\SaaS\\Accountant model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SaaS/SuperAdminController.php
+
+		-
+			message: '#^Relation ''tenants'' is not found in App\\Models\\SaaS\\Plan model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SaaS/SuperAdminController.php
+
+		-
+			message: '#^Call to an undefined static method App\\Models\\Sale\:\:withTrashed\(\)\.$#'
+			identifier: staticMethod.notFound
+			count: 2
+			path: app/Http/Controllers/SalesController.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 19
+			path: app/Http/Controllers/SalesController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 7
+			path: app/Http/Controllers/SalesController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Subscription model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SalesController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\Quotation model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SalesController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 10
+			path: app/Http/Controllers/SalesController.php
+
+		-
+			message: '#^Relation ''facture'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SalesController.php
+
+		-
+			message: '#^Relation ''payment_method'' is not found in App\\Models\\PaymentSale model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/SalesController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\ProductVariant model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SalesController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\SaleReturnDetails model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SalesController.php
+
+		-
+			message: '#^Relation ''promotion'' is not found in App\\Models\\PromotionUsage model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SalesController.php
+
+		-
+			message: '#^Relation ''sale'' is not found in App\\Models\\PaymentSale model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SalesController.php
+
+		-
+			message: '#^Relation ''unitSale'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 8
+			path: app/Http/Controllers/SalesController.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/SalesController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/SalesController.php
+
+		-
+			message: '#^Variable \$orderDetails might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: app/Http/Controllers/SalesController.php
+
+		-
+			message: '#^Relation ''SaleReturn'' is not found in App\\Models\\PaymentSaleReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SalesReturnController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SalesReturnController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\SaleReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SalesReturnController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SalesReturnController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\SaleReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/SalesReturnController.php
+
+		-
+			message: '#^Relation ''facture'' is not found in App\\Models\\SaleReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SalesReturnController.php
+
+		-
+			message: '#^Relation ''payment_method'' is not found in App\\Models\\PaymentSaleReturns model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SalesReturnController.php
+
+		-
+			message: '#^Relation ''sale'' is not found in App\\Models\\SaleReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/SalesReturnController.php
+
+		-
+			message: '#^Relation ''unitSale'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 4
+			path: app/Http/Controllers/SalesReturnController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SalesReturnController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\SaleReturn model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SalesReturnController.php
+
+		-
+			message: '#^Relation ''schoolClass'' is not found in App\\Models\\ClassSection model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolAcademicController.php
+
+		-
+			message: '#^Relation ''schoolClass'' is not found in App\\Models\\Subject model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolAcademicController.php
+
+		-
+			message: '#^Relation ''teacher'' is not found in App\\Models\\ClassSection model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolAcademicController.php
+
+		-
+			message: '#^Relation ''student'' is not found in App\\Models\\StudentEnrollment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolAttendanceController.php
+
+		-
+			message: '#^Relation ''academicYear'' is not found in App\\Models\\Exam model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolDashboardController.php
+
+		-
+			message: '#^Relation ''schoolClass'' is not found in App\\Models\\StudentEnrollment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolDashboardController.php
+
+		-
+			message: '#^Relation ''schoolClass'' is not found in App\\Models\\TimetableSlot model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolDashboardController.php
+
+		-
+			message: '#^Relation ''section'' is not found in App\\Models\\StudentEnrollment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolDashboardController.php
+
+		-
+			message: '#^Relation ''section'' is not found in App\\Models\\TimetableSlot model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolDashboardController.php
+
+		-
+			message: '#^Relation ''subject'' is not found in App\\Models\\TimetableSlot model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolDashboardController.php
+
+		-
+			message: '#^Relation ''teacher'' is not found in App\\Models\\TimetableSlot model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolDashboardController.php
+
+		-
+			message: '#^Relation ''academicYear'' is not found in App\\Models\\Exam model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SchoolExamController.php
+
+		-
+			message: '#^Relation ''schoolClass'' is not found in App\\Models\\ExamSubject model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SchoolExamController.php
+
+		-
+			message: '#^Relation ''section'' is not found in App\\Models\\StudentEnrollment model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SchoolExamController.php
+
+		-
+			message: '#^Relation ''student'' is not found in App\\Models\\StudentEnrollment model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SchoolExamController.php
+
+		-
+			message: '#^Relation ''subject'' is not found in App\\Models\\ExamSubject model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/SchoolExamController.php
+
+		-
+			message: '#^Relation ''academicYear'' is not found in App\\Models\\FeeStructure model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolFeeController.php
+
+		-
+			message: '#^Relation ''invoice'' is not found in App\\Models\\SchoolPayment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolFeeController.php
+
+		-
+			message: '#^Relation ''items'' is not found in App\\Models\\SchoolInvoice model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolFeeController.php
+
+		-
+			message: '#^Relation ''payments'' is not found in App\\Models\\SchoolInvoice model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolFeeController.php
+
+		-
+			message: '#^Relation ''schoolClass'' is not found in App\\Models\\FeeStructure model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolFeeController.php
+
+		-
+			message: '#^Relation ''student'' is not found in App\\Models\\SchoolInvoice model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/SchoolFeeController.php
+
+		-
+			message: '#^Relation ''student'' is not found in App\\Models\\SchoolPayment model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SchoolFeeController.php
+
+		-
+			message: '#^Relation ''schoolClass'' is not found in App\\Models\\ExamSubject model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolReportController.php
+
+		-
+			message: '#^Relation ''schoolClass'' is not found in App\\Models\\StudentEnrollment model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SchoolReportController.php
+
+		-
+			message: '#^Relation ''section'' is not found in App\\Models\\StudentEnrollment model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SchoolReportController.php
+
+		-
+			message: '#^Relation ''student'' is not found in App\\Models\\StudentEnrollment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolReportController.php
+
+		-
+			message: '#^Relation ''subject'' is not found in App\\Models\\ExamSubject model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolReportController.php
+
+		-
+			message: '#^Relation ''academicYear'' is not found in App\\Models\\StudentEnrollment model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SchoolStudentController.php
+
+		-
+			message: '#^Relation ''examSubject'' is not found in App\\Models\\ExamResult model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SchoolStudentController.php
+
+		-
+			message: '#^Relation ''schoolClass'' is not found in App\\Models\\StudentEnrollment model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/SchoolStudentController.php
+
+		-
+			message: '#^Relation ''section'' is not found in App\\Models\\StudentEnrollment model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/SchoolStudentController.php
+
+		-
+			message: '#^Relation ''student'' is not found in App\\Models\\StudentEnrollment model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SchoolStudentController.php
+
+		-
+			message: '#^Relation ''schoolClass'' is not found in App\\Models\\TimetableSlot model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolTeacherController.php
+
+		-
+			message: '#^Relation ''section'' is not found in App\\Models\\TimetableSlot model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolTeacherController.php
+
+		-
+			message: '#^Relation ''subject'' is not found in App\\Models\\TimetableSlot model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SchoolTeacherController.php
+
+		-
+			message: '#^Relation ''schoolClass'' is not found in App\\Models\\TimetableSlot model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SchoolTimetableController.php
+
+		-
+			message: '#^Relation ''section'' is not found in App\\Models\\TimetableSlot model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SchoolTimetableController.php
+
+		-
+			message: '#^Relation ''subject'' is not found in App\\Models\\TimetableSlot model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SchoolTimetableController.php
+
+		-
+			message: '#^Relation ''teacher'' is not found in App\\Models\\TimetableSlot model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SchoolTimetableController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\ProductSerial model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SerialNumberController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\ProductSerial model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SerialNumberController.php
+
+		-
+			message: '#^Relation ''provider'' is not found in App\\Models\\ProductSerial model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SerialNumberController.php
+
+		-
+			message: '#^Relation ''variant'' is not found in App\\Models\\ProductSerial model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SerialNumberController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\ProductSerial model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SerialNumberController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\ProductSerial model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SerialNumberReportController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\ProductSerial model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SerialNumberReportController.php
+
+		-
+			message: '#^Relation ''provider'' is not found in App\\Models\\ProductSerial model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SerialNumberReportController.php
+
+		-
+			message: '#^Relation ''sale'' is not found in App\\Models\\ProductSerial model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SerialNumberReportController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\ProductSerial model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SerialNumberReportController.php
+
+		-
+			message: '#^Relation ''items'' is not found in App\\Models\\ServiceChecklistCategory model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ServiceChecklistController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\ServiceJob model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/ServiceJobController.php
+
+		-
+			message: '#^Relation ''items'' is not found in App\\Models\\ServiceJob model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ServiceJobController.php
+
+		-
+			message: '#^Relation ''technician'' is not found in App\\Models\\ServiceJob model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/ServiceJobController.php
+
+		-
+			message: '#^Undefined variable\: \$diagnostic$#'
+			identifier: variable.undefined
+			count: 1
+			path: app/Http/Controllers/ServiceJobController.php
+
+		-
+			message: '#^Relation ''payment_method'' is not found in App\\Models\\ServiceJobPayment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/ServiceJobPaymentController.php
+
+		-
+			message: '#^Call to an undefined static method App\\Http\\Controllers\\TestDbController\:\:testSqLite\(\)\.$#'
+			identifier: staticMethod.notFound
+			count: 1
+			path: app/Http/Controllers/SetupController.php
+
+		-
+			message: '#^Relation ''sale'' is not found in App\\Models\\Shipment model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/ShipmentController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\ShopifyStore model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/ShopifyStoreController.php
+
+		-
+			message: '#^Relation ''store'' is not found in App\\Models\\ShopifySyncRun model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/ShopifySyncController.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 24
+			path: app/Http/Controllers/Sms_SettingsController.php
+
+		-
+			message: '#^Relation ''brand'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/StoreFrontController.php
+
+		-
+			message: '#^Relation ''category'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/StoreFrontController.php
+
+		-
+			message: '#^Relation ''collections'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/StoreFrontController.php
+
+		-
+			message: '#^Relation ''images'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 8
+			path: app/Http/Controllers/StoreFrontController.php
+
+		-
+			message: '#^Relation ''sizeGuide'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/StoreFrontController.php
+
+		-
+			message: '#^Relation ''subCategory'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/StoreFrontController.php
+
+		-
+			message: '#^Relation ''subcategories'' is not found in App\\Models\\Category model\.$#'
+			identifier: larastan.relationExistence
+			count: 7
+			path: app/Http/Controllers/StoreFrontController.php
+
+		-
+			message: '#^Relation ''variants'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 8
+			path: app/Http/Controllers/StoreFrontController.php
+
+		-
+			message: '#^Relation ''make'' is not found in App\\Models\\CustomerVehicle model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/StoreVehicleController.php
+
+		-
+			message: '#^Relation ''model'' is not found in App\\Models\\CustomerVehicle model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/StoreVehicleController.php
+
+		-
+			message: '#^Relation ''category'' is not found in App\\Models\\SubCategory model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/SubCategoryController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Subscription model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SubscriptionController.php
+
+		-
+			message: '#^Relation ''invoices'' is not found in App\\Models\\Subscription model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SubscriptionController.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\Subscription model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SubscriptionController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\Subscription model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/SubscriptionController.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 5
+			path: app/Http/Controllers/SyncJobController.php
+
+		-
+			message: '#^Call to static method where\(\) on an unknown class App\\Http\\Controllers\\TaskDiscussion\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Http/Controllers/TaskController.php
+
+		-
+			message: '#^Call to static method where\(\) on an unknown class App\\Http\\Controllers\\TaskDocument\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Http/Controllers/TaskController.php
+
+		-
+			message: '#^Relation ''company'' is not found in App\\Models\\Task model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/TaskController.php
+
+		-
+			message: '#^Relation ''project'' is not found in App\\Models\\Task model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/TaskController.php
+
+		-
+			message: '#^Undefined variable\: \$request$#'
+			identifier: variable.undefined
+			count: 1
+			path: app/Http/Controllers/TaskController.php
+
+		-
+			message: '#^Relation ''details'' is not found in App\\Models\\Transfer model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Http/Controllers/TransferController.php
+
+		-
+			message: '#^Relation ''dispatcher'' is not found in App\\Models\\Transfer model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/TransferController.php
+
+		-
+			message: '#^Relation ''from_warehouse'' is not found in App\\Models\\Transfer model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/TransferController.php
+
+		-
+			message: '#^Relation ''resolver'' is not found in App\\Models\\Transfer model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/TransferController.php
+
+		-
+			message: '#^Relation ''to_warehouse'' is not found in App\\Models\\Transfer model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/TransferController.php
+
+		-
+			message: '#^Relation ''unitPurchase'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/TransferController.php
+
+		-
+			message: '#^Relation ''from_account'' is not found in App\\Models\\TransferMoney model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/TransferMoneyController.php
+
+		-
+			message: '#^Relation ''to_account'' is not found in App\\Models\\TransferMoney model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/TransferMoneyController.php
+
+		-
+			message: '#^File ends with a trailing whitespace\. This may cause problems when running the code in the web browser\. Remove the closing \?\> mark or remove the whitespace\.$#'
+			identifier: whitespace.fileEnd
+			count: 1
+			path: app/Http/Controllers/TwoFactorApiController.php
+
+		-
+			message: '#^File ends with a trailing whitespace\. This may cause problems when running the code in the web browser\. Remove the closing \?\> mark or remove the whitespace\.$#'
+			identifier: whitespace.fileEnd
+			count: 1
+			path: app/Http/Controllers/TwoFactorWebController.php
+
+		-
+			message: '#^Relation ''unit'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/UnitsController.php
+
+		-
+			message: '#^Array has 2 duplicate keys with value ''email'' \(''email'', ''email''\)\.$#'
+			identifier: array.duplicateKey
+			count: 1
+			path: app/Http/Controllers/UserController.php
+
+		-
+			message: '#^Variable \$item might not be defined\.$#'
+			identifier: variable.undefined
+			count: 1
+			path: app/Http/Controllers/UserController.php
+
+		-
+			message: '#^Relation ''make'' is not found in App\\Models\\ProductFitment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/VehicleFitmentController.php
+
+		-
+			message: '#^Relation ''model'' is not found in App\\Models\\ProductFitment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/VehicleFitmentController.php
+
+		-
+			message: '#^Relation ''models'' is not found in App\\Models\\VehicleMake model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/VehicleFitmentController.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\WarehouseLocation model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/WarehouseLocationController.php
+
+		-
+			message: '#^Relation ''webhook'' is not found in App\\Models\\WebhookDelivery model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/Webhooks/WebhooksController.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 12
+			path: app/Http/Controllers/WooCommerceSyncController.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/WooCommerceSyncController.php
+
+		-
+			message: '#^Relation ''employee'' is not found in App\\Models\\EmployeeAdvance model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/AdvancesController.php
+
+		-
+			message: '#^Relation ''company'' is not found in App\\Models\\Attendance model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/AttendancesController.php
+
+		-
+			message: '#^Relation ''employee'' is not found in App\\Models\\Attendance model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/AttendancesController.php
+
+		-
+			message: '#^Relation ''office_shift'' is not found in App\\Models\\Employee model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/AttendancesController.php
+
+		-
+			message: '#^Relation ''department'' is not found in App\\Models\\Designation model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/DesignationsController.php
+
+		-
+			message: '#^Relation ''company'' is not found in App\\Models\\Employee model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/EmployeesController.php
+
+		-
+			message: '#^Relation ''department'' is not found in App\\Models\\Employee model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/EmployeesController.php
+
+		-
+			message: '#^Relation ''designation'' is not found in App\\Models\\Employee model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/EmployeesController.php
+
+		-
+			message: '#^Relation ''office_shift'' is not found in App\\Models\\Employee model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/EmployeesController.php
+
+		-
+			message: '#^Relation ''company'' is not found in App\\Models\\Holiday model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/HolidayController.php
+
+		-
+			message: '#^Relation ''office_shift'' is not found in App\\Models\\Employee model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/LeaveController.php
+
+		-
+			message: '#^Relation ''company'' is not found in App\\Models\\OfficeShift model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/OfficeShiftController.php
+
+		-
+			message: '#^Relation ''account'' is not found in App\\Models\\Payroll model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/PayrollController.php
+
+		-
+			message: '#^Relation ''employee'' is not found in App\\Models\\Payroll model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/PayrollController.php
+
+		-
+			message: '#^Relation ''run'' is not found in App\\Models\\PayrollRunLine model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/PayrollRunsController.php
+
+		-
+			message: '#^Relation ''company'' is not found in App\\Models\\Employee model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/SelfServiceController.php
+
+		-
+			message: '#^Relation ''department'' is not found in App\\Models\\Employee model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/SelfServiceController.php
+
+		-
+			message: '#^Relation ''designation'' is not found in App\\Models\\Employee model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Controllers/hrm/SelfServiceController.php
+
+		-
+			message: '#^Relation ''office_shift'' is not found in App\\Models\\Employee model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Http/Controllers/hrm/SelfServiceController.php
+
+		-
+			message: '#^File ends with a trailing whitespace\. This may cause problems when running the code in the web browser\. Remove the closing \?\> mark or remove the whitespace\.$#'
+			identifier: whitespace.fileEnd
+			count: 1
+			path: app/Http/Middleware/EnsureTwoFactorVerified.php
+
+		-
+			message: '#^Call to static method where\(\) on an unknown class App\\Models\\OauthAccessTokens\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Http/Middleware/IsActiveToken.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 3
+			path: app/Http/Middleware/ResolveSaaSTenant.php
+
+		-
+			message: '#^Relation ''plan'' is not found in App\\Models\\SaaS\\Subscription model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Http/Middleware/ResolveSaaSTenant.php
+
+		-
+			message: '#^Anonymous function has an unused use \$takenCodes\.$#'
+			identifier: closure.unusedUse
+			count: 1
+			path: app/Imports/ProductImport.php
+
+		-
+			message: '#^Anonymous function has an unused use \$units\.$#'
+			identifier: closure.unusedUse
+			count: 1
+			path: app/Imports/ProductImport.php
+
+		-
+			message: '#^Relation ''customer'' is not found in App\\Models\\Booking model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Jobs/SyncBookingToGoogleCalendar.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\Booking model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Jobs/SyncBookingToGoogleCalendar.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Jobs/SyncSaleToQuickBooks.php
+
+		-
+			message: '#^Relation ''saleDetails'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Jobs/SyncSaleToQuickBooks.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 1
+			path: app/Jobs/WooCommerceProductsPullJob.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 1
+			path: app/Jobs/WooCommerceProductsSyncJob.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 10
+			path: app/Jobs/WooCommerceStockSyncJob.php
+
+		-
+			message: '#^File ends with a trailing whitespace\. This may cause problems when running the code in the web browser\. Remove the closing \?\> mark or remove the whitespace\.$#'
+			identifier: whitespace.fileEnd
+			count: 1
+			path: app/Mail/TwoFactorOtpMail.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Contract model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Models/ContractTemplate.php
+
+		-
+			message: '#^Relation ''project'' is not found in App\\Models\\Contract model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Models/ContractTemplate.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\CustomerVehicle\:\:\$make\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/CustomerVehicle.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\CustomerVehicle\:\:\$model\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/CustomerVehicle.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\HospitalBed\:\:\$ward\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/HospitalBed.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\MrpBom\:\:\$lines\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/MrpBom.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\MrpBom\:\:\$operations\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Models/MrpBom.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\MrpProductionOrder\:\:\$workOrders\.$#'
+			identifier: property.notFound
+			count: 4
+			path: app/Models/MrpProductionOrder.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\MrpQualityCheck\:\:\$lines\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/MrpQualityCheck.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\MrpWorkOrder\:\:\$employee\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/MrpWorkOrder.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\MrpWorkOrder\:\:\$workCenter\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/MrpWorkOrder.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Permission\:\:\$roles\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Models/Permission.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Product\:\:\$categories\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Models/Product.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Product\:\:\$category\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Product.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Product\:\:\$images\.$#'
+			identifier: property.notFound
+			count: 5
+			path: app/Models/Product.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Product\:\:\$subCategory\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/Product.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Product\:\:\$subcategories\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Models/Product.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Product\:\:\$variants\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Models/Product.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\Role\:\:\$permissions\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Models/Role.php
+
+		-
+			message: '#^Call to an undefined method App\\Models\\Role\:\:hasRole\(\)\.$#'
+			identifier: method.notFound
+			count: 1
+			path: app/Models/Role.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\ShopifyStore\:\:\$warehouse\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/ShopifyStore.php
+
+		-
+			message: '#^Relation ''schoolClass'' is not found in App\\Models\\StudentEnrollment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Models/Student.php
+
+		-
+			message: '#^Relation ''section'' is not found in App\\Models\\StudentEnrollment model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Models/Student.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\StudentEnrollment\:\:\$schoolClass\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/StudentEnrollment.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\StudentEnrollment\:\:\$section\.$#'
+			identifier: property.notFound
+			count: 1
+			path: app/Models/StudentEnrollment.php
+
+		-
+			message: '#^Relation ''unitSale'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Models/Subscription.php
+
+		-
+			message: '#^Access to an undefined property App\\Models\\User\:\:\$roles\.$#'
+			identifier: property.notFound
+			count: 2
+			path: app/Models/User.php
+
+		-
+			message: '#^Relation ''roles'' is not found in App\\Models\\Permission model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Policies/CommissionProgramPolicy.php
+
+		-
+			message: '#^Parameter \$product of method App\\Policies\\ProductPolicy\:\:forceDelete\(\) has invalid type App\\Policies\\Article\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Policies/ProductPolicy.php
+
+		-
+			message: '#^Parameter \$product of method App\\Policies\\ProductPolicy\:\:restore\(\) has invalid type App\\Policies\\Article\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Policies/ProductPolicy.php
+
+		-
+			message: '#^Parameter \$Purchase of method App\\Policies\\PurchasePolicy\:\:forceDelete\(\) has invalid type App\\Policies\\Achat\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Policies/PurchasePolicy.php
+
+		-
+			message: '#^Parameter \$Purchase of method App\\Policies\\PurchasePolicy\:\:restore\(\) has invalid type App\\Policies\\Achat\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Policies/PurchasePolicy.php
+
+		-
+			message: '#^Relation ''subcategories'' is not found in App\\Models\\Category model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Providers/AppServiceProvider.php
+
+		-
+			message: '#^Called ''sum'' on Laravel collection, but could have been retrieved as a query\.$#'
+			identifier: larastan.noUnnecessaryCollectionCall
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''adjustmentDetail'' is not found in App\\Models\\AdjustmentDetailBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''batch'' is not found in App\\Models\\AdjustmentDetailBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''batch'' is not found in App\\Models\\DamageDetailBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''batch'' is not found in App\\Models\\PurchaseDetailBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''batch'' is not found in App\\Models\\PurchaseReturnDetailBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''batch'' is not found in App\\Models\\QuotationDetailBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''batch'' is not found in App\\Models\\SaleDetailBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''batch'' is not found in App\\Models\\SaleReturnDetailBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''damageDetail'' is not found in App\\Models\\DamageDetailBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''destBatch'' is not found in App\\Models\\TransferDetailBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''productVariant'' is not found in App\\Models\\product_warehouse model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''purchaseDetail'' is not found in App\\Models\\PurchaseDetailBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''purchaseReturnDetail'' is not found in App\\Models\\PurchaseReturnDetailBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''quotationDetail'' is not found in App\\Models\\QuotationDetailBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''saleDetail'' is not found in App\\Models\\SaleDetailBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''saleReturnDetail'' is not found in App\\Models\\SaleReturnDetailBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''sourceBatch'' is not found in App\\Models\\TransferDetailBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''transferDetail'' is not found in App\\Models\\TransferDetailBatch model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\product_warehouse model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/BatchService.php
+
+		-
+			message: '#^Relation ''roles'' is not found in App\\Models\\User model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/CashRegisterAccess.php
+
+		-
+			message: '#^Relation ''account'' is not found in App\\Models\\CashRegister model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/CashRegisterService.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\CashRegister model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/CashRegisterService.php
+
+		-
+			message: '#^Relation ''user'' is not found in App\\Models\\CashRegisterMovement model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Services/CashRegisterService.php
+
+		-
+			message: '#^Relation ''warehouse'' is not found in App\\Models\\CashRegister model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/CashRegisterService.php
+
+		-
+			message: '#^Relation ''commissionRules'' is not found in App\\Models\\CommissionProgram model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/CommissionService.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 7
+			path: app/Services/CustomSmsGateway.php
+
+		-
+			message: '#^Relation ''customer'' is not found in App\\Models\\Booking model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/GoogleCalendarService.php
+
+		-
+			message: '#^Relation ''product'' is not found in App\\Models\\Booking model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/GoogleCalendarService.php
+
+		-
+			message: '#^Relation ''office_shift'' is not found in App\\Models\\Employee model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/Hr/AttendanceClockService.php
+
+		-
+			message: '#^Relation ''office_shift'' is not found in App\\Models\\Employee model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/Hr/PayrollCalculator.php
+
+		-
+			message: '#^Relation ''employee'' is not found in App\\Models\\PayrollRunLine model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Services/Hr/Payslip.php
+
+		-
+			message: '#^Relation ''run'' is not found in App\\Models\\PayrollRunLine model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/Hr/Payslip.php
+
+		-
+			message: '#^Relation ''lines'' is not found in App\\Models\\MrpBom model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/Mrp/MrpService.php
+
+		-
+			message: '#^Relation ''lines'' is not found in App\\Models\\MrpBom model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/Mrp/ProductionService.php
+
+		-
+			message: '#^Relation ''operations'' is not found in App\\Models\\MrpBom model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/Mrp/ProductionService.php
+
+		-
+			message: '#^Variable \$measured on left side of \?\? always exists and is always null\.$#'
+			identifier: nullCoalesce.variable
+			count: 1
+			path: app/Services/Mrp/ProductionService.php
+
+		-
+			message: '#^Called ''sum'' on Laravel collection, but could have been retrieved as a query\.$#'
+			identifier: larastan.noUnnecessaryCollectionCall
+			count: 1
+			path: app/Services/OnlineOrderService.php
+
+		-
+			message: '#^Relation ''images'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/ProductGalleryService.php
+
+		-
+			message: '#^Relation ''products'' is not found in App\\Models\\Promotion model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Services/PromotionEngine.php
+
+		-
+			message: '#^Relation ''warehouses'' is not found in App\\Models\\Promotion model\.$#'
+			identifier: larastan.relationExistence
+			count: 3
+			path: app/Services/PromotionEngine.php
+
+		-
+			message: '#^Call to static method Configure\(\) on an unknown class QuickBooksOnline\\API\\DataService\\DataService\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Services/QuickBooksService.php
+
+		-
+			message: '#^Call to static method create\(\) on an unknown class QuickBooksOnline\\API\\Facades\\Account\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Services/QuickBooksService.php
+
+		-
+			message: '#^Call to static method create\(\) on an unknown class QuickBooksOnline\\API\\Facades\\Customer\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Services/QuickBooksService.php
+
+		-
+			message: '#^Call to static method create\(\) on an unknown class QuickBooksOnline\\API\\Facades\\Invoice\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Services/QuickBooksService.php
+
+		-
+			message: '#^Call to static method create\(\) on an unknown class QuickBooksOnline\\API\\Facades\\Item\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Services/QuickBooksService.php
+
+		-
+			message: '#^Call to static method update\(\) on an unknown class QuickBooksOnline\\API\\Facades\\Invoice\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Services/QuickBooksService.php
+
+		-
+			message: '#^Method App\\Services\\QuickBooksService\:\:setupDataService\(\) has invalid return type QuickBooksOnline\\API\\DataService\\DataService\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Services/QuickBooksService.php
+
+		-
+			message: '#^Parameter \$ds of method App\\Services\\QuickBooksService\:\:buildInvoiceLines\(\) has invalid type QuickBooksOnline\\API\\DataService\\DataService\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Services/QuickBooksService.php
+
+		-
+			message: '#^Parameter \$ds of method App\\Services\\QuickBooksService\:\:dsError\(\) has invalid type QuickBooksOnline\\API\\DataService\\DataService\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Services/QuickBooksService.php
+
+		-
+			message: '#^Parameter \$ds of method App\\Services\\QuickBooksService\:\:ensureCustomer\(\) has invalid type QuickBooksOnline\\API\\DataService\\DataService\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Services/QuickBooksService.php
+
+		-
+			message: '#^Parameter \$ds of method App\\Services\\QuickBooksService\:\:ensureIncomeAccountId\(\) has invalid type QuickBooksOnline\\API\\DataService\\DataService\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Services/QuickBooksService.php
+
+		-
+			message: '#^Parameter \$ds of method App\\Services\\QuickBooksService\:\:ensureItem\(\) has invalid type QuickBooksOnline\\API\\DataService\\DataService\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Services/QuickBooksService.php
+
+		-
+			message: '#^Parameter \$ds of method App\\Services\\QuickBooksService\:\:findInvoiceByDocNumber\(\) has invalid type QuickBooksOnline\\API\\DataService\\DataService\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Services/QuickBooksService.php
+
+		-
+			message: '#^Parameter \$ds of method App\\Services\\QuickBooksService\:\:getInvoiceMetaById\(\) has invalid type QuickBooksOnline\\API\\DataService\\DataService\.$#'
+			identifier: class.notFound
+			count: 1
+			path: app/Services/QuickBooksService.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Services/QuickBooksService.php
+
+		-
+			message: '#^Relation ''saleDetails'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/QuickBooksService.php
+
+		-
+			message: '#^Relation ''client'' is not found in App\\Models\\Sale model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/ReportQuestionService.php
+
+		-
+			message: '#^Relation ''unitSale'' is not found in App\\Models\\Product model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/SaleStock.php
+
+		-
+			message: '#^Relation ''roles'' is not found in App\\Models\\User model\.$#'
+			identifier: larastan.relationExistence
+			count: 1
+			path: app/Services/Shopify/SyncService.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 8
+			path: app/Services/SmsOtpSender.php
+
+		-
+			message: '#^Called ''sum'' on Laravel collection, but could have been retrieved as a query\.$#'
+			identifier: larastan.noUnnecessaryCollectionCall
+			count: 1
+			path: app/Services/StockService.php
+
+		-
+			message: '#^Called ''count'' on Laravel collection, but could have been retrieved as a query\.$#'
+			identifier: larastan.noUnnecessaryCollectionCall
+			count: 1
+			path: app/Services/StoreCouponService.php
+
+		-
+			message: '#^File ends with a trailing whitespace\. This may cause problems when running the code in the web browser\. Remove the closing \?\> mark or remove the whitespace\.$#'
+			identifier: whitespace.fileEnd
+			count: 1
+			path: app/Services/TwoFactorOtpService.php
+
+		-
+			message: '#^File ends with a trailing whitespace\. This may cause problems when running the code in the web browser\. Remove the closing \?\> mark or remove the whitespace\.$#'
+			identifier: whitespace.fileEnd
+			count: 1
+			path: app/Services/TwoFactorService.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 3
+			path: app/Services/WooCommerce/CatalogSync.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 3
+			path: app/Services/WooCommerce/Client.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 1
+			path: app/Services/WooCommerce/OrderSync.php
+
+		-
+			message: '#^Relation ''Client'' is not found in App\\Models\\Setting model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/Services/WooCommerce/OrderSync.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 1
+			path: app/Services/WooCommerce/ProductPullSync.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 18
+			path: app/Services/WooCommerce/ProductPushSync.php
+
+		-
+			message: '#^Variable \$payload in empty\(\) always exists and is not falsy\.$#'
+			identifier: empty.variable
+			count: 1
+			path: app/Services/WooCommerce/ProductPushSync.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 8
+			path: app/Services/WooCommerce/StockSync.php
+
+		-
+			message: '#^Variable \$value on left side of \?\? always exists and is not nullable\.$#'
+			identifier: nullCoalesce.variable
+			count: 1
+			path: app/Support/ZatcaQr.php
+
+		-
+			message: '#^Relation ''Currency'' is not found in App\\Models\\Setting model\.$#'
+			identifier: larastan.relationExistence
+			count: 2
+			path: app/utils/helpers.php
+
+		-
+			message: '#^Called ''env'' outside of the config directory which returns null when the config is cached, use ''config''\.$#'
+			identifier: larastan.noEnvCallsOutsideOfConfig
+			count: 1
+			path: database/seeders/SaaSSeeder.php

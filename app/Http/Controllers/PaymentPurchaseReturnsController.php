@@ -22,6 +22,9 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
 use PDF;
 use Twilio\Rest\Client as Client_Twilio;
+use Exception;
+use Illuminate\Support\Facades\Log;
+use App\Models\UserWarehouse;
 
 class PaymentPurchaseReturnsController extends BaseController
 {
