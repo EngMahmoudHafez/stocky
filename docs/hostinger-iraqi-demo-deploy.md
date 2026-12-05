@@ -1,5 +1,7 @@
 # نشر نسخة عرض براند العراقي على Hostinger
 
+> الدليل ده اتكتب قبل المرحلة ٠. بعد التركيب كمّل من [DEPLOY.md](DEPLOY.md) و[`.env.production.example`](../.env.production.example): PHP 8.3، والكرون (`schedule:run` والـ queue)، و`DUMP_PATH`، وباقي إعدادات `.env`. التحديثات بعد كده بالسكريبت `scripts/deploy.sh`.
+
 تُنفّذ هذه الخطوات مرة واحدة على قاعدة MySQL جديدة وفارغة. ملف SQL المرفق يحتوي بيانات تشغيل سابقة؛ يجب تمريره عبر الفلتر أدناه لاستيراد هيكل الجداول والبيانات المرجعية فقط.
 
 1. من hPanel أنشئ قاعدة MySQL ومستخدمًا، ثم اضبط بيانات الاتصال في `.env` داخل `public_html`. استخدم `APP_ENV=production` و`APP_DEBUG=false` و`APP_URL=https://teal-toad-150300.hostingersite.com`، وأدخل `DB_HOST` و`DB_DATABASE` و`DB_USERNAME` و`DB_PASSWORD` التي يعرضها hPanel. لا تضع ملف `.env` في Git.
@@ -31,8 +33,9 @@
    ```bash
    php artisan storage:link
    php artisan optimize:clear
-   php artisan config:cache
    ```
+
+   ماتشغّلش `config:cache`؛ السبب في [DEPLOY.md](DEPLOY.md).
 
 تسجيل الدخول يتم من `/login`، والمتجر من `/online_store`. حساب المدير يملك كل صلاحيات النظام. الكاشير مخصص لنقطة البيع ومربوط بفرع الزرقا؛ المدير المالي له صلاحيات التقارير والحسابات والمخازن كلها. كل كلمة مرور عشوائية تُطبع عند التهيئة الأولى فقط.
 

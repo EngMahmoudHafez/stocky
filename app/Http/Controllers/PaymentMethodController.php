@@ -6,6 +6,7 @@ use App\Models\PaymentMethod;
 use App\utils\helpers;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use App\Models\Category;
 
 class PaymentMethodController extends BaseController
 {

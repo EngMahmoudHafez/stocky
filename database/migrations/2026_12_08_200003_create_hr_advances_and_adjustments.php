@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Schema;
  * Accounting: an advance is money the employee owes (a receivable), not a
  * cost. Paying it moves the account balance only; the cost is booked when
  * payroll recovers the installment (it is part of that month's salary
- * expense). See docs/ELERAKY-PHASE-4-HR.md.
+ * expense). See docs/archive/ELERAKY-PHASE-4-HR.md.
  */
 return new class extends Migration
 {

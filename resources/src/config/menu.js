@@ -229,7 +229,6 @@ export const MIGRATED_ROUTES = {
     '/app/assets/transfers': '/assets/transfers',
     '/app/assets/depreciation': '/assets/depreciation',
     '/app/assets/reports': '/assets/reports',
-    '/app/bookings/list': '/bookings',
     '/app/bookings/trays': '/bookings/trays',
     '/app/meeting/meetings': '/meetings',
     '/app/knowledge-base': '/kb',

@@ -94,5 +94,36 @@ class TranslationSeeder extends Seeder
                 (require $path)->up();
             }
         }
+
+        // Single place for strings added after the migrations above:
+        // seeders/translations/overrides/{locale}.php. Applied last.
+        $this->applyOverrides(database_path('seeders/translations/overrides'), $customized);
+    }
+
+    private function applyOverrides(string $dir, array $customized): void
+    {
+        if (! is_dir($dir)) {
+            return;
+        }
+        $rows = [];
+        foreach (File::files($dir) as $file) {
+            $locale = pathinfo($file, PATHINFO_FILENAME);
+            if (! in_array($locale, Language::SUPPORTED_LOCALES, true)) {
+                continue;
+            }
+            foreach ((array) require $file as $key => $value) {
+                if (isset($customized[$locale . "\0" . $key])) {
+                    continue;
+                }
+                $rows[] = [
+                    'locale' => $locale, 'key' => $key, 'value' => $value,
+                    'is_default' => $locale === 'en' ? 1 : 0,
+                    'created_at' => now(), 'updated_at' => now(),
+                ];
+            }
+        }
+        foreach (array_chunk($rows, 1000) as $chunk) {
+            DB::table('translations')->upsert($chunk, ['locale', 'key'], ['value', 'is_default', 'updated_at']);
+        }
     }
 }

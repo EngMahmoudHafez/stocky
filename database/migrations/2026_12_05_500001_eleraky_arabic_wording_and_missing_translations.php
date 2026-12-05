@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Schema;
  * again. The SPA reads /api/translations/{locale} with no-store, so users
  * see the new wording after a browser refresh.
  *
- * See docs/ELERAKY-PHASE-3-TRANSLATION-UX.md for the glossary list.
+ * See docs/archive/ELERAKY-PHASE-3-TRANSLATION-UX.md for the glossary list.
  */
 return new class extends Migration
 {

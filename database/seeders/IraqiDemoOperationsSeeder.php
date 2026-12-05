@@ -14,7 +14,7 @@ class IraqiDemoOperationsSeeder extends Seeder
 {
     public function run(int $ownerId, array $warehouseIds, array $clientIds, array $stock): void
     {
-        $cashId = DB::table('payment_methods')->insertGetId(['name' => 'نقدي']);
+        $cashId = DB::table('payment_methods')->insertGetId(['name' => 'نقدي', 'is_cash' => true]);
         DB::table('payment_methods')->insert(['name' => 'بطاقة بنكية']);
         DB::table('settings')->update(['default_payment_method_id' => $cashId]);
 

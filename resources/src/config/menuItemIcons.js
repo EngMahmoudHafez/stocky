@@ -305,8 +305,6 @@ export const MENU_ITEM_ICONS = {
 
     // Projects Management
     "/app/projects/dashboard": LayoutDashboard,
-    "/app/projects": Archive,
-    "/app/tasks": Check,
     "/app/tasks/board": KanbanSquare,
     "/app/projects/milestones": Flag,
     "/app/projects/timesheets": Timer,

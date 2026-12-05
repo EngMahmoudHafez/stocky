@@ -56,6 +56,9 @@ use Infobip\Model\SmsDestination;
 use Infobip\Model\SmsTextualMessage;
 use Stripe;
 use Twilio\Rest\Client as Client_Twilio;
+use Exception;
+use Throwable;
+use Illuminate\Support\Facades\Log;
 
 class PosController extends BaseController
 {

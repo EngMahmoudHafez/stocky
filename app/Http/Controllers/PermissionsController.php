@@ -8,6 +8,7 @@ use App\Services\AuditLog;
 use App\utils\helpers;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class PermissionsController extends BaseController
 {
