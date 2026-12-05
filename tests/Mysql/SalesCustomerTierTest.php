@@ -169,6 +169,35 @@ class SalesCustomerTierTest extends MysqlTestCase
         $this->assertEqualsWithDelta(180, (float) DB::table('online_order_items')->value('price'), 0.001);
     }
 
+    public function test_store_checkout_quote_returns_the_tier_price_per_line(): void
+    {
+        $this->storeSettings([$this->b['warehouse']]);
+        $customer = $this->storeCustomer();
+        $this->giveTier((int) $customer->client_id, 'نص جملة'); // 180
+
+        $this->actingAs($customer, 'store')->postJson('/online_store/store/checkout-quote', ['items' => [
+            ['product_id' => $this->item['product'], 'product_variant_id' => $this->item['variant'], 'qty' => 2],
+        ]])->assertOk()
+            ->assertJsonPath('subtotal', 360)
+            ->assertJsonPath('lines.0.key', $this->item['product'].':'.$this->item['variant'])
+            ->assertJsonPath('lines.0.product_variant_id', $this->item['variant'])
+            ->assertJsonPath('lines.0.price', 180)
+            ->assertJsonPath('lines.0.line_total', 360);
+    }
+
+    public function test_store_checkout_quote_returns_the_list_price_per_line_for_a_guest(): void
+    {
+        $this->storeSettings([$this->b['warehouse']], ['guest_checkout_enabled' => 1]);
+
+        $this->postJson('/online_store/store/checkout-quote', ['items' => [
+            ['product_id' => $this->item['product'], 'product_variant_id' => $this->item['variant'], 'qty' => 2],
+        ]])->assertOk()
+            ->assertJsonPath('subtotal', 400)
+            ->assertJsonPath('lines.0.key', $this->item['product'].':'.$this->item['variant'])
+            ->assertJsonPath('lines.0.price', 200)
+            ->assertJsonPath('lines.0.line_total', 400);
+    }
+
     public function test_store_guest_and_customer_without_tier_pay_list_price(): void
     {
         $this->storeSettings([$this->b['warehouse']]);

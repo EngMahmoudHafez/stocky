@@ -72,6 +72,47 @@ html[lang="ar"] :where(#invoice-POS, #print_barcode_label, .barcode-item, .barco
   margin-bottom: 24px;
 }
 
+/* ---------------------------------------------------------------------------
+ * Admin shell — "light & clean" look shared with the storefront.
+ * Scoped to .admin-shell (AdminLayout) so POS, the portal and the customer
+ * display keep their own styling. Colours come from Ant tokens via the
+ * --admin-* variables AdminLayout sets; shadows are light-theme only.
+ * ------------------------------------------------------------------------ */
+
+/* Page header pattern: bold, slightly tighter title; quiet breadcrumb. */
+.admin-shell .page-header h1.ant-typography,
+.admin-shell .page-header h2.ant-typography,
+.admin-shell .page-header h3.ant-typography,
+.admin-shell .page-header h4.ant-typography {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.admin-shell .page-header h3.ant-typography {
+  font-size: 22px;
+  line-height: 1.35;
+}
+.admin-shell .page-header .ant-breadcrumb {
+  font-size: 12.5px;
+}
+
+/* Cards: white surface, soft warm border, soft shadow. Nested cards (a card
+   inside a card) stay flat so panels don't stack shadows. */
+.admin-shell:not(.admin-shell--dark) .ant-layout-content .ant-card-bordered {
+  box-shadow: 0 1px 2px rgba(23, 23, 26, 0.04), 0 4px 16px -8px rgba(23, 23, 26, 0.1);
+}
+.admin-shell:not(.admin-shell--dark) .ant-layout-content .ant-card .ant-card {
+  box-shadow: none;
+}
+.admin-shell .ant-layout-content .ant-card-head-title {
+  font-weight: 600;
+}
+
+/* Tables: header text colour/background come from tokens (App.vue). */
+.admin-shell .ant-layout-content .ant-table-thead > tr > th::before {
+  /* Ant's vertical separators between header cells — drop for a cleaner row. */
+  background-color: transparent !important;
+}
+
 /* Deltas read correctly on light and dark surfaces. */
 .kpi-delta-up { color: #52c41a; font-size: 13px; font-weight: 600; }
 .kpi-delta-down { color: #ff4d4f; font-size: 13px; font-weight: 600; }
@@ -144,5 +185,18 @@ label.filter-label {
   }
   .ant-btn.ant-btn-sm.ant-btn-icon-only {
     min-width: 40px;
+  }
+}
+
+/* Printing any page hides the app chrome. This rule used to live only in the
+   detail pages (SaleDetails, PurchaseDetails, QuotationDetails, HrPayslip,
+   return invoices) as :global(), and reached every page only because all CSS
+   shipped as one file. Now that page CSS loads with its page, it lives here so
+   printing from any page still behaves the same. */
+@media print {
+  .ant-layout-sider,
+  .ant-layout-header,
+  .page-header {
+    display: none !important;
   }
 }

@@ -19,18 +19,44 @@ ui.initTheme();
 const ANT_LOCALES = { en: enUS, fr: frFR, es: esES, ar: arEG };
 const antLocale = computed(() => ANT_LOCALES[ui.locale] || enUS);
 
+// "Light & clean" palette shared with the storefront redesign: warm off-white
+// page, white surfaces, soft warm borders and soft shadows. Light theme only —
+// dark mode keeps Ant's own dark algorithm values untouched.
+const LIGHT_TOKENS = {
+  colorBgLayout: '#faf9f7',
+  colorBorder: '#e2ded8',
+  colorBorderSecondary: '#eeebe6',
+  colorText: 'rgba(23, 23, 26, 0.9)',
+  colorTextSecondary: 'rgba(23, 23, 26, 0.6)',
+  colorFillAlter: '#faf9f7',
+  boxShadowTertiary: '0 1px 2px rgba(23, 23, 26, 0.04), 0 2px 8px -2px rgba(23, 23, 26, 0.06)',
+};
+
 // Ant's own dark algorithm drives every component; no custom dark CSS needed.
+// Only colour, radius and shadow change here: control heights and font sizes
+// stay Ant's defaults because POS (also mounted by this provider) is tuned to
+// them. Admin-only component tokens live in AdminLayout's nested provider.
 const theme = computed(() => ({
   algorithm: ui.dark ? antTheme.darkAlgorithm : antTheme.defaultAlgorithm,
   token: {
     // Driven by the customizer (persisted in the ui store); defaults to brand.
     colorPrimary: ui.primaryColor,
     borderRadius: 10,
-    // Light app background behind the content; dark mode keeps its own.
-    ...(ui.dark ? {} : { colorBgLayout: '#fafafa' }),
+    borderRadiusLG: 14,
+    borderRadiusSM: 8,
+    wireframe: false,
+    ...(ui.dark ? {} : LIGHT_TOKENS),
     // No fontFamily override: `inherit` made every component (tables included)
     // pick up the page font instead of Ant's own stack. Leaving the token unset
-    // means tables/forms/menus use Ant Design's default typography.
+    // means tables/forms/menus use Ant Design's default typography; Arabic gets
+    // Cairo from theme.css.
+  },
+  components: {
+    // Sidebar items read as rounded "pills" inset from the edges.
+    Menu: { itemMarginInline: 8, radiusItem: 10, radiusSubMenuItem: 8 },
+    // Quieter table header text on the warm off-white header row (light only;
+    // the DataTable header-colour preference still overrides it).
+    ...(ui.dark ? {} : { Table: { colorTextHeading: 'rgba(23, 23, 26, 0.62)' } }),
   },
 }));
 </script>

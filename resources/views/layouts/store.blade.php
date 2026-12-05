@@ -46,8 +46,9 @@
                   : null;
 
   // Content versions bypass stale asset responses even when deployments preserve timestamps.
-  $cssStore = asset('js/storefront.css') . '?v=' . hash_file('sha256', public_path('js/storefront.css'));
-  $jsStore  = asset('js/storefront.min.js') . '?v=' . hash_file('sha256', public_path('js/storefront.min.js'));
+  // The content hash is cached per file stat (size/mtime/inode/ctime), not re-hashed per request.
+  $cssStore = \App\Support\StoreAssetVersion::url('js/storefront.css');
+  $jsStore  = \App\Support\StoreAssetVersion::url('js/storefront.min.js');
 
   $rtlLocales = ['ar','he','fa','ur'];
   $isRtl = in_array(app()->getLocale(), $rtlLocales);
@@ -59,7 +60,28 @@
       return hexdec(substr($hex,0,2)) . ' ' . hexdec(substr($hex,2,2)) . ' ' . hexdec(substr($hex,4,2));
   };
   $accent500Rgb = $hexToRgbTriplet($primary);
+  // Hover/pressed shade: the store colour ~15% darker (was the same colour, so hovers were flat).
+  $accent600Rgb = implode(' ', array_map(fn ($c) => (int) round($c * 0.85), explode(' ', $accent500Rgb)));
   $accent400Rgb = $hexToRgbTriplet($secondary);
+
+  // Text-safe accent ("--color-accent-fg") for accent-coloured TEXT. Filled surfaces (btn-primary,
+  // topbar, badges with white text) keep the real store colour. Dark mode: mix the store colour
+  // toward white until it reads on the dark page (luminance >= 0.30, ~6:1 on bg-base). Light mode:
+  // darken a very light store colour until it reads on white (luminance <= 0.18, ~4.5:1).
+  $relLum = function (array $c) {
+      $f = function ($v) { $v /= 255; return $v <= 0.03928 ? $v / 12.92 : (($v + 0.055) / 1.055) ** 2.4; };
+      return 0.2126 * $f($c[0]) + 0.7152 * $f($c[1]) + 0.0722 * $f($c[2]);
+  };
+  $mixRgb = function (string $triplet, int $target, callable $done) {
+      $c = array_map('intval', explode(' ', $triplet));
+      for ($t = 0.0; $t <= 1.0001; $t += 0.05) {
+          $m = array_map(fn ($v) => (int) round($v + ($target - $v) * $t), $c);
+          if ($done($m)) return implode(' ', $m);
+      }
+      return implode(' ', $m);
+  };
+  $accentFgLightRgb = $mixRgb($accent500Rgb, 0,   fn ($m) => $relLum($m) <= 0.18);
+  $accentFgDarkRgb  = $mixRgb($accent500Rgb, 255, fn ($m) => $relLum($m) >= 0.30);
 
   $modalRegEnabled = $s->registration_enabled ?? true;
   $modalInviteRequired = $s->require_invite_code ?? false;
@@ -164,26 +186,17 @@
     <script type="application/ld+json">{!! json_encode($ld, $ldFlags) !!}</script>
   @endforeach
 
-  <script>window.__LOGGED_IN__ = @json(Auth::guard('store')->check());</script>
-  <script>window.__ALLOW_OVERSELLING__ = @json($s->allow_overselling ?? true);</script>
-  <script>window.__HIDE_PRICES__ = @json($hidePrices);</script>
-  <script>window.__SHOW_STOCK__ = @json($s->show_stock ?? true);</script>
+  {{-- Per-request config for the cached storefront bundle + theme bootstrap (runs before paint, no FOUC) --}}
   <script>
+    window.__LOGGED_IN__ = @json((bool) $client);
+    window.__ALLOW_OVERSELLING__ = @json($s->allow_overselling ?? true);
+    window.__HIDE_PRICES__ = @json($hidePrices);
+    window.__SHOW_STOCK__ = @json($s->show_stock ?? true);
     window.__MSG_ONLY_X_STOCK__ = @json(__('messages.Only_x_available_in_stock'));
-    window.__MSG_MAX_ADDED__    = @json(__('messages.Max_stock_added_to_cart'));
-    window.__MSG_ALREADY_MAX__  = @json(__('messages.Already_max_in_cart'));
-    window.__MSG_ADDED__        = @json(__('messages.Added'));
-  </script>
-
-  {{-- Theme bootstrap — runs before paint to avoid FOUC --}}
-  <script>
-    (function () {
-      try {
-        var stored = localStorage.getItem('store.theme');
-        var mode = stored || 'dark';
-        if (mode === 'dark') document.documentElement.classList.add('dark');
-      } catch (e) { document.documentElement.classList.add('dark'); }
-    })();
+    window.__MSG_MAX_ADDED__ = @json(__('messages.Max_stock_added_to_cart'));
+    window.__MSG_ALREADY_MAX__ = @json(__('messages.Already_max_in_cart'));
+    window.__MSG_ADDED__ = @json(__('messages.Added'));
+    try { if (localStorage.getItem('store.theme') === 'dark') document.documentElement.classList.add('dark'); } catch (e) {}
   </script>
 
   @if(!empty($s->favicon_path))
@@ -196,13 +209,13 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="{{ $s->store_name ?? 'Store' }}">
-  <link rel="apple-touch-icon" href="/pwa_images/pwa-icon-192.png?v={{ hash_file('sha256', public_path('pwa_images/pwa-icon-192.png')) }}">
+  <link rel="apple-touch-icon" href="{{ \App\Support\StoreAssetVersion::url('pwa_images/pwa-icon-192.png', true) }}">
 
-  {{-- Fonts — Inter (body) + JetBrains Mono (specs/prices); Cairo for Arabic (RTL) --}}
+  {{-- Fonts — one family per language: Cairo for Arabic (it has Latin too), Inter otherwise --}}
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700{{ $isRtl ? '&family=Cairo:wght@400;500;600;700' : '' }}&display=swap">
+        href="https://fonts.googleapis.com/css2?family={{ $isRtl ? 'Cairo:wght@400;500;600;700;800' : 'Inter:wght@400;500;600;700;800' }}&display=swap">
 
   {{-- Storefront bundle --}}
   <link rel="stylesheet" href="{{ $cssStore }}">
@@ -211,10 +224,11 @@
     :root {
       --color-accent-500: {{ $accent500Rgb }};
       --color-accent-400: {{ $accent400Rgb }};
-      --color-accent-600: {{ $accent500Rgb }};
-      --color-accent-glow: rgba({{ $accent500Rgb }}, 0.35);
+      --color-accent-600: {{ $accent600Rgb }};
+      --color-accent-glow: rgb({{ $accent500Rgb }} / 0.35);
+      --color-accent-fg: {{ $accentFgLightRgb }};
     }
-    .dark { --color-accent-glow: rgba({{ $accent500Rgb }}, 0.45); }
+    .dark { --color-accent-glow: rgb({{ $accent500Rgb }} / 0.45); --color-accent-fg: {{ $accentFgDarkRgb }}; }
 
     body { font-family: {{ $s->font_family ?? 'Inter, system-ui, sans-serif' }}; }
     @if($isRtl)
@@ -222,34 +236,27 @@
     body { font-family: 'Cairo', {{ $s->font_family ?? 'Inter, system-ui, sans-serif' }}; }
     @endif
 
-    .mega-panel { box-shadow: 0 24px 48px -12px rgba(0,0,0,0.5); }
 
     {!! $s->custom_css ?? '' !!}
   </style>
 </head>
 <body x-data class="bg-bg-base text-fg-primary antialiased min-h-screen flex flex-col">
 
-  {{-- Page loader --}}
-  <div id="page-loader" x-data="pageLoader()"
-       class="fixed inset-0 z-[2000] flex items-center justify-center bg-bg-base transition-opacity duration-300">
-    <div class="w-10 h-10 border-2 border-line-subtle border-t-accent-500 rounded-full animate-spin"></div>
-  </div>
-
   {{-- Topbar --}}
-  <div class="bg-bg-elevated border-b border-line-subtle text-xs text-fg-secondary">
-    <div class="container flex items-center justify-between h-9">
+  <div class="bg-accent-500 text-white text-xs font-medium">
+    <div class="container flex items-center justify-center md:justify-between gap-3 h-9">
       <div class="truncate">{{ $s->topbar_text_left ?? __('messages.TopbarLeft') }}</div>
       <div class="hidden md:flex items-center gap-2">
-        <span class="chip chip-info">{{ __('messages.New') }}</span>
+        <span class="px-2 py-0.5 rounded-full bg-white/20 text-[11px] font-bold">{{ __('messages.New') }}</span>
         <span>{{ $s->topbar_text_right ?? __('messages.TopbarRight') }}</span>
       </div>
     </div>
   </div>
 
   {{-- Header --}}
-  <header class="sticky top-0 z-40 bg-bg-base/85 backdrop-blur-md border-b border-line-subtle">
+  <header class="sticky top-0 z-40 bg-bg-surface/90 backdrop-blur-md border-b border-line-subtle">
     <div class="container">
-      <div class="flex items-center gap-3 h-16">
+      <div class="flex items-center gap-3 h-[4.5rem]">
 
         {{-- Mobile menu trigger --}}
         <button type="button"
@@ -266,7 +273,7 @@
                  class="h-9 max-w-[160px] object-contain">
             <span class="font-bold text-lg">{{ $s->store_name }}</span>
           @else
-            <span class="font-bold text-lg tracking-tight">{{ $s->store_name ?? __('messages.Store') }}</span>
+            <span class="font-extrabold text-xl tracking-tight">{{ $s->store_name ?? __('messages.Store') }}</span>
           @endif
         </a>
 
@@ -275,21 +282,21 @@
           @if(!empty($headerMenu))
             @foreach($headerMenu as $mi)
               <a href="{{ $mi['url'] }}"
-                 class="px-3 h-10 inline-flex items-center text-sm font-medium text-fg-secondary hover:text-fg-primary rounded-md transition-colors">
+                 class="px-3.5 h-10 inline-flex items-center text-sm font-semibold text-fg-secondary hover:text-fg-primary hover:bg-bg-muted rounded-full transition-colors">
                 {{ $mi['label'] }}
               </a>
             @endforeach
           @else
             <a href="{{ route('store.index') }}"
-               class="px-3 h-10 inline-flex items-center text-sm font-medium text-fg-secondary hover:text-fg-primary rounded-md transition-colors">
+               class="px-3.5 h-10 inline-flex items-center text-sm font-semibold text-fg-secondary hover:text-fg-primary hover:bg-bg-muted rounded-full transition-colors">
               {{ __('messages.Home') }}
             </a>
             <a href="{{ route('store.shop') }}"
-               class="px-3 h-10 inline-flex items-center text-sm font-medium text-fg-secondary hover:text-fg-primary rounded-md transition-colors">
+               class="px-3.5 h-10 inline-flex items-center text-sm font-semibold text-fg-secondary hover:text-fg-primary hover:bg-bg-muted rounded-full transition-colors">
               {{ __('messages.Shop') }}
             </a>
             <a href="{{ route('store.contact') }}"
-               class="px-3 h-10 inline-flex items-center text-sm font-medium text-fg-secondary hover:text-fg-primary rounded-md transition-colors">
+               class="px-3.5 h-10 inline-flex items-center text-sm font-semibold text-fg-secondary hover:text-fg-primary hover:bg-bg-muted rounded-full transition-colors">
               {{ __('messages.Support') }}
             </a>
           @endif
@@ -309,11 +316,10 @@
                    value="{{ request('q') }}"
                    x-model="q"
                    @input.debounce.250ms="fetch">
-            <div x-show="results.length" x-cloak
-                 class="absolute top-full left-0 right-0 mt-1 bg-bg-elevated border border-line-subtle rounded-md shadow-lg overflow-hidden max-h-96 overflow-y-auto z-50">
+            <div x-show="results.length" x-cloak class="store-suggest max-h-96">
               <template x-for="p in results" :key="p.id">
-                <a :href="p.url" class="flex items-center gap-3 px-3 py-2 hover:bg-bg-muted transition-colors">
-                  <img :src="p.image_url" :alt="p.name" class="w-10 h-10 rounded object-cover">
+                <a :href="p.url" class="store-suggest-item">
+                  <img :src="p.image_url" :alt="p.name" class="w-11 h-11 rounded-lg object-cover bg-bg-muted shrink-0" loading="lazy" decoding="async">
                   <div class="flex-1 min-w-0">
                     <div class="text-sm font-medium truncate" x-text="p.name"></div>
                     <div class="text-xs text-fg-muted" x-text="p.code || ''"></div>
@@ -348,57 +354,77 @@
           </button>
 
           {{-- Language --}}
-          <div class="relative hidden md:block" x-data="dropdown()" @click.outside="close">
-            <button type="button" class="btn btn-ghost h-10 px-3 text-sm font-medium" @click="toggle">
-              <x-store.icon name="globe" class="w-4 h-4 me-1" />{{ strtoupper(app()->getLocale()) }}
-              <x-store.icon name="chevron-down" class="w-3 h-3 ms-1" />
+          @php $curLocale = app()->getLocale(); @endphp
+          <div class="relative hidden md:block" x-data="dropdown()" @click.outside="close" @keydown.escape.window="close">
+            <button type="button" class="btn btn-ghost h-10 px-3 text-sm font-semibold gap-1.5" @click="toggle"
+                    :aria-expanded="open.toString()" aria-haspopup="true">
+              <x-store.icon name="globe" class="w-4 h-4" />{{ strtoupper($curLocale) }}
+              <x-store.icon name="chevron-down" class="w-3 h-3 transition-transform" ::class="open && 'rotate-180'" />
             </button>
-            <div x-show="open" x-cloak x-transition
-                 class="absolute end-0 mt-1 w-36 bg-bg-elevated border border-line-subtle rounded-md shadow-lg py-1 z-50">
-              <a class="block px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted" href="{{ \App\Services\StoreUrls::switchLanguageUrl('en') }}" hreflang="en">English</a>
-              <a class="block px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted" href="{{ \App\Services\StoreUrls::switchLanguageUrl('ar') }}" hreflang="ar">العربية</a>
+            <div x-show="open" x-cloak
+                 x-transition.origin.top class="store-menu end-0 w-44">
+              @foreach(['ar' => 'العربية', 'en' => 'English'] as $lc => $lcName)
+                <a class="store-menu-item {{ $curLocale === $lc ? 'is-active' : '' }}" href="{{ \App\Services\StoreUrls::switchLanguageUrl($lc) }}" hreflang="{{ $lc }}" lang="{{ $lc }}">
+                  <span class="store-menu-code">{{ strtoupper($lc) }}</span>{{ $lcName }}
+                  @if($curLocale === $lc)<x-store.icon name="check" class="w-4 h-4 ms-auto text-accent-500" />@endif
+                </a>
+              @endforeach
             </div>
           </div>
 
           {{-- Account --}}
           @if($client)
-            <div class="relative hidden md:block" x-data="dropdown()" @click.outside="close">
-              <button type="button" class="btn btn-ghost h-10 px-2" @click="toggle">
+            <div class="relative hidden md:block" x-data="dropdown()" @click.outside="close" @keydown.escape.window="close">
+              <button type="button" class="btn btn-ghost h-10 ps-1.5 pe-3 gap-2" @click="toggle"
+                      :aria-expanded="open.toString()" aria-haspopup="true">
                 @if($avatarSrc)
-                  <img src="{{ $avatarSrc }}" alt="" class="w-7 h-7 rounded-full object-cover">
+                  <img src="{{ $avatarSrc }}" alt="" class="w-7 h-7 rounded-full object-cover" decoding="async">
                 @else
-                  <span class="w-7 h-7 rounded-full bg-accent-500 text-white text-xs font-bold inline-flex items-center justify-center">{{ $initial }}</span>
+                  <span class="w-7 h-7 rounded-full bg-accent-500/10 text-accent-500 text-xs font-bold inline-flex items-center justify-center">{{ $initial }}</span>
                 @endif
-                <span class="text-sm font-medium ms-2 max-w-[9rem] truncate">{{ Str::limit($displayName, 14) }}</span>
-                <x-store.icon name="chevron-down" class="w-3 h-3 ms-1" />
+                <span class="text-sm font-semibold max-w-[9rem] truncate">{{ Str::limit($displayName, 14) }}</span>
+                <x-store.icon name="chevron-down" class="w-3 h-3" />
               </button>
-              <div x-show="open" x-cloak x-transition
-                   class="absolute end-0 mt-1 w-52 bg-bg-elevated border border-line-subtle rounded-md shadow-lg py-1 z-50">
-                <a class="flex items-center gap-2 px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted" href="{{ $accountUrl }}">
+              <div x-show="open" x-cloak
+                   x-transition.origin.top class="store-menu end-0 w-64">
+                <div class="flex items-center gap-3 px-3 pt-2 pb-3 mb-1 border-b border-line-subtle">
+                  @if($avatarSrc)
+                    <img src="{{ $avatarSrc }}" alt="" class="w-10 h-10 rounded-full object-cover" decoding="async">
+                  @else
+                    <span class="w-10 h-10 shrink-0 rounded-full bg-accent-500 text-white text-sm font-bold inline-flex items-center justify-center">{{ $initial }}</span>
+                  @endif
+                  <div class="min-w-0">
+                    <div class="text-sm font-bold text-fg-primary truncate">{{ $displayName }}</div>
+                    @if(!empty($client->email) && $client->email !== $displayName)
+                      <div class="text-xs text-fg-muted truncate" dir="ltr">{{ $client->email }}</div>
+                    @endif
+                  </div>
+                </div>
+                <a class="store-menu-item" href="{{ $accountUrl }}">
                   <x-store.icon name="user" class="w-4 h-4" />{{ __('messages.Profile') }}
                 </a>
-                <a class="flex items-center gap-2 px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted" href="{{ $ordersUrl }}">
+                <a class="store-menu-item" href="{{ $ordersUrl }}">
                   <x-store.icon name="package" class="w-4 h-4" />{{ __('messages.Orders') }}
                 </a>
-                <a class="flex items-center gap-2 px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted" href="{{ url('/online_store/account/wishlist') }}">
+                <a class="store-menu-item" href="{{ url('/online_store/account/wishlist') }}">
                   <x-store.icon name="heart" class="w-4 h-4" />{{ __('messages.MyWishlist') }}
                   <span class="wishlist-count ms-auto text-xs text-fg-muted"></span>
                 </a>
-                <a class="flex items-center gap-2 px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted" href="{{ url('/online_store/account/returns') }}">
+                <a class="store-menu-item" href="{{ url('/online_store/account/returns') }}">
                   <x-store.icon name="rotate-ccw" class="w-4 h-4" />{{ __('messages.MyReturns') }}
                 </a>
                 @if(optional($s ?? \App\Models\StoreSetting::first())->wallet_enabled)
-                <a class="flex items-center gap-2 px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted" href="{{ url('/online_store/account/wallet') }}">
+                <a class="store-menu-item" href="{{ url('/online_store/account/wallet') }}">
                   <x-store.icon name="wallet" class="w-4 h-4" />{{ __('messages.MyWallet') }}
                 </a>
                 @endif
-                <a class="flex items-center gap-2 px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted" href="{{ url('/online_store/account/rewards') }}">
+                <a class="store-menu-item" href="{{ url('/online_store/account/rewards') }}">
                   <x-store.icon name="gift" class="w-4 h-4" />{{ __('messages.MyRewards') }}
                 </a>
-                <div class="border-t border-line-subtle my-1"></div>
+                <div class="border-t border-line-subtle my-1.5"></div>
                 <form method="POST" action="{{ $logoutUrl }}">
                   @csrf
-                  <button type="submit" class="flex items-center gap-2 w-full text-start px-3 py-2 text-sm text-danger hover:bg-bg-muted">
+                  <button type="submit" class="store-menu-item w-full text-start text-danger hover:text-danger">
                     <x-store.icon name="log-out" class="w-4 h-4" />{{ __('messages.Logout') }}
                   </button>
                 </form>
@@ -425,13 +451,13 @@
 
     {{-- Horizontal category bar (home & shop only) --}}
     @if(!empty($showCategoryBar) && $categories->count())
-      <div class="hidden lg:block border-t border-line-subtle bg-bg-base">
+      <div class="hidden lg:block border-t border-line-subtle">
         <div class="container">
           <ul class="flex flex-wrap items-center gap-1 py-2">
             @foreach($categories as $category)
               <li class="relative group shrink-0">
                 <a href="{{ route('store.category.show', \App\Services\StoreUrls::categoryParam($category)) }}"
-                   class="px-3 h-9 inline-flex items-center gap-1 text-sm rounded-md transition-colors {{ request('category') == $category->id ? 'text-accent-500 bg-accent-500/10' : 'text-fg-secondary hover:text-fg-primary hover:bg-bg-muted' }}">
+                   class="px-3.5 h-8 inline-flex items-center gap-1 text-sm font-medium rounded-full transition-colors {{ request('category') == $category->id ? 'text-accent-500 bg-accent-500/10' : 'text-fg-secondary hover:text-fg-primary hover:bg-bg-muted' }}">
                   {{ $category->name }}
                   @if(($category->subcategories ?? collect())->count())
                     <x-store.icon name="chevron-down" class="w-3 h-3" />
@@ -439,10 +465,10 @@
                 </a>
                 @if(($category->subcategories ?? collect())->count())
                   <div class="hidden group-hover:block absolute top-full start-0 pt-1 z-30">
-                    <div class="min-w-[14rem] bg-bg-elevated border border-line-subtle rounded-md shadow-lg py-1">
+                    <div class="min-w-[14rem] bg-bg-elevated border border-line-subtle rounded-xl shadow-lg p-1.5">
                       @foreach($category->subcategories as $sub)
                         <a href="{{ route('store.shop', ['category' => $category->id, 'sub_category' => $sub->id]) }}"
-                           class="block px-3 py-2 text-sm text-fg-primary hover:bg-bg-muted hover:text-accent-500">
+                           class="block px-3 py-2 text-sm rounded-lg text-fg-primary hover:bg-bg-muted hover:text-accent-500">
                           {{ $sub->name }}
                         </a>
                       @endforeach
@@ -473,32 +499,36 @@
                x-transition:leave="transition ease-smooth duration-fast"
                x-transition:leave-start="translate-x-0"
                x-transition:leave-end="-translate-x-full rtl:translate-x-full"
-               class="drawer-panel drawer-start">
+               class="drawer-panel drawer-start store-sheet" role="dialog" aria-modal="true" aria-label="{{ __('messages.Menu') }}">
           <div class="drawer-header">
-            <h5 class="font-semibold">{{ __('messages.Categories') }}</h5>
+            <a href="{{ route('store.index') }}" class="flex items-center gap-2 min-w-0">
+              @if(!empty($s->logo_path))
+                <img src="{{ $assetPath($s->logo_path) }}" alt="" class="h-8 max-w-[120px] object-contain" decoding="async">
+              @endif
+              <span class="font-extrabold text-lg tracking-tight truncate">{{ $s->store_name ?? __('messages.Store') }}</span>
+            </a>
             <button type="button" class="btn btn-ghost btn-icon" @click="close" aria-label="{{ __('messages.Close') }}">
               <x-store.icon name="x" class="w-5 h-5" />
             </button>
           </div>
 
-          <div class="p-4 border-b border-line-subtle">
+          <div class="px-4 pt-4 pb-3">
             <div class="relative" x-data="searchBox('{{ route('store.search.suggestions') }}')"
                  @click.outside="results = []">
               <form action="{{ route('store.shop') }}" method="GET" class="relative">
-                <x-store.icon name="search" class="absolute start-3 top-1/2 -translate-y-1/2 w-5 h-5 text-fg-muted" />
-                <input type="text" name="q" class="input ps-10"
+                <x-store.icon name="search" class="absolute start-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-fg-muted" />
+                <input type="text" name="q" class="input ps-11 bg-bg-muted border-transparent"
                        placeholder="{{ __('messages.SearchProducts') }}"
                        autocomplete="off"
                        x-model="q"
                        @input.debounce.250ms="fetch">
-                <div x-show="results.length" x-cloak
-                     class="absolute top-full left-0 right-0 mt-1 bg-bg-elevated border border-line-subtle rounded-md shadow-lg overflow-hidden max-h-96 overflow-y-auto z-50">
+                <div x-show="results.length" x-cloak class="store-suggest max-h-80">
                   <template x-for="p in results" :key="p.id">
-                    <a :href="p.url" class="flex items-center gap-3 px-3 py-2 hover:bg-bg-muted transition-colors">
-                      <img :src="p.image_url" :alt="p.name" class="w-10 h-10 rounded object-cover">
+                    <a :href="p.url" class="store-suggest-item">
+                      <img :src="p.image_url" :alt="p.name" class="w-10 h-10 rounded-lg object-cover bg-bg-muted shrink-0" loading="lazy" decoding="async">
                       <div class="flex-1 min-w-0">
                         <div class="text-sm font-medium truncate" x-text="p.name"></div>
-                        <div class="text-sm font-mono text-accent-500"
+                        <div class="text-sm font-semibold text-accent-500 tabular-nums"
                              x-text="window.__HIDE_PRICES__ ? '' : ('{{ $s->currency_code ?? '$' }}' + p.display_price)"></div>
                       </div>
                     </a>
@@ -508,38 +538,79 @@
             </div>
           </div>
 
-          <div class="drawer-body p-0">
-            <ul class="divide-y divide-line-subtle" x-data="sidebarMenu()">
-              @foreach($categories as $category)
-                <li>
-                  <div class="flex items-center">
-                    <a href="{{ route('store.category.show', \App\Services\StoreUrls::categoryParam($category)) }}"
-                       class="flex-1 px-4 py-3 text-sm font-medium text-fg-primary hover:bg-bg-muted">
-                      {{ $category->name }}
-                    </a>
+          <div class="drawer-body px-3 pt-0 pb-4">
+            {{-- Main links (admin menu, else defaults) --}}
+            <nav class="pb-3 mb-3 border-b border-line-subtle">
+              @if(!empty($headerMenu))
+                @foreach($headerMenu as $mi)
+                  <a href="{{ $mi['url'] }}" class="store-sheet-link">{{ $mi['label'] }}</a>
+                @endforeach
+              @else
+                <a href="{{ route('store.index') }}" class="store-sheet-link"><x-store.icon name="home" class="w-5 h-5 text-fg-muted" />{{ __('messages.Home') }}</a>
+                <a href="{{ route('store.shop') }}" class="store-sheet-link"><x-store.icon name="grid" class="w-5 h-5 text-fg-muted" />{{ __('messages.Shop') }}</a>
+                <a href="{{ route('store.shop', ['deals' => 1]) }}" class="store-sheet-link"><x-store.icon name="tag" class="w-5 h-5 text-fg-muted" />{{ __('messages.Deals') }}</a>
+                <a href="{{ route('store.contact') }}" class="store-sheet-link"><x-store.icon name="message" class="w-5 h-5 text-fg-muted" />{{ __('messages.Support') }}</a>
+              @endif
+            </nav>
+
+            @if($categories->count())
+              <div class="px-3 pb-2 text-xs font-bold uppercase tracking-wider text-fg-muted">{{ __('messages.Categories') }}</div>
+              <ul class="space-y-0.5" x-data="sidebarMenu()">
+                @foreach($categories as $category)
+                  <li>
+                    <div class="store-cat-row">
+                      <a href="{{ route('store.category.show', \App\Services\StoreUrls::categoryParam($category)) }}" class="store-cat-link">
+                        {{ $category->name }}
+                      </a>
+                      @if(($category->subcategories ?? collect())->count())
+                        <button type="button" class="store-cat-toggle"
+                                @click="toggle({{ $category->id }})" :aria-expanded="is({{ $category->id }}).toString()"
+                                aria-label="{{ $category->name }}">
+                          <x-store.icon name="chevron-down" class="w-4 h-4" ::class="is({{ $category->id }}) && 'rotate-180'" />
+                        </button>
+                      @endif
+                    </div>
                     @if(($category->subcategories ?? collect())->count())
-                      <button type="button" class="px-4 py-3 text-fg-muted"
-                              @click="toggle({{ $category->id }})">
-                        <x-store.icon name="plus" class="w-4 h-4" x-show="!is({{ $category->id }})" />
-                        <x-store.icon name="minus" class="w-4 h-4" x-show="is({{ $category->id }})" x-cloak />
-                      </button>
+                      <ul x-show="is({{ $category->id }})" x-cloak x-collapse class="store-subcats">
+                        @foreach($category->subcategories as $sub)
+                          <li>
+                            <a href="{{ route('store.shop', ['category' => $category->id, 'sub_category' => $sub->id]) }}">
+                              {{ $sub->name }}
+                            </a>
+                          </li>
+                        @endforeach
+                      </ul>
                     @endif
-                  </div>
-                  @if(($category->subcategories ?? collect())->count())
-                    <ul x-show="is({{ $category->id }})" x-cloak x-collapse class="bg-bg-muted">
-                      @foreach($category->subcategories as $sub)
-                        <li>
-                          <a href="{{ route('store.shop', ['category' => $category->id, 'sub_category' => $sub->id]) }}"
-                             class="block ps-8 pe-4 py-2 text-sm text-fg-secondary hover:text-accent-500">
-                            {{ $sub->name }}
-                          </a>
-                        </li>
-                      @endforeach
-                    </ul>
-                  @endif
-                </li>
-              @endforeach
-            </ul>
+                  </li>
+                @endforeach
+              </ul>
+            @endif
+          </div>
+
+          <div class="drawer-footer space-y-3">
+            <div class="flex items-center gap-2">
+              <div class="store-segment flex-1" role="group" aria-label="Language">
+                @foreach(['ar' => 'العربية', 'en' => 'English'] as $lc => $lcName)
+                  <a href="{{ \App\Services\StoreUrls::switchLanguageUrl($lc) }}" hreflang="{{ $lc }}" lang="{{ $lc }}"
+                     class="store-segment-item {{ app()->getLocale() === $lc ? 'is-active' : '' }}">{{ $lcName }}</a>
+                @endforeach
+              </div>
+              <button type="button" class="btn btn-secondary btn-icon shrink-0"
+                      onclick="window.StoreTheme && window.StoreTheme.toggle()"
+                      aria-label="{{ __('messages.ToggleTheme') }}">
+                <x-store.icon name="moon" class="w-5 h-5 inline dark:hidden" />
+                <x-store.icon name="sun"  class="w-5 h-5 hidden dark:inline" />
+              </button>
+            </div>
+            @if($client)
+              <a href="{{ $accountUrl }}" class="btn btn-secondary btn-block">
+                <x-store.icon name="user" class="w-4 h-4" />{{ __('messages.MyAccount') }}
+              </a>
+            @else
+              <a href="{{ $loginUrl }}" class="btn btn-primary btn-block">
+                <x-store.icon name="log-in" class="w-4 h-4" />{{ __('messages.SignIn') }}
+              </a>
+            @endif
           </div>
         </aside>
       </div>
@@ -549,38 +620,56 @@
   {{-- Mobile search overlay (Alpine dialog) --}}
   <div id="mobileSearchOverlay" x-data="dialog()" @keydown.window="onEsc">
     <template x-teleport="body">
-      <div x-show="isOpen" x-cloak x-transition.opacity class="fixed inset-0 z-[60] bg-bg-base md:hidden">
-        <div class="container pt-4">
-          <div class="flex items-center gap-2"
-               x-data="searchBox('{{ route('store.search.suggestions') }}')"
-               @click.outside="results = []">
-            <form action="{{ route('store.shop') }}" method="GET" class="flex-1 relative">
-              <x-store.icon name="search" class="absolute start-3 top-1/2 -translate-y-1/2 w-5 h-5 text-fg-muted" />
-              <input type="text" name="q" class="input ps-10"
-                     autocomplete="off"
-                     placeholder="{{ __('messages.SearchProducts') }}"
-                     x-model="q"
-                     @input.debounce.250ms="fetch"
-                     x-ref="field">
-              <div x-show="results.length" x-cloak
-                   class="absolute top-full left-0 right-0 mt-1 bg-bg-elevated border border-line-subtle rounded-md shadow-lg overflow-hidden max-h-[70vh] overflow-y-auto z-50">
-                <template x-for="p in results" :key="p.id">
-                  <a :href="p.url" class="flex items-center gap-3 px-3 py-2 hover:bg-bg-muted transition-colors">
-                    <img :src="p.image_url" :alt="p.name" class="w-10 h-10 rounded object-cover">
-                    <div class="flex-1 min-w-0">
-                      <div class="text-sm font-medium truncate" x-text="p.name"></div>
-                      <div class="text-sm font-mono text-accent-500"
-                           x-text="window.__HIDE_PRICES__ ? '' : ('{{ $s->currency_code ?? '$' }}' + p.display_price)"></div>
-                    </div>
-                  </a>
-                </template>
-              </div>
-            </form>
-            <button type="button" class="btn btn-ghost h-10 px-3" @click="$root.dispatchEvent(new CustomEvent('ui:close'))">
-              {{ __('messages.Cancel') }}
-            </button>
+      <div x-show="isOpen" x-cloak
+           x-transition:enter="transition ease-smooth duration-base" x-transition:enter-start="opacity-0 translate-y-2"
+           x-transition:enter-end="opacity-100 translate-y-0"
+           x-transition:leave="transition ease-smooth duration-fast" x-transition:leave-start="opacity-100" x-transition:leave-end="opacity-0"
+           class="fixed inset-0 z-[60] bg-bg-base md:hidden overflow-y-auto overscroll-contain"
+           x-ref="panel" role="dialog" aria-modal="true" aria-label="{{ __('messages.Search') }}">
+        <div class="sticky top-0 bg-bg-surface border-b border-line-subtle">
+          <div class="container py-3"
+               x-data="searchBox('{{ route('store.search.suggestions') }}')">
+            <div class="flex items-center gap-2">
+              <form action="{{ route('store.shop') }}" method="GET" class="flex-1 relative">
+                <x-store.icon name="search" class="absolute start-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-fg-muted" />
+                <input type="search" name="q" class="input ps-11 bg-bg-muted border-transparent"
+                       autocomplete="off" enterkeyhint="search"
+                       placeholder="{{ __('messages.SearchProducts') }}"
+                       x-model="q"
+                       @input.debounce.250ms="fetch"
+                       x-ref="field">
+              </form>
+              <button type="button" class="btn btn-ghost h-11 px-3" @click="close()">
+                {{ __('messages.Cancel') }}
+              </button>
+            </div>
+            <div x-show="results.length" x-cloak class="mt-3 -mx-1 space-y-0.5">
+              <template x-for="p in results" :key="p.id">
+                <a :href="p.url" class="store-suggest-item rounded-xl">
+                  <img :src="p.image_url" :alt="p.name" class="w-12 h-12 rounded-xl object-cover bg-bg-muted shrink-0" loading="lazy" decoding="async">
+                  <div class="flex-1 min-w-0">
+                    <div class="text-sm font-semibold truncate" x-text="p.name"></div>
+                    <div class="text-sm font-semibold text-accent-500 tabular-nums"
+                         x-text="window.__HIDE_PRICES__ ? '' : ('{{ $s->currency_code ?? '$' }}' + p.display_price)"></div>
+                  </div>
+                  <x-store.icon name="chevron-right" class="w-4 h-4 text-fg-muted rtl:rotate-180" />
+                </a>
+              </template>
+            </div>
           </div>
         </div>
+        @if($categories->count())
+          <div class="container py-5">
+            <div class="text-xs font-bold uppercase tracking-wider text-fg-muted mb-3">{{ __('messages.Categories') }}</div>
+            <div class="flex flex-wrap gap-2">
+              @foreach($categories->take(10) as $category)
+                <a href="{{ route('store.category.show', \App\Services\StoreUrls::categoryParam($category)) }}" class="store-chip-link">
+                  {{ $category->name }}
+                </a>
+              @endforeach
+            </div>
+          </div>
+        @endif
       </div>
     </template>
   </div>
@@ -591,68 +680,70 @@
   </main>
 
   {{-- Mobile bottom tab bar --}}
-  <nav class="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-bg-base/95 backdrop-blur-md border-t border-line-subtle pb-[env(safe-area-inset-bottom)]">
+  @php
+    $isHome = request()->routeIs('store.index');
+    $isShop = request()->routeIs('store.shop') || request()->routeIs('store.category.show');
+    $isAcct = request()->routeIs('store.account*') || str_contains(url()->current(), '/online_store/account');
+  @endphp
+  <nav class="store-tabbar lg:hidden" aria-label="{{ __('messages.Menu') }}">
     <div class="grid grid-cols-5 h-16">
-      @php
-        $isHome = request()->routeIs('store.index');
-        $isShop = request()->routeIs('store.shop');
-        $isAcct = request()->routeIs('store.account*') || str_contains(url()->current(), '/online_store/account');
-      @endphp
-      <a href="{{ route('store.index') }}"
-         class="flex flex-col items-center justify-center gap-0.5 {{ $isHome ? 'text-accent-500' : 'text-fg-secondary' }}">
-        <x-store.icon name="home" class="w-5 h-5" />
-        <span class="text-[10px] font-medium">{{ __('messages.Home') }}</span>
+      <a href="{{ route('store.index') }}" class="store-tab {{ $isHome ? 'is-active' : '' }}" @if($isHome) aria-current="page" @endif>
+        <span class="store-tab-icon"><x-store.icon name="home" class="w-5 h-5" /></span>
+        <span class="store-tab-label">{{ __('messages.Home') }}</span>
       </a>
-      <a href="{{ route('store.shop') }}"
-         class="flex flex-col items-center justify-center gap-0.5 {{ $isShop ? 'text-accent-500' : 'text-fg-secondary' }}">
-        <x-store.icon name="grid" class="w-5 h-5" />
-        <span class="text-[10px] font-medium">{{ __('messages.Shop') }}</span>
+      <a href="{{ route('store.shop') }}" class="store-tab {{ $isShop ? 'is-active' : '' }}" @if($isShop) aria-current="page" @endif>
+        <span class="store-tab-icon"><x-store.icon name="grid" class="w-5 h-5" /></span>
+        <span class="store-tab-label">{{ __('messages.Shop') }}</span>
       </a>
-      <button type="button"
-              class="flex flex-col items-center justify-center gap-0.5 text-fg-secondary"
-              @click="window.StoreUI.open('mobileSearchOverlay')">
-        <x-store.icon name="search" class="w-5 h-5" />
-        <span class="text-[10px] font-medium">{{ __('messages.Search') }}</span>
+      <button type="button" class="store-tab" @click="window.StoreUI.open('mobileSearchOverlay')">
+        <span class="store-tab-icon"><x-store.icon name="search" class="w-5 h-5" /></span>
+        <span class="store-tab-label">{{ __('messages.Search') }}</span>
       </button>
-      <button type="button"
-              class="relative flex flex-col items-center justify-center gap-0.5 text-fg-secondary"
-              @click="window.StoreUI.open('miniCart')">
-        <x-store.icon name="cart" class="w-5 h-5" />
-        <span class="cart-count absolute top-1 end-4 min-w-4 h-4 px-1 rounded-full bg-danger text-white text-[10px] font-bold inline-flex items-center justify-center">0</span>
-        <span class="text-[10px] font-medium">{{ __('messages.Cart') }}</span>
+      <button type="button" class="store-tab" @click="window.StoreUI.open('miniCart')">
+        <span class="store-tab-icon relative">
+          <x-store.icon name="cart" class="w-5 h-5" />
+          <span class="cart-count store-tab-badge">0</span>
+        </span>
+        <span class="store-tab-label">{{ __('messages.Cart') }}</span>
       </button>
       @if($client)
-        <a href="{{ $accountUrl }}"
-           class="flex flex-col items-center justify-center gap-0.5 {{ $isAcct ? 'text-accent-500' : 'text-fg-secondary' }}">
-          <x-store.icon name="user" class="w-5 h-5" />
-          <span class="text-[10px] font-medium">{{ __('messages.Account') }}</span>
+        <a href="{{ $accountUrl }}" class="store-tab {{ $isAcct ? 'is-active' : '' }}" @if($isAcct) aria-current="page" @endif>
+          <span class="store-tab-icon"><x-store.icon name="user" class="w-5 h-5" /></span>
+          <span class="store-tab-label">{{ __('messages.Account') }}</span>
         </a>
       @else
-        <a href="{{ $loginUrl }}" class="flex flex-col items-center justify-center gap-0.5 text-fg-secondary">
-          <x-store.icon name="user" class="w-5 h-5" />
-          <span class="text-[10px] font-medium">{{ __('messages.SignIn') }}</span>
+        <a href="{{ $loginUrl }}" class="store-tab">
+          <span class="store-tab-icon"><x-store.icon name="user" class="w-5 h-5" /></span>
+          <span class="store-tab-label">{{ __('messages.SignIn') }}</span>
         </a>
       @endif
     </div>
   </nav>
 
   {{-- Footer --}}
-  <footer class="mt-16 bg-bg-surface border-t border-line-subtle">
-    <div class="container py-10">
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-8">
-        <div class="col-span-2 md:col-span-2">
-          <div class="flex items-center gap-2 mb-3">
+  @php
+    $contactEmail   = trim((string) ($s->contact_email ?? ''));
+    $contactPhone   = trim((string) ($s->contact_phone ?? ''));
+    $contactAddress = trim((string) ($s->contact_address ?? ''));
+    $hasContact     = $contactEmail !== '' || $contactPhone !== '' || $contactAddress !== '';
+  @endphp
+  <footer class="store-footer">
+    <div class="container pt-14 pb-8">
+      <div class="grid grid-cols-2 md:grid-cols-12 gap-x-8 gap-y-10">
+        {{-- Brand + about + social --}}
+        <div class="col-span-2 md:col-span-12 lg:col-span-4">
+          <a href="{{ route('store.index') }}" class="inline-flex items-center gap-2 mb-4">
             @if(!empty($s->logo_path))
-              <img src="{{ $assetPath($s->logo_path) }}" alt="" class="h-8 max-w-[140px] object-contain">
+              <img src="{{ $assetPath($s->logo_path) }}" alt="" class="h-9 max-w-[150px] object-contain" loading="lazy" decoding="async">
               <span class="font-bold text-lg">{{ $s->store_name }}</span>
             @else
-              <span class="font-bold text-lg tracking-tight">{{ $s->store_name ?? __('messages.Store') }}</span>
+              <span class="font-extrabold text-xl tracking-tight">{{ $s->store_name ?? __('messages.Store') }}</span>
             @endif
-          </div>
-          <p class="text-sm text-fg-secondary max-w-md">{{ $s->footer_text ?? __('messages.FooterAbout') }}</p>
+          </a>
+          <p class="text-sm leading-7 text-fg-secondary max-w-sm">{{ $s->footer_text ?? __('messages.FooterAbout') }}</p>
 
           @if(!empty($social))
-            <div class="flex items-center gap-2 mt-5">
+            <div class="flex flex-wrap items-center gap-2 mt-5" aria-label="{{ __('messages.FollowUs') }}">
               @foreach($social as $item)
                 @php
                   $platform = is_array($item) ? ($item['platform'] ?? '') : (is_string($item) ? $item : '');
@@ -662,8 +753,8 @@
                 @endphp
                 @if($platform && $url)
                   <a href="{{ $url }}" target="_blank" rel="noopener"
-                     aria-label="{{ ucfirst($platform) }}"
-                     class="btn btn-secondary btn-icon">
+                     aria-label="{{ ucfirst($platform) }}" title="{{ ucfirst($platform) }}"
+                     class="store-social">
                     <x-store.icon :name="$iconName" class="w-4 h-4" />
                   </a>
                 @endif
@@ -672,47 +763,104 @@
           @endif
         </div>
 
-        <div>
-          <h6 class="text-xs font-semibold uppercase tracking-widest text-fg-muted mb-3">{{ __('messages.Shop') }}</h6>
-          <ul class="space-y-2 text-sm">
+        {{-- Shop --}}
+        <div class="lg:col-span-2 {{ $hasContact ? 'md:col-span-3' : 'md:col-span-4' }}">
+          <h2 class="store-footer-title">{{ __('messages.Shop') }}</h2>
+          <ul class="store-footer-links">
             @if(!empty($footerShopMenu))
               @foreach($footerShopMenu as $mi)
-                <li><a href="{{ $mi['url'] }}" class="text-fg-secondary hover:text-accent-500">{{ $mi['label'] }}</a></li>
+                <li><a href="{{ $mi['url'] }}">{{ $mi['label'] }}</a></li>
               @endforeach
             @else
-              <li><a href="{{ route('store.shop') }}" class="text-fg-secondary hover:text-accent-500">{{ __('messages.AllProducts') }}</a></li>
-              <li><a href="{{ route('store.shop', ['deals' => 1]) }}" class="text-fg-secondary hover:text-accent-500">{{ __('messages.Deals') }}</a></li>
+              <li><a href="{{ route('store.shop') }}">{{ __('messages.AllProducts') }}</a></li>
+              <li><a href="{{ route('store.shop', ['deals' => 1]) }}">{{ __('messages.Deals') }}</a></li>
+              @foreach($categories->take(4) as $fcat)
+                <li><a href="{{ route('store.category.show', \App\Services\StoreUrls::categoryParam($fcat)) }}">{{ $fcat->name }}</a></li>
+              @endforeach
             @endif
           </ul>
         </div>
 
-        <div>
-          <h6 class="text-xs font-semibold uppercase tracking-widest text-fg-muted mb-3">{{ __('messages.Support') }}</h6>
-          <ul class="space-y-2 text-sm">
+        {{-- Support --}}
+        <div class="lg:col-span-2 {{ $hasContact ? 'md:col-span-3' : 'md:col-span-4' }}">
+          <h2 class="store-footer-title">{{ __('messages.Support') }}</h2>
+          <ul class="store-footer-links">
             @if(!empty($footerSupportMenu))
               @foreach($footerSupportMenu as $mi)
-                <li><a href="{{ $mi['url'] }}" class="text-fg-secondary hover:text-accent-500">{{ $mi['label'] }}</a></li>
+                <li><a href="{{ $mi['url'] }}">{{ $mi['label'] }}</a></li>
               @endforeach
             @else
-              <li><a href="{{ route('store.contact') }}" class="text-fg-secondary hover:text-accent-500">{{ __('messages.ContactUs') }}</a></li>
-              @if($client)
-                <li><a href="{{ $ordersUrl }}" class="text-fg-secondary hover:text-accent-500">{{ __('messages.Orders') }}</a></li>
+              <li><a href="{{ route('store.contact') }}">{{ __('messages.ContactUs') }}</a></li>
+              <li><a href="{{ route('store.order_lookup') }}">{{ __('storefront.lookup_title') }}</a></li>
+            @endif
+          </ul>
+        </div>
+
+        {{-- Account --}}
+        <div class="lg:col-span-2 {{ $hasContact ? 'md:col-span-3' : 'md:col-span-4' }}">
+          <h2 class="store-footer-title">{{ __('messages.MyAccount') }}</h2>
+          <ul class="store-footer-links">
+            @if($client)
+              <li><a href="{{ $accountUrl }}">{{ __('messages.Profile') }}</a></li>
+              <li><a href="{{ $ordersUrl }}">{{ __('messages.Orders') }}</a></li>
+              <li><a href="{{ url('/online_store/account/wishlist') }}">{{ __('messages.MyWishlist') }}</a></li>
+            @else
+              <li><a href="{{ $loginUrl }}">{{ __('messages.SignIn') }}</a></li>
+              @if($modalRegEnabled)
+                <li><a href="{{ $registerUrl }}">{{ __('messages.CreateAccount') }}</a></li>
               @endif
             @endif
           </ul>
         </div>
+
+        {{-- Contact (only when the store has contact details) --}}
+        @if($hasContact)
+          <div class="col-span-2 md:col-span-3 lg:col-span-2">
+            <h2 class="store-footer-title">{{ __('messages.ContactUs') }}</h2>
+            <ul class="space-y-3 text-sm text-fg-secondary">
+              @if($contactPhone !== '')
+                <li><a href="tel:{{ preg_replace('/[^0-9+]/', '', $contactPhone) }}" class="inline-flex items-center gap-2 hover:text-accent-500" dir="ltr">
+                  <x-store.icon name="phone" class="w-4 h-4 text-fg-muted shrink-0" />{{ $contactPhone }}</a></li>
+              @endif
+              @if($contactEmail !== '')
+                <li><a href="mailto:{{ $contactEmail }}" class="inline-flex items-center gap-2 hover:text-accent-500 break-all">
+                  <x-store.icon name="mail" class="w-4 h-4 text-fg-muted shrink-0" />{{ $contactEmail }}</a></li>
+              @endif
+              @if($contactAddress !== '')
+                <li class="flex items-start gap-2">
+                  <x-store.icon name="map-pin" class="w-4 h-4 text-fg-muted shrink-0 mt-0.5" /><span>{{ $contactAddress }}</span></li>
+              @endif
+            </ul>
+          </div>
+        @endif
       </div>
 
-      <div class="mt-10 pt-6 border-t border-line-subtle flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-fg-muted">
+      {{-- Trust strip --}}
+      <div class="mt-12 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="store-trust">
+          <span class="store-trust-icon"><x-store.icon name="shield-check" class="w-5 h-5" /></span>
+          <span class="text-sm font-semibold">{{ __('messages.SecurePayment') }}</span>
+        </div>
+        <div class="store-trust">
+          <span class="store-trust-icon"><x-store.icon name="truck" class="w-5 h-5" /></span>
+          <span class="text-sm font-semibold">{{ __('messages.FastShipping') }}</span>
+        </div>
+      </div>
+
+      {{-- Bottom bar --}}
+      <div class="mt-8 pt-6 border-t border-line-subtle flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-fg-muted">
         @include('partials.brand-credit')
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
           @if($s->cookie_consent_enabled ?? true)
-            <button type="button" class="text-fg-secondary hover:text-accent-500" onclick="window.openCookieSettings && window.openCookieSettings()">{{ __('messages.CookieSettings') }}</button>
-            <span class="text-line-subtle">•</span>
+            <button type="button" class="hover:text-fg-primary transition-colors" onclick="window.openCookieSettings && window.openCookieSettings()">{{ __('messages.CookieSettings') }}</button>
           @endif
-          <x-store.icon name="shield-check" class="w-4 h-4 text-success" />{{ __('messages.SecurePayment') }}
-          <span class="text-line-subtle">•</span>
-          <x-store.icon name="truck" class="w-4 h-4 text-info" />{{ __('messages.FastShipping') }}
+          <span class="inline-flex items-center gap-1">
+            <x-store.icon name="globe" class="w-3.5 h-3.5" />
+            @foreach(['ar' => 'العربية', 'en' => 'English'] as $lc => $lcName)
+              <a href="{{ \App\Services\StoreUrls::switchLanguageUrl($lc) }}" hreflang="{{ $lc }}" lang="{{ $lc }}"
+                 class="px-1 {{ app()->getLocale() === $lc ? 'text-fg-primary font-semibold' : 'hover:text-fg-primary' }}">{{ $lcName }}</a>
+            @endforeach
+          </span>
         </div>
       </div>
     </div>
@@ -730,12 +878,15 @@
                x-transition:leave="transition ease-smooth duration-fast"
                x-transition:leave-start="translate-x-0"
                x-transition:leave-end="translate-x-full rtl:-translate-x-full"
-               class="drawer-panel drawer-end"
+               class="drawer-panel drawer-end store-sheet"
+               role="dialog" aria-modal="true" aria-label="{{ __('messages.YourCart') }}"
                x-data="miniCart()">
           <div class="drawer-header">
-            <h5 class="font-semibold flex items-center gap-2">
-              <x-store.icon name="cart" class="w-5 h-5" />{{ __('messages.YourCart') }}
-            </h5>
+            <h2 class="text-lg font-bold flex items-center gap-2">
+              {{ __('messages.YourCart') }}
+              <span x-show="items.length" x-cloak class="chip chip-accent chip-sm tabular-nums"
+                    x-text="items.reduce((a, i) => a + (Number(i.qty) || 0), 0)"></span>
+            </h2>
             <button type="button" class="btn btn-ghost btn-icon" @click="close" aria-label="{{ __('messages.Close') }}">
               <x-store.icon name="x" class="w-5 h-5" />
             </button>
@@ -744,29 +895,40 @@
           <div class="drawer-body">
             <template x-if="!items.length">
               <div class="empty-state">
-                <x-store.icon name="bag" class="w-12 h-12 opacity-50" />
-                <div class="mt-3 text-sm text-fg-muted">{{ __('messages.YourCartEmpty') }}</div>
+                <div class="empty-icon"><x-store.icon name="bag" class="w-6 h-6" /></div>
+                <h3>{{ __('messages.YourCartEmpty') }}</h3>
+                <a href="{{ route('store.shop') }}" class="btn btn-primary mt-2">
+                  {{ __('messages.StartShopping') }}
+                  <x-store.icon name="arrow-right" class="w-4 h-4 rtl:rotate-180" />
+                </a>
               </div>
             </template>
 
-            <div id="mc-list" class="divide-y divide-line-subtle">
+            <div id="mc-list" class="space-y-3">
               <template x-for="it in items" :key="it.id">
-                <div class="flex items-center gap-3 py-3" :data-id="it.id">
+                <div class="store-cart-line" :data-id="it.id">
                   <img :src="it.image || '{{ asset('images/products/no-image.png') }}'" :alt="it.name"
-                       class="w-14 h-14 rounded-md object-cover border border-line-subtle">
-                  <div class="flex-1 min-w-0">
-                    <div class="text-sm font-semibold truncate" x-text="it.name"></div>
-                    <div class="text-xs text-fg-muted font-mono" x-text="hidePrices ? '' : money(it.price)"></div>
-                    <div class="qty-stepper mt-1.5">
-                      <button type="button" @click="dec(it)"><x-store.icon name="minus" class="w-3 h-3" /></button>
-                      <input type="number" class="text-center" :value="it.qty" min="1"
-                             :max="maxFor(it)"
-                             @change="setQty(it, $event.target.value)">
-                      <button type="button" @click="inc(it)"><x-store.icon name="plus" class="w-3 h-3" /></button>
-                      <span class="ms-auto text-sm font-semibold font-mono" x-text="lineTotal(it)"></span>
-                      <button type="button" class="p-1 rounded hover:bg-bg-muted" @click="remove(it)" aria-label="{{ __('messages.Remove') }}">
-                        <x-store.icon name="trash" class="w-4 h-4 text-danger" />
+                       class="w-20 h-20 rounded-xl object-cover bg-bg-muted shrink-0" loading="lazy" decoding="async">
+                  <div class="flex-1 min-w-0 flex flex-col">
+                    <div class="flex items-start gap-2">
+                      <div class="flex-1 min-w-0">
+                        <div class="text-sm font-semibold leading-snug line-clamp-2" x-text="it.name"></div>
+                        <div class="text-xs text-fg-muted tabular-nums mt-0.5" x-text="hidePrices ? '' : money(it.price)"></div>
+                      </div>
+                      <button type="button" class="w-8 h-8 -mt-1 -me-1 inline-flex items-center justify-center rounded-full text-fg-muted hover:text-danger hover:bg-danger/10 transition-colors"
+                              @click="remove(it)" aria-label="{{ __('messages.Remove') }}">
+                        <x-store.icon name="trash" class="w-4 h-4" />
                       </button>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 mt-auto pt-2">
+                      <div class="qty-stepper store-qty-pill">
+                        <button type="button" @click="dec(it)" aria-label="-"><x-store.icon name="minus" class="w-3 h-3" /></button>
+                        <input type="number" class="text-center" :value="it.qty" min="1"
+                               :max="maxFor(it)"
+                               @change="setQty(it, $event.target.value)">
+                        <button type="button" @click="inc(it)" aria-label="+"><x-store.icon name="plus" class="w-3 h-3" /></button>
+                      </div>
+                      <span class="text-sm font-bold tabular-nums" x-text="lineTotal(it)"></span>
                     </div>
                   </div>
                 </div>
@@ -774,22 +936,23 @@
             </div>
           </div>
 
-          <div class="drawer-footer">
+          <div class="drawer-footer" x-show="items.length">
             <div class="flex justify-between text-sm text-fg-secondary">
               <span>{{ __('messages.Subtotal') }}</span>
-              <strong id="mc-subtotal" class="font-mono text-fg-primary" x-text="money(subtotal)">$0.00</strong>
+              <strong id="mc-subtotal" class="font-semibold tabular-nums text-fg-primary" x-text="money(subtotal)">$0.00</strong>
             </div>
-            <div class="flex justify-between mt-2">
-              <span class="font-semibold">{{ __('messages.GrandTotal') }}</span>
-              <strong id="mc-grand" class="font-mono text-lg text-fg-primary" x-text="money(grand)">$0.00</strong>
+            <div class="flex justify-between items-baseline mt-2">
+              <span class="font-bold">{{ __('messages.GrandTotal') }}</span>
+              <strong id="mc-grand" class="text-xl font-extrabold tabular-nums text-fg-primary" x-text="money(grand)">$0.00</strong>
             </div>
-            <div class="flex gap-2 mt-4">
-              <button id="mc-clear" type="button" class="btn btn-secondary flex-1" @click="clear">{{ __('messages.Clear') }}</button>
-              <button id="mc-checkout" type="button" class="btn btn-primary flex-1"
-                      @click="checkout('{{ route('checkout') }}')">
-                {{ __('messages.Checkout') }}
-                <x-store.icon name="arrow-right" class="w-4 h-4" />
-              </button>
+            <button id="mc-checkout" type="button" class="btn btn-primary btn-lg btn-block mt-4"
+                    @click="checkout('{{ route('checkout') }}')">
+              {{ __('messages.Checkout') }}
+              <x-store.icon name="arrow-right" class="w-4 h-4 rtl:rotate-180" />
+            </button>
+            <div class="flex items-center justify-between mt-3 text-sm">
+              <button type="button" class="font-semibold text-fg-secondary hover:text-fg-primary" @click="close">{{ __('messages.ContinueShopping') }}</button>
+              <button id="mc-clear" type="button" class="font-medium text-fg-muted hover:text-danger" @click="clear">{{ __('messages.Clear') }}</button>
             </div>
           </div>
         </aside>
@@ -797,7 +960,8 @@
     </template>
   </div>
 
-  {{-- Auth dialog (Alpine) --}}
+  {{-- Auth dialog (Alpine). Guests only: every opener checks window.__LOGGED_IN__ first. --}}
+  @unless($client)
   <div id="authModal" x-data="dialog()" @keydown.window="onEsc">
     <template x-teleport="body">
       <div x-show="isOpen" x-cloak class="fixed inset-0 z-[70] overflow-y-auto overscroll-contain">
@@ -821,7 +985,7 @@
           {{-- Hero strip --}}
           <div class="auth-hero">
             <div class="auth-hero-badge">
-              <x-store.icon name="shield-check" class="w-6 h-6" />
+              <x-store.icon name="user" class="w-6 h-6" />
             </div>
             <h3 class="auth-hero-title" x-text="is('login')
               ? @js(__('messages.WelcomeBack'))
@@ -830,16 +994,6 @@
               ? @js(__('messages.SignInContinueCheckout'))
               : @js(__('messages.CreateStoreAccountFaster'))"></p>
           </div>
-
-          {{-- Phase 4 – W2-C: guest checkout (COD) when the store allows it --}}
-          @if(($s->guest_checkout_enabled ?? false) && ! $client)
-            <div class="px-6 pt-4">
-              <a href="{{ route('store.checkout.guest') }}" class="btn btn-outline btn-block">
-                <x-store.icon name="bag" class="w-4 h-4" />{{ __('storefront.guest_continue') }}
-              </a>
-              <p class="text-xs text-fg-muted text-center mt-2">{{ __('storefront.guest_continue_hint') }}</p>
-            </div>
-          @endif
 
           {{-- Tabs --}}
           @if($modalRegEnabled)
@@ -876,24 +1030,13 @@
               <div class="auth-field" x-data="{ show: false }">
                 <label class="auth-label">{{ __('messages.Password') }}</label>
                 <div class="auth-input-wrap">
-                  <x-store.icon name="shield-check" class="auth-input-icon w-4 h-4" />
+                  <x-store.icon name="lock" class="auth-input-icon w-4 h-4" />
                   <input :type="show ? 'text' : 'password'" name="password" class="auth-input auth-input-pw"
                          required autocomplete="current-password" placeholder="••••••••">
                   <button type="button" class="auth-eye" @click="show = !show"
                           :aria-label="show ? 'Hide password' : 'Show password'" tabindex="-1">
-                    <svg x-show="!show" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-                         fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                         stroke-linejoin="round" class="w-4 h-4">
-                      <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>
-                    </svg>
-                    <svg x-show="show" x-cloak xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-                         fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                         stroke-linejoin="round" class="w-4 h-4">
-                      <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>
-                      <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/>
-                      <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/>
-                      <line x1="2" x2="22" y1="2" y2="22"/>
-                    </svg>
+                    <x-store.icon name="eye" class="w-4 h-4" x-show="!show" />
+                    <x-store.icon name="eye-off" class="w-4 h-4" x-show="show" x-cloak />
                   </button>
                 </div>
               </div>
@@ -903,6 +1046,7 @@
                   <input class="checkbox" type="checkbox" name="remember">
                   <span class="text-fg-secondary">{{ __('messages.RememberMe') }}</span>
                 </label>
+                <a href="{{ route('store.password.request') }}" class="font-semibold text-accent-500 hover:text-accent-600">{{ __('messages.ForgotPassword') }}</a>
               </div>
 
               <button type="submit" class="btn btn-primary btn-block btn-lg auth-submit">
@@ -968,31 +1112,20 @@
                   <div class="auth-field" x-data="{ show: false }">
                     <label class="auth-label">{{ __('messages.Password') }}</label>
                     <div class="auth-input-wrap">
-                      <x-store.icon name="shield-check" class="auth-input-icon w-4 h-4" />
+                      <x-store.icon name="lock" class="auth-input-icon w-4 h-4" />
                       <input :type="show ? 'text' : 'password'" name="password"
                              class="auth-input auth-input-pw" required autocomplete="new-password">
                       <button type="button" class="auth-eye" @click="show = !show" tabindex="-1"
                               :aria-label="show ? 'Hide password' : 'Show password'">
-                        <svg x-show="!show" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-                             fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                             stroke-linejoin="round" class="w-4 h-4">
-                          <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>
-                        </svg>
-                        <svg x-show="show" x-cloak xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
-                             fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
-                             stroke-linejoin="round" class="w-4 h-4">
-                          <path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>
-                          <path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/>
-                          <path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/>
-                          <line x1="2" x2="22" y1="2" y2="22"/>
-                        </svg>
+                        <x-store.icon name="eye" class="w-4 h-4" x-show="!show" />
+                    <x-store.icon name="eye-off" class="w-4 h-4" x-show="show" x-cloak />
                       </button>
                     </div>
                   </div>
                   <div class="auth-field">
                     <label class="auth-label">{{ __('messages.ConfirmPassword') }}</label>
                     <div class="auth-input-wrap">
-                      <x-store.icon name="shield-check" class="auth-input-icon w-4 h-4" />
+                      <x-store.icon name="lock" class="auth-input-icon w-4 h-4" />
                       <input type="password" name="password_confirmation" class="auth-input" required
                              autocomplete="new-password">
                     </div>
@@ -1007,6 +1140,17 @@
             </div>
           @endif
 
+          {{-- Phase 4 – W2-C: guest checkout (COD) when the store allows it --}}
+          @if(($s->guest_checkout_enabled ?? false) && ! $client)
+            <div class="px-6 pb-5">
+              <div class="auth-or" aria-hidden="true"></div>
+              <a href="{{ route('store.checkout.guest') }}" class="btn btn-secondary btn-block">
+                <x-store.icon name="bag" class="w-4 h-4" />{{ __('storefront.guest_continue') }}
+              </a>
+              <p class="text-xs text-fg-muted text-center mt-2">{{ __('storefront.guest_continue_hint') }}</p>
+            </div>
+          @endif
+
           <div class="auth-foot">
             <span class="inline-flex items-center gap-1.5 text-xs text-fg-muted">
               <x-store.icon name="shield-check" class="w-3.5 h-3.5 text-success" />
@@ -1018,22 +1162,14 @@
       </div>
     </template>
   </div>
+  @endunless
 
   {{-- Stock toast --}}
-  <div id="store-stock-toast"
-       class="hidden fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-[9999] max-w-[90%] bg-warning/15 border border-warning/40 text-warning px-4 py-3 rounded-md shadow-md text-sm pointer-events-none transition-opacity duration-300"
-       role="alert"></div>
+  <div id="store-stock-toast" class="hidden store-toast" role="alert"></div>
 
   {{-- Phase 4 – W2-C: WhatsApp click-to-chat (store setting "WhatsApp number") --}}
   @php $waChatUrl = app(\App\Services\StoreWhatsApp::class)->chatUrl($s, $waProduct['name'] ?? null, $waProduct['url'] ?? null); @endphp
   @if($waChatUrl)
-    <style>
-      .store-wa-float{position:fixed;bottom:5.5rem;inset-inline-end:1rem;z-index:40;width:3.25rem;height:3.25rem;border-radius:9999px;background:#25D366;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.18);transition:transform .15s}
-      .store-wa-float:hover{transform:scale(1.06)}
-      .store-wa-float svg{width:1.75rem;height:1.75rem}
-      @media (min-width:1024px){.store-wa-float{bottom:1.5rem}}
-      @media print{.store-wa-float{display:none}}
-    </style>
     <a href="{{ $waChatUrl }}" class="store-wa-float" id="store-wa-float" target="_blank" rel="noopener" aria-label="{{ __('storefront.wa_button') }}" title="{{ __('storefront.wa_button') }}">
       <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.47 14.38c-.3-.15-1.76-.87-2.03-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.65.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51h-.57c-.2 0-.52.07-.8.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.2 5.08 4.49.71.31 1.26.49 1.7.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2-1.41.25-.7.25-1.29.17-1.41-.07-.13-.27-.2-.57-.35M12.05 21.5h-.01a9.4 9.4 0 0 1-4.8-1.31l-.34-.2-3.57.93.95-3.48-.22-.36a9.4 9.4 0 0 1-1.44-5.02c0-5.2 4.24-9.43 9.44-9.43 2.52 0 4.89.98 6.67 2.77a9.37 9.37 0 0 1 2.76 6.67c0 5.2-4.23 9.43-9.44 9.43m8.03-17.46A11.27 11.27 0 0 0 12.05.72C5.8.72.7 5.8.7 12.07c0 2 .52 3.95 1.52 5.67L.6 23.28l5.68-1.49a11.33 11.33 0 0 0 5.77 1.47h.01c6.26 0 11.35-5.09 11.35-11.35 0-3.03-1.18-5.88-3.33-8.02"/></svg>
     </a>

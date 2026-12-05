@@ -83,6 +83,8 @@ export const POS_SHORTCUTS = [
     descriptionFallback: "Hold sale (draft)",
     match: (e) => e.key === "F6",
     action: (vm) => {
+      // Same conditions as the Hold button (setting on, online, not already saving).
+      if (!vm.pos_settings || !vm.pos_settings.enable_hold_sales || vm.isOnline === false || vm.DraftProcessing) return;
       if (typeof vm.Submit_Draft === "function") vm.Submit_Draft();
     },
   },
@@ -93,7 +95,10 @@ export const POS_SHORTCUTS = [
     descriptionFallback: "Recall held sales",
     match: (e) => e.key === "F7",
     action: (vm) => {
-      if (typeof vm.loadDraftSale === "function") vm.loadDraftSale();
+      // Opens the held-sales list (loadDraftSale() without an id requested
+      // pos/data_draft_convert_sale/undefined).
+      if (vm.isOnline === false) return;
+      if (typeof vm.Show_Draft_Sales === "function") vm.Show_Draft_Sales();
     },
   },
   {
@@ -103,6 +108,8 @@ export const POS_SHORTCUTS = [
     descriptionFallback: "Quick add customer",
     match: (e) => e.key === "F8",
     action: (vm) => {
+      // Same conditions as the quick-add button.
+      if (!vm.isQuickAddCustomerEnabled || vm.isOnline === false) return;
       if (typeof vm.Quick_Add_Client === "function") vm.Quick_Add_Client();
     },
   },
@@ -150,7 +157,8 @@ export const POS_SHORTCUTS = [
     match: (e) => e.ctrlKey && e.key === "ArrowUp",
     action: (vm) => {
       if (!vm.details || !vm.details.length) return;
-      const last = vm.details[vm.details.length - 1];
+      // New lines are added at the top: details[0] is the last one added.
+      const last = vm.details[0];
       if (last && typeof vm.increment === "function") vm.increment(last.detail_id);
     },
   },
@@ -162,7 +170,8 @@ export const POS_SHORTCUTS = [
     match: (e) => e.ctrlKey && e.key === "ArrowDown",
     action: (vm) => {
       if (!vm.details || !vm.details.length) return;
-      const last = vm.details[vm.details.length - 1];
+      // New lines are added at the top: details[0] is the last one added.
+      const last = vm.details[0];
       if (last && typeof vm.decrement === "function") vm.decrement(last, last.detail_id);
     },
   },
@@ -174,7 +183,8 @@ export const POS_SHORTCUTS = [
     match: (e) => e.ctrlKey && e.key === "Delete",
     action: (vm) => {
       if (!vm.details || !vm.details.length) return;
-      const last = vm.details[vm.details.length - 1];
+      // New lines are added at the top: details[0] is the last one added.
+      const last = vm.details[0];
       if (last && typeof vm.delete_Product_Detail === "function") {
         vm.delete_Product_Detail(last.detail_id);
       }
@@ -235,6 +245,9 @@ export default {
       const fromInput = isTypingTarget(e.target);
       const isFunctionKey = /^F[0-9]{1,2}$/.test(e.key) || e.key === "Escape";
       if (fromInput && !isFunctionKey) return;
+      // Esc inside a field belongs to the field (the scan box clears itself);
+      // it used to open "clear the whole cart" instead.
+      if (fromInput && e.key === "Escape") return;
 
       for (const shortcut of POS_SHORTCUTS) {
         if (shortcut.match(e)) {

@@ -7,91 +7,90 @@
   $currency = $s->currency_code ?? '$';
 @endphp
 
-<section class="border-b border-line-subtle"
-         style="background: linear-gradient(135deg, rgb(var(--color-accent-500) / .04), rgb(var(--color-bg-surface)));">
-  <div class="container py-6 flex items-center justify-between flex-wrap gap-3">
+<div class="container py-6 lg:py-10" id="wallet-app">
+  <div class="account-layout grid lg:grid-cols-[260px_minmax(0,1fr)] gap-6 lg:gap-8 items-start">
+    @include('store.partials.account-nav')
+    <div class="min-w-0 space-y-6">
+
+  <header class="flex items-end justify-between flex-wrap gap-4">
     <div>
       <span class="section-kicker">{{ __('messages.Account') }}</span>
-      <h1 class="section-title mt-1">{{ __('messages.MyWallet') }}</h1>
-      <div class="text-fg-muted text-sm mt-1">{{ __('messages.WalletHint') }}</div>
+      <h1 class="section-title">{{ __('messages.MyWallet') }}</h1>
+      <p class="text-fg-secondary text-sm mt-1.5 m-0">{{ __('messages.WalletHint') }}</p>
     </div>
-    <a href="{{ route('account.orders') }}" class="btn btn-outline">
+    <a href="{{ route('account.orders') }}" class="btn btn-secondary">
       <x-store.icon name="package" class="w-4 h-4" />{{ __('messages.MyOrders') }}
     </a>
-  </div>
-</section>
+  </header>
 
-<div class="container py-8" id="wallet-app">
-  <div class="account-layout">
-    @include('store.partials.account-nav')
-    <div>
-
-  <div id="wal-loading" class="text-center text-fg-muted py-10">
+  <div id="wal-loading" class="text-center text-fg-muted py-14">
     <span class="spinner spinner-lg"></span>
   </div>
 
-  <div id="wal-disabled" class="empty-state py-12 hidden">
-    <div class="empty-icon"><x-store.icon name="wallet" class="w-10 h-10" /></div>
+  <div id="wal-disabled" class="card empty-state py-14 hidden">
+    <div class="empty-icon"><x-store.icon name="wallet" class="w-7 h-7" /></div>
     <h3>{{ __('messages.WalletUnavailable') }}</h3>
   </div>
 
   <div id="wal-content" class="hidden">
-    <div class="grid gap-6" style="grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));">
+    <div class="grid gap-4 grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
 
       <!-- Balance -->
-      <div class="card">
-        <div class="card-body">
-          <div class="text-fg-muted text-sm">{{ __('messages.WalletBalance') }}</div>
-          <div id="wal-balance" style="font-size:2rem;font-weight:800;margin-top:.25rem">—</div>
-          <div id="wal-frozen" class="chip chip-warning mt-2 hidden">{{ __('messages.WalletFrozen') }}</div>
-        </div>
+      <div class="relative overflow-hidden rounded-3xl border border-line-subtle p-6"
+           style="background:
+             radial-gradient(420px 220px at 0% 0%, rgb(var(--color-accent-500) / .14) 0%, transparent 60%),
+             rgb(var(--color-bg-surface));">
+        <span class="w-11 h-11 rounded-2xl bg-accent-500 text-white inline-flex items-center justify-center shadow-md mb-4">
+          <x-store.icon name="wallet" class="w-5 h-5" />
+        </span>
+        <div class="text-fg-muted text-sm">{{ __('messages.WalletBalance') }}</div>
+        <div id="wal-balance" class="text-3xl sm:text-4xl font-extrabold tracking-tight text-fg-primary tabular-nums mt-1 leading-tight">—</div>
+        <div id="wal-frozen" class="chip chip-warning mt-3 hidden">{{ __('messages.WalletFrozen') }}</div>
       </div>
 
       <!-- Redeem gift card -->
-      <div class="card">
-        <div class="card-body">
-          <div class="text-fg-muted text-sm mb-2">{{ __('messages.RedeemGiftCard') }}</div>
-          <div class="flex gap-2">
-            <input id="wal-code" type="text" class="input flex-1" placeholder="{{ __('messages.GiftCardCode') }}" style="text-transform:uppercase" />
-            <button id="wal-redeem-btn" class="btn btn-primary">{{ __('messages.Redeem') }}</button>
-          </div>
-          <div id="wal-redeem-msg" class="text-sm mt-2"></div>
+      <div class="card p-6">
+        <span class="w-11 h-11 rounded-2xl bg-accent-500/10 text-accent-500 dark:bg-accent-500/40 dark:text-fg-primary inline-flex items-center justify-center mb-4">
+          <x-store.icon name="ticket" class="w-5 h-5" />
+        </span>
+        <label for="wal-code" class="block font-bold text-fg-primary mb-3">{{ __('messages.RedeemGiftCard') }}</label>
+        <div class="flex gap-2">
+          <input id="wal-code" type="text" class="input flex-1 min-w-0 uppercase" placeholder="{{ __('messages.GiftCardCode') }}" />
+          <button id="wal-redeem-btn" class="btn btn-primary">{{ __('messages.Redeem') }}</button>
         </div>
+        <div id="wal-redeem-msg" class="text-sm mt-2"></div>
       </div>
 
       <!-- Withdraw -->
-      <div class="card hidden" id="wal-withdraw-card">
-        <div class="card-body">
-          <div class="text-fg-muted text-sm mb-2">{{ __('messages.RequestWithdrawal') }}</div>
-          <div class="flex gap-2">
-            <input id="wal-wd-amount" type="number" step="0.01" min="0" class="input flex-1" placeholder="{{ __('messages.Amount') }}" />
-            <button id="wal-wd-btn" class="btn btn-outline">{{ __('messages.Request') }}</button>
-          </div>
-          <div id="wal-wd-hint" class="text-xs text-fg-muted mt-1"></div>
-          <div id="wal-wd-msg" class="text-sm mt-2"></div>
+      <div class="card p-6 hidden" id="wal-withdraw-card">
+        <span class="w-11 h-11 rounded-2xl bg-accent-500/10 text-accent-500 dark:bg-accent-500/40 dark:text-fg-primary inline-flex items-center justify-center mb-4">
+          <x-store.icon name="cash" class="w-5 h-5" />
+        </span>
+        <label for="wal-wd-amount" class="block font-bold text-fg-primary mb-3">{{ __('messages.RequestWithdrawal') }}</label>
+        <div class="flex gap-2">
+          <input id="wal-wd-amount" type="number" step="0.01" min="0" class="input flex-1 min-w-0" placeholder="{{ __('messages.Amount') }}" />
+          <button id="wal-wd-btn" class="btn btn-secondary">{{ __('messages.Request') }}</button>
         </div>
+        <div id="wal-wd-hint" class="text-xs text-fg-muted mt-1.5"></div>
+        <div id="wal-wd-msg" class="text-sm mt-2"></div>
       </div>
     </div>
 
     <!-- Transactions -->
-    <div class="card mt-6">
-      <div class="card-body">
-        <h3 class="font-semibold mb-3">{{ __('messages.RecentTransactions') }}</h3>
-        <div id="wal-tx-empty" class="text-fg-muted text-sm py-6 hidden">{{ __('messages.NoTransactionsYet') }}</div>
-        <div class="overflow-x-auto hidden" id="wal-tx-wrap">
-          <table class="w-full text-sm">
-            <thead class="bg-bg-muted text-fg-secondary">
-              <tr>
-                <th class="text-start font-medium px-4 py-2">{{ __('messages.Date') }}</th>
-                <th class="text-start font-medium px-4 py-2">{{ __('messages.Description') }}</th>
-                <th class="text-end font-medium px-4 py-2">{{ __('messages.Amount') }}</th>
-                <th class="text-end font-medium px-4 py-2">{{ __('messages.Balance') }}</th>
-              </tr>
-            </thead>
-            <tbody id="wal-tx-rows" class="divide-y divide-line-subtle"></tbody>
-          </table>
-        </div>
-      </div>
+    <h2 class="text-lg font-extrabold text-fg-primary mt-8 mb-4">{{ __('messages.RecentTransactions') }}</h2>
+    <div id="wal-tx-empty" class="card px-5 py-8 text-center text-fg-muted text-sm hidden">{{ __('messages.NoTransactionsYet') }}</div>
+    <div class="card overflow-x-auto hidden" id="wal-tx-wrap">
+      <table class="w-full text-sm">
+        <thead class="text-fg-muted text-xs">
+          <tr class="border-b border-line-subtle">
+            <th class="text-start font-semibold px-4 sm:px-5 py-3">{{ __('messages.Date') }}</th>
+            <th class="text-start font-semibold px-4 py-3">{{ __('messages.Description') }}</th>
+            <th class="text-end font-semibold px-4 py-3">{{ __('messages.Amount') }}</th>
+            <th class="hidden sm:table-cell text-end font-semibold px-4 sm:px-5 py-3">{{ __('messages.Balance') }}</th>
+          </tr>
+        </thead>
+        <tbody id="wal-tx-rows" class="divide-y divide-line-subtle"></tbody>
+      </table>
     </div>
   </div>
     </div>
@@ -139,13 +138,13 @@
     const empty = document.getElementById('wal-tx-empty');
     if (!rows.length){ empty.classList.remove('hidden'); return; }
     document.getElementById('wal-tx-rows').innerHTML = rows.map(t => `
-      <tr>
-        <td class="px-4 py-3 text-fg-muted">${fmtDate(t.created_at)}</td>
-        <td class="px-4 py-3">${esc(SOURCE[t.source]||t.source)}${t.note ? `<div class="text-xs text-fg-muted">${esc(t.note)}</div>` : ''}</td>
-        <td class="text-end px-4 py-3 font-semibold" style="color:${t.type==='credit' ? 'var(--color-success,green)' : 'var(--color-danger,#dc2626)'}">
-          ${t.type==='credit' ? '+' : '-'}${money(t.amount)}
+      <tr class="hover:bg-bg-muted/50 transition-colors">
+        <td class="px-4 sm:px-5 py-4 text-fg-muted whitespace-nowrap">${fmtDate(t.created_at)}</td>
+        <td class="px-4 py-4 text-fg-primary">${esc(SOURCE[t.source]||t.source)}${t.note ? `<div class="text-xs text-fg-muted">${esc(t.note)}</div>` : ''}</td>
+        <td class="text-end px-4 py-4 font-bold whitespace-nowrap tabular-nums ${t.type==='credit' ? 'text-success' : 'text-danger'}">
+          <span dir="ltr">${t.type==='credit' ? '+' : '-'}${money(t.amount)}</span>
         </td>
-        <td class="text-end px-4 py-3 text-fg-muted">${money(t.balance_after)}</td>
+        <td class="hidden sm:table-cell text-end px-4 sm:px-5 py-4 text-fg-muted whitespace-nowrap tabular-nums"><span dir="ltr">${money(t.balance_after)}</span></td>
       </tr>`).join('');
     wrap.classList.remove('hidden');
   }
@@ -183,12 +182,12 @@
     const { ok, d } = await post('{{ route('my_wallet.redeem') }}', { code });
     this.disabled = false;
     if (ok){
-      msg.style.color = 'var(--color-success,green)';
+      msg.style.color = 'rgb(var(--color-success))';
       msg.textContent = @json(__('messages.GiftCardRedeemedMsg')).replace(':amount', money(d.credited));
       codeEl.value = '';
       load();
     } else {
-      msg.style.color = 'var(--color-danger,#dc2626)';
+      msg.style.color = 'rgb(var(--color-danger))';
       msg.textContent = d.error || @json(__('messages.GiftCardInvalid'));
     }
   });
@@ -203,12 +202,12 @@
     const { ok, d } = await post('{{ route('my_wallet.withdraw') }}', { amount });
     this.disabled = false;
     if (ok){
-      msg.style.color = 'var(--color-success,green)';
+      msg.style.color = 'rgb(var(--color-success))';
       msg.textContent = @json(__('messages.WithdrawalRequestedMsg'));
       amtEl.value = '';
       load();
     } else {
-      msg.style.color = 'var(--color-danger,#dc2626)';
+      msg.style.color = 'rgb(var(--color-danger))';
       msg.textContent = d.error || @json(__('messages.Failed'));
     }
   });

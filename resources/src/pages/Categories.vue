@@ -72,6 +72,10 @@ import PageHeader from '../components/PageHeader.vue';
 import DataTable from '../components/DataTable.vue';
 import { useCrudTable } from '../composables/useCrudTable';
 import { BOOTSTRAP_ICONS } from '../config/bootstrapIcons';
+// Icon font for the stored category icon classes ("bi bi-bag"). This page is
+// the only place that renders them, so the ~100 kB stylesheet loads with it
+// instead of with every admin page.
+import 'bootstrap-icons/font/bootstrap-icons.css';
 import http from '../lib/http';
 import { apiError } from '../lib/apiError';
 

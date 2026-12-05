@@ -279,6 +279,19 @@ function unlockBodyScroll() {
     }
 }
 
+/**
+ * Esc closes the topmost open modal, as in Bootstrap-Vue (the shim had no
+ * Esc handling, so the drafts list, line edit, etc. stayed open).
+ */
+const escStack = [];
+function onModalEsc(e) {
+    if (e.key !== 'Escape' || !escStack.length) return;
+    const top = escStack[escStack.length - 1];
+    if (top.noCloseOnEsc()) return;
+    e.preventDefault();
+    top.close();
+}
+
 export const BModal = defineComponent({
     name: 'BModal',
     // Renders IN PLACE like Bootstrap-Vue (no teleport): keeps the modal
@@ -294,6 +307,7 @@ export const BModal = defineComponent({
         scrollable: { type: Boolean, default: false },
         centered: { type: Boolean, default: false },
         noCloseOnBackdrop: { type: Boolean, default: false },
+        noCloseOnEsc: { type: Boolean, default: false },
         bodyClass: { type: [String, Array], default: null },
         modalClass: { type: [String, Array], default: null },
         dialogClass: { type: [String, Array], default: null },
@@ -301,23 +315,35 @@ export const BModal = defineComponent({
     emits: ['show', 'shown', 'hide', 'hidden'],
     setup(props, { slots, emit, expose, attrs }) {
         const visible = ref(false);
+        const escEntry = { close: () => close(), noCloseOnEsc: () => props.noCloseOnEsc };
+        const dropEsc = () => {
+            const i = escStack.indexOf(escEntry);
+            if (i !== -1) escStack.splice(i, 1);
+            if (!escStack.length) document.removeEventListener('keydown', onModalEsc);
+        };
         const open = () => {
+            if (visible.value) return;
             emit('show');
             visible.value = true;
             lockBodyScroll();
+            if (!escStack.length) document.addEventListener('keydown', onModalEsc);
+            escStack.push(escEntry);
             // 'shown' fires after the DOM is on screen, like Bootstrap-Vue.
             requestAnimationFrame(() => requestAnimationFrame(() => emit('shown')));
         };
         const close = () => {
+            if (!visible.value) return;
             emit('hide');
             visible.value = false;
             unlockBodyScroll();
+            dropEsc();
             emit('hidden');
         };
         onMounted(() => registerModal(props.id, { open, close }));
         onBeforeUnmount(() => {
             unregisterModal(props.id);
             if (visible.value) unlockBodyScroll();
+            dropEsc();
         });
         // Bootstrap-Vue instance API — POS sub-modals call $refs.x.show()/.hide().
         expose({ show: open, hide: close });

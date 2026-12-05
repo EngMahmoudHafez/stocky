@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 @php
     $loginLocale = $app_settings->default_language ?? app()->getLocale();
+    $loginRtl = in_array($loginLocale, ['ar', 'he', 'fa', 'ur'], true);
 @endphp
-<html lang="{{ $loginLocale }}" dir="{{ in_array($loginLocale, ['ar', 'he', 'fa', 'ur'], true) ? 'rtl' : 'ltr' }}">
+<html lang="{{ $loginLocale }}" dir="{{ $loginRtl ? 'rtl' : 'ltr' }}">
   <head>
     <meta charset="utf-8" />
     <meta name="csrf-token" content="{{ csrf_token() }}">
@@ -21,7 +22,8 @@
     <title>{{ $app_settings->app_name ?? 'Inventory' }}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    {{-- One family per language, as in the storefront: Cairo for RTL (it has Latin too), Inter otherwise. --}}
+    <link href="https://fonts.googleapis.com/css2?family={{ $loginRtl ? 'Cairo:wght@400;500;600;700;800' : 'Inter:wght@400;500;600;700;800' }}&display=swap" rel="stylesheet">
 
     <style>
       :root {
@@ -30,12 +32,15 @@
         --primary-hover: #4f46e5;
         --primary-light: #e0e7ff;
         --primary-glow: rgba(99, 102, 241, 0.4);
-        --text: #0f172a;
-        --text-secondary: #475569;
-        --text-muted: #94a3b8;
-        --border: #e2e8f0;
+        /* Light & clean palette shared with the storefront and the admin. */
+        --page: #faf9f7;
+        --text: #17171a;
+        --text-secondary: #52525b;
+        --text-muted: #8a8a93;
+        --border: #e2ded8;
+        --border-soft: #eeebe6;
         --border-focus: #6366f1;
-        --bg-input: #f8fafc;
+        --bg-input: #faf9f7;
         --bg-input-focus: #ffffff;
         --danger: #ef4444;
         --danger-soft: rgba(239, 68, 68, 0.08);
@@ -50,7 +55,7 @@
         --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
         --shadow-md: 0 4px 6px -1px rgba(0,0,0,0.07), 0 2px 4px -2px rgba(0,0,0,0.05);
         --shadow-lg: 0 20px 50px -12px rgba(0,0,0,0.12);
-        --shadow-xl: 0 25px 60px -15px rgba(0,0,0,0.15);
+        --shadow-xl: 0 1px 2px rgba(23,23,26,0.04), 0 18px 40px -16px rgba(23,23,26,0.16);
         --transition: 200ms cubic-bezier(0.4, 0, 0.2, 1);
       }
 
@@ -59,7 +64,7 @@
       body {
         font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
         color: var(--text);
-        background: #f0f0ff;
+        background: var(--page);
         overflow-x: hidden;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
@@ -219,12 +224,12 @@
         align-items: center;
         justify-content: center;
         padding: clamp(1.5rem, 5vw, 4rem);
-        background: linear-gradient(180deg, #f8f9ff 0%, #f0f0ff 100%);
+        background: var(--page);
       }
 
       .auth-card {
         background: var(--surface);
-        border: 1px solid var(--border);
+        border: 1px solid var(--border-soft);
         border-radius: var(--radius-lg);
         width: 100%;
         max-width: 420px;
@@ -270,18 +275,16 @@
       .form-group { display: flex; flex-direction: column; gap: 0.5rem; }
 
       .form-label {
-        font-size: 0.8rem;
+        font-size: 0.85rem;
         font-weight: 600;
         color: var(--text-secondary);
-        text-transform: uppercase;
-        letter-spacing: 0.06em;
       }
 
       .input-wrapper {
         position: relative;
         display: flex;
         align-items: center;
-        border: 1.5px solid var(--border);
+        border: 1px solid var(--border);
         border-radius: var(--radius-md);
         background: var(--bg-input);
         transition: border-color var(--transition), background var(--transition), box-shadow var(--transition);
@@ -297,7 +300,7 @@
         display: flex;
         align-items: center;
         justify-content: center;
-        padding-left: 0.875rem;
+        padding-inline-start: 0.875rem;
         color: var(--text-muted);
         transition: color var(--transition);
         flex-shrink: 0;
@@ -433,6 +436,10 @@
         transform: translateX(3px);
       }
 
+      /* RTL: the arrow points in the reading direction. */
+      [dir="rtl"] .auth-btn .btn-arrow { transform: scaleX(-1); }
+      [dir="rtl"] .auth-btn:hover .btn-arrow { transform: translateX(-3px) scaleX(-1); }
+
       .btn-loading {
         display: none;
         align-items: center;
@@ -482,7 +489,7 @@
 
       .auth-alert ul {
         margin: 0;
-        padding-left: 1rem;
+        padding-inline-start: 1rem;
         list-style: none;
       }
 
@@ -490,7 +497,7 @@
         content: '\2022';
         color: currentColor;
         opacity: 0.5;
-        margin-right: 0.4rem;
+        margin-inline-end: 0.4rem;
       }
 
       .auth-alert.error {
@@ -527,6 +534,15 @@
         padding-top: 0.5rem;
       }
 
+      /* ─── ARABIC / RTL ─── */
+      /* Cairo, and no letter-spacing: tracking breaks joined Arabic letters. */
+      [dir="rtl"] body { font-family: 'Cairo', system-ui, -apple-system, 'Segoe UI', sans-serif; }
+      [dir="rtl"] .hero-title,
+      [dir="rtl"] .auth-card-title,
+      [dir="rtl"] .hero-badge,
+      [dir="rtl"] .auth-divider { letter-spacing: 0; }
+      [dir="rtl"] .hero-title { line-height: 1.35; }
+
       /* ─── RESPONSIVE ─── */
       @media (max-width: 1024px) {
         .auth-page { grid-template-columns: 1fr; }
@@ -539,7 +555,7 @@
           padding: 1.25rem 1rem;
           padding-top: max(1.25rem, env(safe-area-inset-top));
           padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
-          background: #f8f9ff;
+          background: var(--page);
           align-items: flex-start;
         }
         .auth-card {
@@ -557,7 +573,7 @@
         .form-label { font-size: 0.75rem; }
         /* iOS: 16px+ prevents auto-zoom on focus */
         .form-input { font-size: 16px; padding: 0.75rem 0.75rem; }
-        .input-icon { padding-left: 0.75rem; }
+        .input-icon { padding-inline-start: 0.75rem; }
         .input-icon svg { width: 16px; height: 16px; }
         .toggle-password { padding: 0 0.625rem; }
         .auth-btn {

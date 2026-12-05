@@ -630,4 +630,6 @@ return [
     'SavedVehicles' => 'العربيات المحفوظة',
     'NoFitmentUniversal' => 'قطعة عامة — مناسبة لكل العربيات.',
     'SelectVehicleToCheckFit' => 'اختار عربيتك عشان تتأكد إن القطعة مناسبة.',
+    'Previous' => 'السابق',
+    'Next' => 'التالي',
 ];

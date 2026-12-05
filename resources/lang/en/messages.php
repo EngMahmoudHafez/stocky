@@ -654,4 +654,6 @@ return [
     'SavedVehicles' => 'Saved vehicles',
     'NoFitmentUniversal' => 'Universal part — fits all vehicles.',
     'SelectVehicleToCheckFit' => 'Select your vehicle to check fitment.',
+    'Previous' => 'Previous',
+    'Next' => 'Next',
 ];

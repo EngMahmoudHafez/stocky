@@ -1,12 +1,23 @@
 <template>
   <div class="topbar-inner">
-    <!-- Left: sidebar toggle -->
-    <a-button type="text" class="icon-btn" :aria-label="$t('Toggle_Menu')" @click="$emit('toggle-sidebar')">
-      <template #icon>
-        <MenuUnfoldOutlined v-if="collapsed" />
-        <MenuFoldOutlined v-else />
-      </template>
-    </a-button>
+    <!-- Start: sidebar toggle + search field (desktop) -->
+    <div class="topbar-start">
+      <a-button type="text" class="icon-btn" :aria-label="$t('Toggle_Menu')" @click="$emit('toggle-sidebar')">
+        <template #icon>
+          <MenuUnfoldOutlined v-if="collapsed" />
+          <MenuFoldOutlined v-else />
+        </template>
+      </a-button>
+      <!-- Looks like a search field, opens the same Ctrl+K page search. -->
+      <button
+        type="button" class="search-pill" :aria-label="$t('Quick_Search')"
+        aria-haspopup="dialog" :aria-keyshortcuts="shortcutAria" @click="searchOpen = true"
+      >
+        <SearchOutlined class="search-pill-ic" aria-hidden="true" />
+        <span class="search-pill-text">{{ $t('Quick_Search') }}</span>
+        <kbd class="search-pill-kbd" dir="ltr">{{ shortcutLabel }}</kbd>
+      </button>
+    </div>
 
     <!-- Right: actions -->
     <a-space :size="4">
@@ -19,7 +30,7 @@
       <!-- Quick page search (Ctrl+K / ⌘K) -->
       <a-tooltip :title="`${$t('Quick_Search')} (${shortcutLabel})`">
         <a-button
-          type="text" class="icon-btn" :aria-label="$t('Quick_Search')"
+          type="text" class="icon-btn search-icon-btn" :aria-label="$t('Quick_Search')"
           aria-haspopup="dialog" :aria-keyshortcuts="shortcutAria" @click="searchOpen = true"
         >
           <template #icon><SearchOutlined /></template>
@@ -376,8 +387,8 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFulls
   transition: background 0.2s ease, color 0.2s ease, transform 0.1s ease;
 }
 .icon-btn:hover {
-  background: rgba(109, 40, 217, 0.08) !important;
-  color: #6d28d9 !important;
+  background: color-mix(in srgb, var(--admin-primary, #6d28d9) 8%, transparent) !important;
+  color: var(--admin-primary, #6d28d9) !important;
 }
 .icon-btn:active {
   transform: scale(0.92);
@@ -387,21 +398,93 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFulls
 .pos-btn {
   border-radius: 999px;
   padding-inline: 14px;
-  margin-right: 4px;
+  margin-inline-end: 4px;
+  box-shadow: none;
+}
+
+.topbar-start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+/* Search "field": a soft pill with the shortcut hint; the real input lives
+   in the QuickPageSearch dialog it opens. */
+.search-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: clamp(200px, 24vw, 320px);
+  height: 38px;
+  padding-inline: 12px 6px;
+  border: 1px solid var(--admin-border, #eeebe6);
+  border-radius: 999px;
+  background: var(--admin-bg, #faf9f7);
+  color: var(--admin-text-2, rgba(0, 0, 0, 0.55));
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.search-pill:hover {
+  border-color: color-mix(in srgb, var(--admin-primary, #6d28d9) 45%, transparent);
+  background: var(--admin-surface, #fff);
+}
+.search-pill:focus-visible {
+  outline: 2px solid var(--admin-primary, #6d28d9);
+  outline-offset: 2px;
+}
+.search-pill-ic {
+  font-size: 15px;
+}
+.search-pill-text {
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-pill-kbd {
+  flex: none;
+  padding: 2px 7px;
+  border: 1px solid var(--admin-border, #eeebe6);
+  border-radius: 999px;
+  background: var(--admin-surface, #fff);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.4;
+}
+/* The pill replaces the search icon on wide screens; phones keep the icon. */
+.search-icon-btn {
+  display: none;
+}
+@media (max-width: 767px) {
+  .search-pill {
+    display: none;
+  }
+  /* Only the toggle is left here: never let it shrink under the actions. */
+  .topbar-start {
+    flex: none;
+  }
+  .search-icon-btn {
+    display: inline-flex;
+  }
 }
 
 /* Thin divider separating the icon cluster from the account chip. */
 .topbar-divider {
   width: 1px;
   height: 22px;
-  background: #ececee;
+  background: var(--admin-border, #ececee);
   margin: 0 6px;
 }
 
 /* Account chip: avatar with a primary ring + name in a pill. */
 .user-btn {
   height: 38px;
-  padding: 3px 10px 3px 5px;
+  padding-block: 3px;
+  padding-inline: 5px 10px;
   border-radius: 999px;
   transition: background 0.2s ease;
 }
@@ -409,7 +492,7 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFulls
   background: rgba(0, 0, 0, 0.045) !important;
 }
 .user-avatar {
-  border: 2px solid rgba(109, 40, 217, 0.35);
+  border: 2px solid color-mix(in srgb, var(--admin-primary, #6d28d9) 35%, transparent);
 }
 .user-name {
   font-weight: 500;
@@ -473,7 +556,7 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFulls
   border-radius: 9px;
   cursor: pointer;
   color: inherit;
-  text-align: left;
+  text-align: start;
   font-size: 14px;
   transition: background 0.15s ease;
 }
@@ -554,6 +637,13 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFulls
 }
 
 /* Dark header keeps the same shapes with light-on-dark tints. */
+:global(.topbar--dark .search-pill) {
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.6);
+}
+:global(.topbar--dark .search-pill:hover) {
+  background: rgba(255, 255, 255, 0.08);
+}
 :global(.topbar--dark .icon-btn) {
   color: rgba(255, 255, 255, 0.75);
 }
@@ -616,8 +706,8 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFulls
   line-height: 1;
   padding: 4px 8px;
   border-radius: 999px;
-  color: #6d28d9;
-  background: rgba(109, 40, 217, 0.1);
+  color: var(--admin-primary, #6d28d9);
+  background: color-mix(in srgb, var(--admin-primary, #6d28d9) 10%, transparent);
 }
 .notif-list {
   max-height: 320px;
@@ -636,7 +726,7 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFulls
   border-radius: 10px;
   cursor: pointer;
   color: inherit;
-  text-align: left;
+  text-align: start;
   font-size: 14px;
   transition: background 0.15s ease;
 }
@@ -724,11 +814,11 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFulls
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;
-  color: #6d28d9;
+  color: var(--admin-primary, #6d28d9);
   transition: background 0.15s ease;
 }
 .notif-foot:hover {
-  background: rgba(109, 40, 217, 0.07);
+  background: color-mix(in srgb, var(--admin-primary, #6d28d9) 7%, transparent);
 }
 
 /* Panel teleports to <body>, so darkness comes from the ui store. */
@@ -779,6 +869,9 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFulls
   }
   .icon-btn {
     padding: 4px 6px;
+  }
+  .topbar-divider {
+    margin: 0 2px;
   }
 }
 </style>

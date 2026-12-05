@@ -135,6 +135,17 @@ class CheckoutController extends BaseController
                 'shipping_methods' => $methods,
                 'shipping_required' => $methods->isNotEmpty(),
                 'country' => $country,
+                // Server unit price per cart line, in request order (customer-tier
+                // prices included), so the cart lines add up to `subtotal`. `key`
+                // matches the cart's line id: "productId" or "productId:variantId".
+                'lines' => array_map(fn (array $l) => [
+                    'key' => $l['product_variant_id'] ? $l['product_id'].':'.$l['product_variant_id'] : (string) $l['product_id'],
+                    'product_id' => $l['product_id'],
+                    'product_variant_id' => $l['product_variant_id'],
+                    'qty' => $l['qty'],
+                    'price' => $l['price'],
+                    'line_total' => $l['line_total'],
+                ], $lines['items']),
             ]);
         } catch (CheckoutException $e) {
             return $e->toResponse();

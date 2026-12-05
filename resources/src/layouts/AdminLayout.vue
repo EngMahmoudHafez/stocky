@@ -1,5 +1,8 @@
 <template>
-  <a-layout style="min-height: 100vh">
+  <a-layout
+    class="admin-shell" :class="{ 'admin-shell--dark': ui.dark }"
+    :style="shellVars" style="min-height: 100vh"
+  >
     <!-- ================= Sider ================= -->
     <!-- trigger:null — the topbar hamburger is the only collapse control,
          as in the legacy layout; Ant's built-in bottom trigger would double up. -->
@@ -62,7 +65,7 @@
         <!-- Loader over the content only (sidebar + header stay put) while a
              route's chunk/guard resolves. Opaque so the previous page is hidden
              — only the spinner shows — until the new one is ready. -->
-        <div v-if="navLoading" class="content-loader" :style="{ background: ui.dark ? '#141414' : '#f5f5f5' }">
+        <div v-if="navLoading" class="content-loader">
           <a-spin size="large" />
         </div>
         <!-- Keyed by path: pages resolve their endpoint/filters at setup, so
@@ -83,8 +86,9 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
+import { ref, computed, watch, watchEffect, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { theme as antTheme } from 'ant-design-vue';
 import SidebarMenu from '../components/SidebarMenu.vue';
 import SidebarLarge from '../components/SidebarLarge.vue';
 import SidebarFlat from '../components/SidebarFlat.vue';
@@ -99,6 +103,26 @@ const ui = useUiStore();
 const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
+
+// Shell colours come from the active Ant theme (light or dark, and the
+// customizer's primary colour), exposed as CSS variables so the scoped styles
+// below — and the sidebars/topbar inside the shell — never hard-code a palette.
+const { token } = antTheme.useToken();
+const shellVars = computed(() => ({
+  '--admin-bg': token.value.colorBgLayout,
+  '--admin-surface': token.value.colorBgContainer,
+  '--admin-border': token.value.colorBorderSecondary,
+  '--admin-text': token.value.colorText,
+  '--admin-text-2': token.value.colorTextSecondary,
+  '--admin-primary': token.value.colorPrimary,
+  '--admin-primary-soft': token.value.colorPrimaryBg,
+  '--admin-hover': token.value.colorFillTertiary,
+}));
+// Dropdown panels (account, notifications) teleport to <body>, outside the
+// shell, so the primary colour is also published on <html> for them.
+watchEffect(() => {
+  document.documentElement.style.setProperty('--admin-primary', token.value.colorPrimary);
+});
 
 // Sidebar layout lives in the ui store so the customizer and the topbar
 // hamburger drive the same state and it persists. Writable so Ant's own
@@ -183,6 +207,12 @@ async function logout() {
   position: sticky;
   top: 0;
 }
+/* Light sidebar: white surface with one soft divider toward the content (on
+   the logical end edge, so it flips in RTL). */
+.sider:not(.sider--dark) {
+  background: var(--admin-surface);
+  border-inline-end: 1px solid var(--admin-border);
+}
 /* Subtle divider between the dark rail and the light content. */
 .sidebar-right-border {
   border-inline-end: 1px solid rgba(255, 255, 255, 0.08);
@@ -254,19 +284,26 @@ async function logout() {
 .sider--dark:hover :deep(.panel)::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.28);
 }
+/* Brand row is exactly the topbar's height so the two line up into one
+   continuous header band across the top of the screen. */
 .brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 16px 20px;
+  /* min-height: the logo size is configurable and may be taller. */
+  min-height: 64px;
+  flex: none;
+  padding: 8px 20px;
   cursor: pointer;
-  border-inline-end: 1px solid #ececee;
-  border-bottom: 1px solid #ececee;
+  border-bottom: 1px solid var(--admin-border);
+}
+.sider.ant-layout-sider-collapsed .brand {
+  justify-content: center;
+  padding-inline: 0;
 }
 /* Same tint as .topbar--dark's border; covers app dark mode AND the "dark
    sidebar in a light app" layout, both of which set sider--dark. */
 .sider--dark .brand {
-  border-inline-end-color: rgba(253, 253, 253, 0.12);
   border-bottom-color: rgba(253, 253, 253, 0.12);
 }
 .brand-logo {
@@ -277,10 +314,10 @@ async function logout() {
   flex: none;
 }
 .brand-initial {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: #6d28d9;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--admin-primary);
   color: #fff;
   font-weight: 700;
   font-size: 16px;
@@ -291,7 +328,9 @@ async function logout() {
 }
 .brand-name {
   font-size: 16px;
-  font-weight: 600;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--admin-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -300,13 +339,17 @@ async function logout() {
 .sider--dark .brand-name {
   color: rgba(255, 255, 255, 0.92);
 }
+/* Slim top bar: white surface, one soft divider, same height as the brand
+   row. Not sticky on purpose — several pages pin their own side panels at
+   top: 12–16px and would slide under a sticky bar. */
 .topbar {
-  background: #fff;
+  background: var(--admin-surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 16px;
-  border-bottom: 1px solid #ececee;
+  height: 64px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--admin-border);
 }
 .topbar--dark {
   background: #141414;
@@ -314,13 +357,14 @@ async function logout() {
 }
 .content {
   position: relative;
-  margin: 24px 16px;
+  margin: 24px;
 }
 /* Covers only the content area (not the sidebar/header) during navigation.
    Extends past the content margins so no stale page peeks around the edges. */
 .content-loader {
   position: absolute;
-  inset: -24px -16px;
+  inset: -24px;
+  background: var(--admin-bg);
   display: flex;
   align-items: flex-start;
   justify-content: center;
@@ -383,6 +427,12 @@ async function logout() {
 @media (max-width: 767px) {
   .content {
     margin: 16px 12px;
+  }
+  .content-loader {
+    inset: -16px -12px;
+  }
+  .topbar {
+    padding: 0 8px;
   }
   .footer {
     padding: 10px 16px;

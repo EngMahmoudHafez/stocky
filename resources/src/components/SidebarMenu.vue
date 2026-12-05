@@ -701,7 +701,10 @@ watch(openKeys, (nv, ov) => {
 
 <style scoped>
 .sidebar-menu { flex: 1; overflow-y: auto; overflow-x: hidden; border-inline-end: none; }
-.sidebar-menu.ant-menu-light { border-right: 1px solid #ececee; }
+/* The sider draws the divider toward the content (logical edge, RTL-safe). */
+.sidebar-menu.ant-menu-light, .sidebar-menu.ant-menu-root.ant-menu-inline { border-inline-end: none; }
+.sidebar-menu { padding-block: 8px; }
+.sidebar-menu.ant-menu-light :deep(.ant-menu-item-selected) { font-weight: 600; }
 .sidebar-menu :deep(.ant-menu-submenu-arrow) { inset-inline-end: 8px; }
 .sidebar-menu :deep(.ant-menu-sub.ant-menu-inline) { position: relative; background: rgba(0, 0, 0, 0.025); }
 .sidebar-menu :deep(.ant-menu-sub.ant-menu-inline), .sidebar-menu :deep(.ant-motion-collapse), .sidebar-menu :deep(.ant-motion-collapse-legacy), .sidebar-menu :deep(.ant-menu-submenu-arrow) { transition: none !important; animation: none !important; }

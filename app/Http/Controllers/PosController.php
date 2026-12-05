@@ -537,7 +537,7 @@ class PosController extends BaseController
                 // If converting from a draft, remove the draft after successful sale creation
                 if ($request->filled('draft_sale_id')) {
                     try {
-                        $draft = DraftSale::find($request->draft_sale_id);
+                        $draft = $this->visibleDrafts()->find($request->draft_sale_id);
                         if ($draft) {
                             $draft->details()->delete();
                             $draft->update(['deleted_at' => Carbon::now()]);
@@ -948,6 +948,26 @@ class PosController extends BaseController
 
     // ------------- get_draft_sales -----------\\
 
+    /**
+     * Held sales the signed-in user may open, change or delete: the same rule
+     * as the held-sales list (own drafts unless record_view, assigned
+     * warehouses unless all warehouses). Open / update / delete used to take
+     * any id.
+     */
+    private function visibleDrafts()
+    {
+        $user = Auth::user();
+        $query = DraftSale::whereNull('deleted_at');
+        if (! $user->hasRecordView()) {
+            $query->where('user_id', $user->id);
+        }
+        if (! $user->is_all_warehouses) {
+            $query->whereIn('warehouse_id', UserWarehouse::where('user_id', $user->id)->pluck('warehouse_id'));
+        }
+
+        return $query;
+    }
+
     public function get_draft_sales(request $request)
     {
         $this->authorizeForUser($request->user('api'), 'Sales_pos', Sale::class);
@@ -1034,7 +1054,7 @@ class PosController extends BaseController
 
             // If draft_sale_id present, update existing draft; otherwise create new
             if ($request->filled('draft_sale_id')) {
-                $order = DraftSale::whereNull('deleted_at')->findOrFail($request->draft_sale_id);
+                $order = $this->visibleDrafts()->findOrFail($request->draft_sale_id);
                
                 // Update header
                 $order->update([
@@ -1139,7 +1159,7 @@ class PosController extends BaseController
             $user = Auth::user();
             // New way: Check user's record_view field (user-level boolean)
             // Backward compatibility: If record_view is null, fall back to role permission check
-            $draft = DraftSale::findOrFail($id);
+            $draft = $this->visibleDrafts()->findOrFail($id);
 
             $draft->details()->delete();
             $draft->update([
@@ -1160,7 +1180,7 @@ class PosController extends BaseController
         $settings = Setting::where('deleted_at', '=', null)->with('Client')->first();
         $accounts = Account::where('deleted_at', '=', null)->orderBy('id', 'desc')->get(['id', 'account_name', 'account_type', 'cashier_id']);
 
-        $draft_sale_data = DraftSale::with('details.product.unitSale')->where('deleted_at', '=', null)->findOrFail($id);
+        $draft_sale_data = $this->visibleDrafts()->with('details.product.unitSale')->findOrFail($id);
 
         // get warehouses assigned to user
         $user_auth = auth()->user();
@@ -1409,12 +1429,16 @@ class PosController extends BaseController
 
         $data = [];
 
+        // With overselling on, the POS may sell pieces the system shows at 0,
+        // so it needs those rows too (it already lets the cashier scan them).
+        $listEmptyStock = StockService::oversellingAllowed();
+
         // Eager-loaded / bulk-loaded below: the loop used to run two queries
         // per stock row (variant lookup + lazy productVariant).
         $product_warehouse_query = product_warehouse::where('warehouse_id', $request->warehouse_id)
             ->with('product', 'product.unitSale', 'productVariant')
             ->where('deleted_at', '=', null)
-            ->where(function ($query) use ($request) {
+            ->where(function ($query) use ($request, $listEmptyStock) {
                 return $query->whereHas('product', function ($q) {
                     $q->where('not_selling', '=', 0);
                 })
@@ -1427,8 +1451,11 @@ class PosController extends BaseController
                             }
                         });
                     })
-                    ->where(function ($query) use ($request) {
-                        if ($request->stock == '1' && $request->product_service == '1') {
+                    ->where(function ($query) use ($request, $listEmptyStock) {
+                        if ($request->stock == '1' && $request->product_service == '1' && $listEmptyStock) {
+                            return $query;
+
+                        } elseif ($request->stock == '1' && $request->product_service == '1') {
                             return $query->where('qte', '>', 0)->orWhere('manage_stock', false);
 
                         } elseif ($request->stock == '1' && $request->product_service == '0') {
