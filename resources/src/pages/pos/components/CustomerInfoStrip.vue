@@ -9,7 +9,7 @@
         </span>
       </span>
 
-      <span class="pcs-chip" :class="balance > 0.0001 ? 'pcs-owes' : 'pcs-ok'">
+      <span v-if="Math.abs(balance) > 0.0001" class="pcs-chip" :class="balance > 0.0001 ? 'pcs-owes' : 'pcs-ok'">
         <span class="pcs-label">{{ balance < -0.0001 ? $t('Pos_strip_in_credit') : $t('Pos_strip_owes') }}</span>
         <bdi class="pcs-num">{{ money(Math.abs(balance)) }}</bdi>
       </span>
@@ -161,7 +161,10 @@ export default {
   gap: 6px;
   font-size: 12px;
   color: var(--pos-text, rgba(23, 23, 26, 0.9));
+  margin: 2px 0 8px;
 }
+/* Walk-in customer with nothing to show: no empty row in the cart. */
+.pos-customer-strip:empty { display: none; }
 .pcs-chip {
   display: inline-flex;
   align-items: center;

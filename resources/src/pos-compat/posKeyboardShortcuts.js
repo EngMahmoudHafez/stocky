@@ -133,6 +133,17 @@ export const POS_SHORTCUTS = [
     },
   },
   {
+    id: "priceCheck",
+    keys: "F10",
+    descriptionKey: "Pos_price_check",
+    descriptionFallback: "Price check",
+    match: (e) => e.key === "F10",
+    action: (vm) => {
+      if (vm.isOnline === false) return;
+      vm.priceCheckOpen = true;
+    },
+  },
+  {
     id: "clear",
     keys: "Esc",
     descriptionKey: "Shortcut_Clear_Cart",

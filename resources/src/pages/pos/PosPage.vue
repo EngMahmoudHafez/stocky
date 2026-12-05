@@ -23,7 +23,7 @@
         <button
           v-if="isOnline"
           type="button"
-          @click="$router.push('/cashier-treasury')"
+          @click="shiftDrawerOpen = true"
           :title="(currentRegister && currentRegister.status === 'open') ? $t('Close Register') : $t('Open Register')"
           class="pos-shift-chip"
           style="display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 99px; font-size: 12px; font-weight: 600; font-family: inherit; cursor: pointer; border: 1px solid transparent;"
@@ -159,6 +159,26 @@
         class="pos-shell-icon-btn pos-shell-today-btn"
         style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--pos-border); background: var(--pos-surface); color: var(--pos-text-2); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; transition: all 120ms ease;">
         <lucide-icon name="receipt" style="font-size: 15px;" />
+      </button>
+
+      <!-- Phase 7: recent sales (reprint / return / exchange) -->
+      <button
+        v-if="isOnline"
+        @click="recentSalesOpen = true"
+        :title="$t('Pos_recent_sales')"
+        class="pos-shell-icon-btn pos-shell-recent-btn"
+        style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--pos-border); background: var(--pos-surface); color: var(--pos-text-2); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; transition: all 120ms ease;">
+        <lucide-icon name="history" style="font-size: 15px;" />
+      </button>
+
+      <!-- Phase 7: price check / stock in every branch (F10) -->
+      <button
+        v-if="isOnline"
+        @click="priceCheckOpen = true"
+        :title="$t('Pos_price_check') + ' (F10)'"
+        class="pos-shell-icon-btn pos-shell-pricecheck-btn"
+        style="width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--pos-border); background: var(--pos-surface); color: var(--pos-text-2); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; transition: all 120ms ease;">
+        <lucide-icon name="tag" style="font-size: 15px;" />
       </button>
 
       <!-- Product return -->
@@ -354,6 +374,15 @@
             </div>
           </div>
 
+          <!-- Phase 7: customer balance / credit / tier + salesperson -->
+          <customer-info-strip
+            :client="customerStripClient"
+            :sales-agents="salesAgents"
+            v-model:sales-agent-id="salesAgentId"
+            :currency="currentUser.currency"
+            :show-salesperson="isOnline"
+          />
+
           <!-- Phase 4 – W2-A: exchange in progress -->
           <div v-if="exchange" class="pos-exchange-banner" style="margin: 6px 0 10px; padding: 12px 14px; border: 1px solid var(--pos-accent); background: var(--pos-accent-soft); border-radius: var(--pos-radius); font-size: 13px; color: var(--pos-text);">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
@@ -427,6 +456,9 @@
 
                 <!-- SKU subtitle -->
                 <div v-if="item.code" class="pos-cart-sku">SKU · {{ item.code }}</div>
+
+                <!-- Phase 7: line note (edit via the line's edit modal) -->
+                <div v-if="item.note" class="pos-cart-note" :title="item.note">✎ {{ item.note }}</div>
 
                 <!-- Controls row: qty stepper + unit price + price-type -->
                 <div class="pos-cart-controls" style="display: flex; align-items: center; gap: 8px; margin-top: 4px;">
@@ -806,6 +838,16 @@
                 </div>
                 <!-- Discount % badge (top-left) -->
                 <div v-if="product.discount" class="pos-card-discount">-{{ product.discount }}%</div>
+                <!-- Phase 7: size x colour grid for products with variants -->
+                <span
+                  v-if="product.product_variant_id && isOnline"
+                  class="pos-card-matrix"
+                  role="button"
+                  tabindex="-1"
+                  :title="$t('Pos_matrix_title')"
+                  @click.stop="openVariantMatrix(product)">
+                  <lucide-icon name="columns-3" style="font-size: 14px;" />
+                </span>
               </div>
 
               <!-- Name (2 lines) -->
@@ -1168,7 +1210,7 @@
     :client-net-balance="selectedClientNetBalance"
     :is-online="isOnline"
     :create-pos-url="exchange ? 'pos/exchange' : 'pos/create_pos'"
-    :extra-payload="exchange ? exchangeRequestFields() : null"
+    :extra-payload="exchange ? exchangeRequestFields() : { sales_agent_id: salesAgentId || null }"
     :online-only="!!exchange"
     :discount-guard="discountGuard"
     @payment-success="onModernPaymentSuccess"
@@ -1192,6 +1234,44 @@
     :currency="currentUser.currency"
     @start="onExchangeStart"
     @done="onExchangeDone"
+  />
+
+  <!-- Phase 7: shift drawer (paid-in/out, X/Z, close) -->
+  <pos-shift-drawer
+    v-if="registerEnabled"
+    v-model:open="shiftDrawerOpen"
+    :user-id="currentUser && currentUser.id"
+    :warehouse-id="sale.warehouse_id"
+    :get-container="posContainer"
+    @changed="refreshCurrentRegister"
+  />
+
+  <!-- Phase 7: recent sales -->
+  <recent-sales-drawer
+    v-model:open="recentSalesOpen"
+    :warehouse-id="sale.warehouse_id"
+    :currency="currentUser.currency"
+    @reprint="onRecentReprint"
+    @return="onRecentReturn"
+    @exchange="onRecentExchange"
+  />
+
+  <!-- Phase 7: size x colour grid -->
+  <variant-matrix-modal
+    v-model:open="matrixOpen"
+    :product-id="matrixProductId"
+    :warehouse-id="sale.warehouse_id"
+    :client-id="selectedClientId"
+    :currency="currentUser.currency"
+    :get-container="posContainer"
+    @add="onMatrixAdd"
+  />
+
+  <!-- Phase 7: price check -->
+  <price-check-modal
+    v-model:open="priceCheckOpen"
+    :currency="currentUser.currency"
+    :get-container="posContainer"
   />
 
   <!-- POS receipt DOM: always mounted but never displayed. print_pos() clones
@@ -1228,6 +1308,7 @@
                       {{detail_invoice.name}}
                       <br v-show="detail_invoice.is_imei && detail_invoice.imei_number !==null">
                       <span v-show="detail_invoice.is_imei && detail_invoice.imei_number !==null ">{{$t('IMEI_SN')}} : {{detail_invoice.imei_number}}</span>
+                      <br v-if="detail_invoice.note"><span v-if="detail_invoice.note" class="pos-receipt-line-note">{{detail_invoice.note}}</span>
                       <br>
                       <span>{{formatNumber(detail_invoice.quantity,2)}} {{ packLineUnit(detail_invoice) }} x {{ formatPriceDisplay(detail_invoice.total/detail_invoice.quantity,2) }}</span>
                       <br v-if="detail_invoice.pack_name && Number(detail_invoice.pack_multiplier) > 1">
@@ -1463,6 +1544,7 @@
                         {{detail_invoice.name}}
                         <br v-show="detail_invoice.is_imei && detail_invoice.imei_number !==null">
                         <small v-show="detail_invoice.is_imei && detail_invoice.imei_number !==null ">{{$t('IMEI_SN')}} : {{detail_invoice.imei_number}}</small>
+                        <br v-if="detail_invoice.note"><small v-if="detail_invoice.note" class="pos-receipt-line-note">{{detail_invoice.note}}</small>
                         <br v-if="detail_invoice.pack_name && Number(detail_invoice.pack_multiplier) > 1">
                         <small v-if="detail_invoice.pack_name && Number(detail_invoice.pack_multiplier) > 1" style="color:#666;">(×{{ detail_invoice.pack_multiplier }}) = {{ formatNumber(detail_invoice.quantity * detail_invoice.pack_multiplier, 2) }} {{ detail_invoice.unit_sale || ($t('Pcs') || 'pcs') }}</small>
                       </td>
@@ -1694,6 +1776,7 @@
                       <strong>{{detail_invoice.name}}</strong>
                       <br v-show="detail_invoice.is_imei && detail_invoice.imei_number !==null">
                       <span v-show="detail_invoice.is_imei && detail_invoice.imei_number !==null ">{{$t('IMEI_SN')}} : {{detail_invoice.imei_number}}</span>
+                      <br v-if="detail_invoice.note"><span v-if="detail_invoice.note" class="pos-receipt-line-note">{{detail_invoice.note}}</span>
                       <br>
                       <small>{{formatNumber(detail_invoice.quantity,2)}} {{ packLineUnit(detail_invoice) }} x {{ formatPriceDisplay(detail_invoice.total/detail_invoice.quantity,2) }}</small>
                       <br v-if="detail_invoice.pack_name && Number(detail_invoice.pack_multiplier) > 1">
@@ -1942,6 +2025,7 @@
                       <small v-if="pos_settings.show_product_discount !== 0 && Number(detail_invoice.DiscountNet || 0) > 0" style="color:#666;font-style:italic;">Discount / تخفيض: -{{ formatPriceDisplay(Number(detail_invoice.DiscountNet) * Number(detail_invoice.quantity), 2) }}</small>
                       <br v-show="detail_invoice.is_imei && detail_invoice.imei_number !==null">
                       <span v-show="detail_invoice.is_imei && detail_invoice.imei_number !==null ">IMEI/SN الرقم التسلسلي : {{detail_invoice.imei_number}}</span>
+                      <br v-if="detail_invoice.note"><span v-if="detail_invoice.note" class="pos-receipt-line-note">{{detail_invoice.note}}</span>
                       <br v-if="detail_invoice.pack_name && Number(detail_invoice.pack_multiplier) > 1">
                       <small v-if="detail_invoice.pack_name && Number(detail_invoice.pack_multiplier) > 1" style="color:#666;">(×{{ detail_invoice.pack_multiplier }}) = {{ formatNumber(detail_invoice.quantity * detail_invoice.pack_multiplier, 2) }} {{ detail_invoice.unit_sale || ($t('Pcs') || 'pcs') }}</small>
                     </td>
@@ -2172,6 +2256,7 @@
                       <div class="minimal-item-qty" v-if="detail_invoice.pack_name && Number(detail_invoice.pack_multiplier) > 1">(×{{ detail_invoice.pack_multiplier }}) = {{ formatNumber(detail_invoice.quantity * detail_invoice.pack_multiplier, 2) }} {{ detail_invoice.unit_sale || ($t('Pcs') || 'pcs') }}</div>
                       <div class="minimal-item-discount" v-if="pos_settings.show_product_discount !== 0 && Number(detail_invoice.DiscountNet || 0) > 0">{{$t('Discount')}} &minus;{{ formatPriceDisplay(Number(detail_invoice.DiscountNet) * Number(detail_invoice.quantity), 2) }}</div>
                       <div class="minimal-item-qty" v-show="detail_invoice.is_imei && detail_invoice.imei_number !== null">IMEI/SN: {{detail_invoice.imei_number}}</div>
+                      <div class="minimal-item-qty" v-if="detail_invoice.note">{{detail_invoice.note}}</div>
                     </td>
                     <td class="minimal-item-total">{{ formatPriceDisplay(detail_invoice.total,2) }}</td>
                   </tr>
@@ -2484,6 +2569,19 @@
          
 
           <!-- Serial / IMEI numbers are selected inline in the cart (serial panel). -->
+
+          <!-- Phase 7: line note (printed on the receipt) -->
+          <b-col md="12">
+            <b-form-group :label="$t('Pos_line_note')">
+              <textarea
+                v-model="detail.note"
+                class="form-control"
+                rows="2"
+                maxlength="255"
+                :placeholder="$t('Pos_line_note_placeholder')"
+              ></textarea>
+            </b-form-group>
+          </b-col>
 
           <b-col md="12">
             <b-form-group>
@@ -3590,6 +3688,11 @@ import CustomFieldsForm from "../../pos-compat/CustomFieldsForm.vue";
 import SerialNumbersField from "../../pos-compat/SerialNumbersField.vue";
 import QrcodeScanner from "../../pos-compat/QrcodeScanner";
 import LucideIcon from "../../pos-compat/LucideIcon.vue";
+import PosShiftDrawer from "./components/PosShiftDrawer.vue";
+import RecentSalesDrawer from "./components/RecentSalesDrawer.vue";
+import VariantMatrixModal from "./components/VariantMatrixModal.vue";
+import PriceCheckModal from "./components/PriceCheckModal.vue";
+import CustomerInfoStrip from "./components/CustomerInfoStrip.vue";
 import { recomputeLine } from "../../lib/lineCalc";
 import { Fire } from "../../pos-compat/bv";
 import "../../pos-compat/bootstrap-subset.scss";
@@ -3613,6 +3716,11 @@ export default {
     PosReturnModal,
     PosExchangeModal,
     CustomFieldsForm,
+    PosShiftDrawer,
+    RecentSalesDrawer,
+    VariantMatrixModal,
+    PriceCheckModal,
+    CustomerInfoStrip,
   },
   mixins: [posCompatMixin, posKeyboardShortcutsMixin],
   metaInfo: {
@@ -3622,6 +3730,14 @@ export default {
     return {
       // ===== Mobile UI state (drives the phone layout) =====
       mobileActiveTab: 'home', // home | cart | hold | recent | more
+      // ===== Phase 7 =====
+      shiftDrawerOpen: false,
+      recentSalesOpen: false,
+      priceCheckOpen: false,
+      matrixOpen: false,
+      matrixProductId: null,
+      salesAgentId: null,
+      salesAgents: null,
 
       // Calculator widget state
       calc: {
@@ -3946,6 +4062,17 @@ export default {
     };
   },
   computed: {
+    // Phase 7: CustomerInfoStrip reads one object; PosPage keeps these apart.
+    customerStripClient() {
+      return {
+        id: this.selectedClientId,
+        name: this.client_name,
+        netBalance: this.selectedClientNetBalance,
+        credit_limit: this.selectedClientCreditLimit,
+        points: this.clientIsEligible ? this.selectedClientPoints : null,
+        tier: this.clientTier,
+      };
+    },
     // currentUser / currentUserPermissions / show_language come from posCompatMixin.
 
     // POS design tokens (--pos-*), bound on the root. Primary follows the
@@ -5091,6 +5218,7 @@ export default {
           notes: this.sale.notes,
           details: this.buildSubmitDetails(),
           GrandTotal: this.GrandTotal,
+          sales_agent_id: this.salesAgentId || null,
         })
         .then(response => {
           if (response.data.success === true) {
@@ -5483,6 +5611,7 @@ export default {
         this.product.sale_unit_id       = data.sale_unit_id;
         this.product.is_imei            = data.is_imei;
         this.product.imei_number        = '';
+        this.product.note               = '';
         this.product.serial_numbers     = [];
         this.product.is_batch_tracked   = !!data.is_batch_tracked;
         this.product.image              = data.image;
@@ -6108,6 +6237,7 @@ export default {
       this.product = {};
       this.draft_sale_id = '';
       this.clientTier = null; // Phase 4 – W2-A: the next sale starts with the walk-in customer (no tier)
+      this.salesAgentId = null;
       this.paymentLines = [
         {
           amount: 0,
@@ -6413,6 +6543,7 @@ export default {
 
           // Customer & loyalty
           this.selectedClientId = data.client_id || (data.sale && data.sale.client_id) || this.selectedClientId;
+          this.salesAgentId = data.sales_agent_id || (data.sale && data.sale.sales_agent_id) || null;
           this.client_name = data.client_name || this.client_name;
           this.clientIsEligible = data.default_client_eligible === true || data.default_client_eligible === 1;
           this.selectedClientPoints = this.clientIsEligible ? parseFloat(data.default_client_points || 0) : 0;
@@ -7177,6 +7308,7 @@ export default {
           this.detail.tax_percent = detail.tax_percent;
           this.detail.is_imei = detail.is_imei;
           this.detail.imei_number = detail.imei_number;
+          this.detail.note = detail.note || '';
           this.detailLoading = false;
         });
     },
@@ -7249,6 +7381,7 @@ export default {
           this.details[i].discount = this.detail.discount;
           this.details[i].sale_unit_id = this.detail.sale_unit_id;
           this.details[i].imei_number = this.detail.imei_number;
+          this.details[i].note = (this.detail.note || '').slice(0, 255);
           this.details[i].product_type = this.detail.product_type;
 
           // reuse computed values
@@ -9077,6 +9210,7 @@ export default {
             total: d.subtotal != null ? d.subtotal : (d.total != null ? d.total : (d.Net_price || 0) * (d.quantity || 0)),
             is_imei: d.is_imei,
             imei_number: d.imei_number,
+            note: d.note || null,
             pack_name: d.pack_name || null,
             pack_multiplier: d.pack_multiplier != null ? d.pack_multiplier : 1
           })) : [];
@@ -9861,6 +9995,37 @@ export default {
       } catch (e) {}
     },
 
+    // ===== Phase 7: new POS panels =====
+    // Ant drawers/modals render inside the POS root so they inherit --pos-* tokens.
+    posContainer() {
+      return this.$el;
+    },
+    openVariantMatrix(product) {
+      this.matrixProductId = product.id;
+      this.matrixOpen = true;
+    },
+    // Rows go through the same path as a card click (Get_Product_Details →
+    // add_product: merge, tier, min price). Serial on purpose: this.product is
+    // shared state.
+    async onMatrixAdd(rows) {
+      for (const row of rows || []) {
+        this.product = { quantity: row.qty, current: row.qte_sale, fix_stock: row.qte };
+        await this.Get_Product_Details(row.id, row.product_variant_id, row);
+      }
+      this.CalculTotal();
+    },
+    onRecentReprint(id) {
+      this.Invoice_POS(id, { forcePrint: true });
+    },
+    onRecentReturn(sale) {
+      this.$refs.posReturnModal.open();
+      this.$refs.posReturnModal.selectSale(sale);
+    },
+    onRecentExchange(sale) {
+      if (!this.sale || !this.sale.warehouse_id) return this.openExchangeModal();
+      this.$refs.posExchangeModal.open();
+      this.$refs.posExchangeModal.selectSale(sale);
+    },
     print_last_receipt() {
       if (!this.last_sale_id) {
         try {
@@ -18232,6 +18397,39 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.pos-codecanyon .pos-cart-note {
+  font-size: 11.5px;
+  color: var(--pos-accent-strong, #8a6d3b);
+  background: var(--pos-accent-soft, #f6f1e7);
+  border-radius: 6px;
+  padding: 1px 6px;
+  align-self: flex-start;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Phase 7: size x colour grid chip on product cards */
+.pos-codecanyon .pos-card-matrix {
+  position: absolute;
+  top: 6px;
+  inset-inline-end: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--pos-surface);
+  color: var(--pos-primary);
+  border: 1px solid var(--pos-border);
+  box-shadow: var(--pos-shadow);
+  z-index: 1;
+  transition: background 120ms ease, color 120ms ease;
+}
+.pos-codecanyon .pos-card-matrix:hover {
+  background: var(--pos-primary);
+  color: var(--pos-on-primary, #fff);
+}
 .pos-codecanyon .pos-cart-controls {
   flex-wrap: wrap;
   gap: 6px !important;
@@ -18763,6 +18961,21 @@ $transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
      and the document chain (html → body → #app → .pos-codecanyon) doesn't
      guarantee 100% height, leaving the layout misaligned in fullscreen. -->
 <style>
+/* Header: when the icon row crowds the bar, let the category / brand filters
+   truncate first so the warehouse and customer names stay readable. */
+.pos-scope .pos-shell-header > .pos-wh-trigger,
+.pos-scope .pos-shell-header > .pos-cust-trigger { flex-shrink: 0; max-width: 220px; }
+.pos-scope .pos-shell-header > .pos-cat-trigger { flex-shrink: 4; min-width: 64px; }
+.pos-scope .pos-shell-header > .pos-shell-icon-btn,
+.pos-scope .pos-shell-header > .dropdown { flex-shrink: 0; }
+/* Bootstrap 4.1 (our subset) has no .modal-xl, so the return / exchange
+   modals fell back to 500px and squeezed their item tables. */
+@media (min-width: 992px) {
+  .pos-scope .modal-dialog.modal-xl { max-width: 900px; }
+}
+@media (min-width: 1200px) {
+  .pos-scope .modal-dialog.modal-xl { max-width: 1100px; }
+}
 /* ============================================
    Mobile tab bar — the "More" dropup menu
    The .dropdown / .dropdown-menu wrappers are created inside the BDropdown
