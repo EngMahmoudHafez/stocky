@@ -4,7 +4,7 @@ namespace App\Services\WooCommerce\Concerns;
 
 use App\Models\Product;
 use Illuminate\Support\Facades\Http;
-use Throwable;/**
+use Throwable; /**
  * Brand image download, shared by the brand pull and the product pull. Moved verbatim from SyncService.
  */
 trait WooBrandImages
