@@ -2,38 +2,20 @@
 
 namespace App\Services\WooCommerce;
 
-use App\Models\Brand as PosBrand;
-use App\Models\Category as PosCategory;
-use App\Models\Client as PosClient;
-use App\Models\Product;
-use App\Models\product_warehouse;
-use App\Models\ProductVariant;
-use App\Models\Sale;
-use App\Models\SaleDetail;
-use App\Models\PaymentSale;
-use App\Models\PaymentMethod;
-use App\Models\Account;
-use App\Models\Setting;
-use App\Models\Unit;
-use App\Models\Warehouse;
-use App\Models\WooCommerceLog;
 use App\Models\WooCommerceSetting;
 use App\Services\WooCommerce\Concerns\WooSyncCore;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
-use Throwable;
-use App\Services\WooCommerce\Concerns\WooAddressing;
-use App\Services\WooCommerce\Concerns\WooProductImages;
-use App\Services\WooCommerce\Concerns\WooBrandImages;
 
+/**
+ * Entry point for the WooCommerce sync, used by WooCommerceSyncController and
+ * the WooCommerce jobs.
+ *
+ * The work lives in one class per area (CustomerSync, CatalogSync, StockSync,
+ * OrderSync, ProductPullSync, ProductPushSync), built on first use with this
+ * service's Client. The public methods keep their signatures and only delegate.
+ */
 class SyncService
 {
     use WooSyncCore;
-    use WooAddressing;
-    use WooProductImages;
-    use WooBrandImages;
 
     // ---- Sync components: built on first use, sharing this Client ----
     private ?CustomerSync $customers = null;
@@ -78,16 +60,6 @@ class SyncService
         return $this->productPush ??= new ProductPushSync($this->client);
     }
 
-    public function pullOrders(int $userId, ?int $warehouseId = null, ?callable $progress = null): array
-    {
-        return $this->orders()->pullOrders($userId, $warehouseId, $progress);
-    }
-
-    public function pullSingleOrder(int $wooOrderId, int $userId, ?int $warehouseId = null): array
-    {
-        return $this->orders()->pullSingleOrder($wooOrderId, $userId, $warehouseId);
-    }
-
     public static function fromSettings(WooCommerceSetting $settings): self
     {
         return new self(new Client($settings->store_url, $settings->consumer_key, $settings->consumer_secret));
@@ -107,10 +79,24 @@ class SyncService
         return ['ok' => false, 'status' => $res->status(), 'error' => $res->body()];
     }
 
-    public function fixWooUncategorizedProducts(?callable $progress = null): array
+    // ---- Orders (OrderSync) ----
+
+    public function pullOrders(int $userId, ?int $warehouseId = null, ?callable $progress = null): array
     {
-        return $this->productPush()->fixWooUncategorizedProducts($progress);
+        return $this->orders()->pullOrders($userId, $warehouseId, $progress);
     }
+
+    public function pullSingleOrder(int $wooOrderId, int $userId, ?int $warehouseId = null): array
+    {
+        return $this->orders()->pullSingleOrder($wooOrderId, $userId, $warehouseId);
+    }
+
+    public function syncOrders(?callable $progress = null): array
+    {
+        return $this->orders()->syncOrders($progress);
+    }
+
+    // ---- Products (ProductPullSync / ProductPushSync) ----
 
     public function syncProducts(?callable $progress = null): array
     {
@@ -141,15 +127,19 @@ class SyncService
         return $this->productPush()->pushProducts($onlyUnsynced, $progress, $shouldCancel, $startAfterId, $maxProducts, $initial);
     }
 
+    public function fixWooUncategorizedProducts(?callable $progress = null): array
+    {
+        return $this->productPush()->fixWooUncategorizedProducts($progress);
+    }
+
+    // ---- Stock (StockSync) ----
+
     public function syncStock(?callable $progress = null): array
     {
         return $this->stock()->syncStock($progress);
     }
 
-    public function syncOrders(?callable $progress = null): array
-    {
-        return $this->orders()->syncOrders($progress);
-    }
+    // ---- Categories and brands (CatalogSync) ----
 
     public function pullCategories(?callable $progress = null): array
     {
@@ -170,6 +160,8 @@ class SyncService
     {
         return $this->catalog()->pushBrands($onlyUnsynced, $progress);
     }
+
+    // ---- Customers (CustomerSync) ----
 
     public function pushCustomers(bool $onlyUnsynced = false, ?callable $progress = null): array
     {
