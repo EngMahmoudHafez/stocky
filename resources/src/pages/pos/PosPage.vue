@@ -1079,7 +1079,7 @@
   <b-modal id="pos_calculator" hide-footer size="sm" :title="$t('Calculator') || 'Calculator'">
     <div class="pos-calc">
       <div class="pos-calc-display">
-        <div class="pos-calc-expr">{{ calc.expression || ' ' }}</div>
+        <div class="pos-calc-expr">{{ calc.expression || '\u00a0' }}</div>
         <div class="pos-calc-result">{{ calc.display }}</div>
       </div>
       <div class="pos-calc-grid">

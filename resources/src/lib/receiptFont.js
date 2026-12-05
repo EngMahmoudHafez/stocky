@@ -14,7 +14,7 @@ const LOCAL_FONTS_CSS = '/css/receipt-fonts.css';
 
 // Keep to a charset safe for injection into <style> tags.
 export function sanitizeFontFamily(value) {
-  return String(value || '').trim().replace(/[^a-zA-Z0-9 ,'\-]/g, '');
+  return String(value || '').trim().replace(/[^a-zA-Z0-9 ,'-]/g, '');
 }
 
 /**

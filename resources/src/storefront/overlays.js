@@ -95,7 +95,7 @@ export function initCookieConsent() {
   const saveBtn = document.getElementById('cc-save');
 
   function readCookie(name) {
-    const m = document.cookie.match('(?:^|; )' + name.replace(/([.$?*|{}()\[\]\\\/\+^])/g, '\\$1') + '=([^;]*)');
+    const m = document.cookie.match('(?:^|; )' + name.replace(/([.$?*|{}()[\]\\/+^])/g, '\\$1') + '=([^;]*)');
     return m ? decodeURIComponent(m[1]) : null;
   }
   function writeCookie(name, value, days) {
