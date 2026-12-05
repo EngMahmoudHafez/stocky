@@ -5,12 +5,11 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\Account;
-use App\Models\CashRegisterHandover;
+use App\Models\CashRegister;
 use App\Models\Sale;
 use App\Models\User;
 use App\Services\CashRegisterAccess;
 use App\Services\CashRegisterService;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -48,19 +47,11 @@ class CashierTreasuryController extends BaseController
                 ->where('cashier_id', $user->id)->get(['id', 'account_name', 'balance']),
             'treasuries' => Account::whereNull('deleted_at')->where('account_type', 'treasury')->get(['id', 'account_name']),
             'receivers' => $selected ? $this->access->receivers($selected->warehouse_id)->where('id', '<>', $selected->user_id)->get(['id', 'username']) : [],
-            'handovers' => $selected ? $this->history($selected->id) : [],
+            'handovers' => $selected ? $this->registers->handovers($selected->id, 30) : [],
+            'movements' => $selected ? $this->registers->movements($selected->id) : [],
             'can_open' => $user->roles()->whereHas('permissions', fn ($query) => $query->where('name', 'Pos_view'))->exists(),
             'can_configure_accounts' => $user->roles()->whereHas('permissions', fn ($query) => $query->where('name', 'account'))->exists(),
         ]);
-    }
-
-    private function history(int $registerId): Collection
-    {
-        return CashRegisterHandover::query()->join('transfer_money', 'transfer_money.id', '=', 'cash_register_handovers.transfer_money_id')
-            ->join('accounts as source', 'source.id', '=', 'transfer_money.from_account_id')
-            ->join('accounts as destination', 'destination.id', '=', 'transfer_money.to_account_id')
-            ->where('cash_register_id', $registerId)->orderByDesc('cash_register_handovers.id')->limit(30)
-            ->get(['cash_register_handovers.*', 'source.account_name as from_account', 'destination.account_name as to_account']);
     }
 
     public function handover(Request $request): JsonResponse
@@ -85,5 +76,31 @@ class CashierTreasuryController extends BaseController
             'notes' => ['nullable', 'string', 'max:1000']]);
 
         return response()->json(['success' => true, 'register' => $this->registers->close($actor, $data['register_id'], $data)]);
+    }
+
+    /** Paid-in / paid-out on an open shift (petty cash, change float, etc.). */
+    public function movement(Request $request): JsonResponse
+    {
+        $actor = $this->actor($request);
+        $data = $request->validate([
+            'register_id' => ['required', 'integer', 'exists:cash_registers,id'],
+            'type' => ['required', 'in:in,out'],
+            'amount' => ['required', 'numeric', 'gt:0', 'decimal:0,2', 'max:999999999999.99'],
+            'reason' => ['required', 'string', 'max:191'],
+            'note' => ['nullable', 'string', 'max:1000'],
+            'request_uuid' => ['required', 'uuid'],
+        ]);
+
+        return response()->json(['success' => true, 'movement' => $this->registers->move($actor, $data)]);
+    }
+
+    /** X report (open shift) / Z report (closed shift). */
+    public function report(Request $request, int $id): JsonResponse
+    {
+        $actor = $this->actor($request);
+        $register = CashRegister::findOrFail($id);
+        $this->access->authorize($actor, $register);
+
+        return response()->json(['success' => true, 'report' => $this->registers->report($register)]);
     }
 }

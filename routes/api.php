@@ -597,6 +597,11 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     Route::get('pos/get_products_pos', 'PosController@GetProductsByParametre');
     Route::get('pos/get_products_pos_changes', 'PosController@GetProductsChanges');
     Route::get('pos/data_create_pos', 'PosController@GetELementPos');
+    // POS lookups (read-only): size × colour picker, price check / stock across branches.
+    Route::get('pos/variant-matrix/{product_id}', 'PosLookupController@variantMatrix')->whereNumber('product_id');
+    Route::get('pos/price-check', 'PosLookupController@priceCheckSearch');
+    Route::get('pos/price-check/{product_id}', 'PosLookupController@priceCheckShow')->whereNumber('product_id');
+    Route::get('pos/recent-sales', 'PosController@recentSales');
 
     // ----------------------Draft -------------------------------------\\
     // ------------------------------------------------------------------\\
@@ -610,9 +615,9 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     Route::get('cash-registers/workspace', 'CashierTreasuryController@index');
     Route::post('cash-registers/handover', 'CashierTreasuryController@handover');
     Route::post('cash-registers/close-shift', 'CashierTreasuryController@close');
-    Route::post('cash-registers/close', 'CashRegisterController@closeRegister');
     Route::get('cash-registers/current/{user_id}', 'CashRegisterController@getCurrentRegister');
-    Route::post('cash-registers/cash-move', 'CashRegisterController@cashInOut');
+    Route::post('cash-registers/movements', 'CashierTreasuryController@movement');
+    Route::get('cash-registers/{id}/report', 'CashierTreasuryController@report')->whereNumber('id');
     Route::get('report/cash_registers', 'CashRegisterController@report');
     Route::get('report/warranty_guarantee', 'ReportController@warrantyGuaranteeReport');
 

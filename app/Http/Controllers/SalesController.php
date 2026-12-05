@@ -1349,6 +1349,8 @@ class SalesController extends BaseController
         $item['paid_amount'] = number_format($sale->paid_amount, helpers::price_decimals(), '.', '');
         $item['previous_dues'] = number_format($this->clientPreviousDues($sale->client_id, $id), helpers::price_decimals(), '.', '');
         $item['notes'] = $sale->notes;
+        // POS salesperson (phase 7), null when none was chosen.
+        $item['sales_agent_name'] = $sale->sales_agent_id ? optional($sale->salesAgent)->name : null;
 
         foreach ($sale['details'] as $detail) {
 
@@ -1415,6 +1417,8 @@ class SalesController extends BaseController
             // name and the total pieces (quantity × multiplier) sold.
             $data['pack_name'] = $detail->pack_name;
             $data['pack_multiplier'] = $detail->pack_multiplier !== null ? (float) $detail->pack_multiplier : 1;
+            // POS line note (phase 7), null when the line has none.
+            $data['note'] = $detail->note ?? null;
 
             $details[] = $data;
         }

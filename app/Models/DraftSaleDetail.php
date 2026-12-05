@@ -9,7 +9,7 @@ class DraftSaleDetail extends Model
     protected $fillable = [
         'id', 'date', 'draft_sale_id', 'sale_unit_id', 'quantity', 'product_id', 'total', 'product_variant_id',
         'price', 'TaxNet', 'discount', 'discount_method', 'tax_method', 'price_type',
-        'product_pack_id', 'pack_multiplier', 'pack_name',
+        'product_pack_id', 'pack_multiplier', 'pack_name', 'note',
     ];
 
     protected $casts = [

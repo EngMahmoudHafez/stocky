@@ -11,7 +11,7 @@ class DraftSale extends Model
     protected $fillable = [
         'date', 'Ref', 'client_id', 'GrandTotal', 'TaxNet', 'tax_rate',
         'warehouse_id', 'user_id', 'discount', 'discount_Method', 'shipping',
-        'created_at', 'updated_at', 'deleted_at',
+        'sales_agent_id', 'created_at', 'updated_at', 'deleted_at',
     ];
 
     protected $casts = [
@@ -19,6 +19,7 @@ class DraftSale extends Model
         'user_id' => 'integer',
         'client_id' => 'integer',
         'warehouse_id' => 'integer',
+        'sales_agent_id' => 'integer',
         'discount' => 'double',
         'shipping' => 'double',
         'TaxNet' => 'double',
