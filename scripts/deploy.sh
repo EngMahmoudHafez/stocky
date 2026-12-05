@@ -112,6 +112,10 @@ if ! artisan migrate --force; then
     exit 1
 fi
 
+# ------------------------------------------------------------ translations
+say "UI translations (client-edited texts are kept)"
+artisan translations:sync || warn "translations:sync failed; the site still works with the previous texts. Rerun it later."
+
 # ------------------------------------------------------------------ caches
 say "Caches"
 artisan optimize:clear
