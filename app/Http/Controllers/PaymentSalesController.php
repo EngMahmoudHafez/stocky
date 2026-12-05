@@ -397,7 +397,10 @@ class PaymentSalesController extends BaseController
                 }
 
             } catch (Exception $e) {
-                return response()->json(['message' => $e->getMessage()], 500);
+                // Rethrow so the transaction rolls back (the account balance was
+                // already moved above). Returning here would commit half an
+                // update and the outer method would still answer success.
+                throw $e;
             }
 
         }, 10);
