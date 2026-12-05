@@ -119,7 +119,10 @@ artisan translations:sync || warn "translations:sync failed; the site still work
 # ------------------------------------------------------------------ caches
 say "Caches"
 artisan optimize:clear
-artisan config:cache
+# No config:cache on purpose: ~200 places in app/ read env() directly (SMS
+# gateways, WooCommerce limits, SaaS...), and env() returns nothing once the
+# config is cached. The SMS settings screen even clears the cache itself.
+# Turn it on only after those reads move into config/ files.
 artisan route:cache
 artisan view:cache
 

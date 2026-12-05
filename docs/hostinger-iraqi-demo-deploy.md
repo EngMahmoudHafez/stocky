@@ -33,8 +33,9 @@
    ```bash
    php artisan storage:link
    php artisan optimize:clear
-   php artisan config:cache
    ```
+
+   ماتشغّلش `config:cache`؛ السبب في [DEPLOY.md](DEPLOY.md).
 
 تسجيل الدخول يتم من `/login`، والمتجر من `/online_store`. حساب المدير يملك كل صلاحيات النظام. الكاشير مخصص لنقطة البيع ومربوط بفرع الزرقا؛ المدير المالي له صلاحيات التقارير والحسابات والمخازن كلها. كل كلمة مرور عشوائية تُطبع عند التهيئة الأولى فقط.
 
