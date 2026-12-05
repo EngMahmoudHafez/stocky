@@ -140,7 +140,7 @@ const labels = computed(() => locale.value === 'ar' ? {
   unlinked: 'غير مرتبط بحساب', legacy: 'هذه وردية قديمة غير مربوطة بحساب. اقفلها ثم افتح وردية جديدة قبل تحصيل النقدي أو التوريد.',
   closed: 'الوردية مقفولة. سندات التوريد محفوظة للقراءة.', handover: 'توريد نقدية للخزنة',
   handoverHint: 'سجّل المبلغ الذي تم تسليمه فعليًا واسم المستلم. يتحدث الحسابان وعهدة الوردية معًا عند التأكيد.',
-  destination: 'الخزنة المستلمة', receiver: 'اسم المستلم', amount: 'مبلغ التوريد', notes: 'ملاحظات', submit: 'تأكيد التوريد وتسجيل السند',
+  destination: 'الخزنة المستلمة', receiver: 'اسم المستلم', amount: 'مبلغ التوريد', movementAmount: 'المبلغ', notes: 'ملاحظات', submit: 'تأكيد التوريد وتسجيل السند',
   closeHint: 'عدّ النقدية المتبقية في الدرج بعد التوريدات. الفيزا والآجل خارج هذا الحساب. القفل لا ينشئ توريدًا إضافيًا.',
   opening: 'عهدة الافتتاح', received: 'تحصيل نقدي', refunded: 'مرتجعات نقدية', handed: 'نقدية خارجة / توريدات',
   expected: 'المتوقع في الدرج', accountBalance: 'رصيد حساب الدرج', counted: 'النقدية المعدودة فعليًا', difference: 'الفرق',
@@ -160,7 +160,7 @@ const labels = computed(() => locale.value === 'ar' ? {
   legacy: 'This older shift has no account. Close it, then open a linked shift before receiving cash or handing it over.',
   closed: 'Shift closed. Handover receipts remain available to read.', handover: 'Hand cash over to treasury',
   handoverHint: 'Record cash physically delivered and its recipient. Both accounts and shift custody update together on confirmation.',
-  destination: 'Receiving treasury', receiver: 'Recipient', amount: 'Handover amount', notes: 'Notes', submit: 'Confirm handover and record receipt',
+  destination: 'Receiving treasury', receiver: 'Recipient', amount: 'Handover amount', movementAmount: 'Amount', notes: 'Notes', submit: 'Confirm handover and record receipt',
   closeHint: 'Count cash remaining after handovers. Card and unpaid amounts are excluded. Closing does not create another transfer.',
   opening: 'Opening cash', received: 'Cash received', refunded: 'Cash refunds', handed: 'Cash out / handovers', expected: 'Expected drawer cash',
   accountBalance: 'Drawer account balance', counted: 'Actual counted cash', difference: 'Difference', receipts: 'Handover receipts',
@@ -209,7 +209,7 @@ const receiptColumns = computed(() => [{ key: 'reference', title: labels.value.r
   { key: 'expected_cash_after', dataIndex: 'expected_cash_after', title: labels.value.after }, { key: 'notes', dataIndex: 'notes', title: labels.value.notes }]);
 
 const movementColumns = computed(() => [{ key: 'created_at', dataIndex: 'created_at', title: labels.value.date },
-  { key: 'type', title: labels.value.movementType }, { key: 'amount', dataIndex: 'amount', title: labels.value.amount },
+  { key: 'type', title: labels.value.movementType }, { key: 'amount', dataIndex: 'amount', title: labels.value.movementAmount },
   { key: 'reason', dataIndex: 'reason', title: labels.value.reason }, { key: 'note', dataIndex: 'note', title: labels.value.notes },
   { key: 'user', title: labels.value.by }]);
 

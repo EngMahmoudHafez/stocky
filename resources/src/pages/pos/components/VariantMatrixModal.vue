@@ -161,7 +161,7 @@
  * The parent adds them through its normal card path (see report / PosPage
  * Get_Product_Details), so prices, packs and the customer tier stay identical.
  */
-import { ref, computed, watch, toRef } from 'vue';
+import { ref, computed, watch, toRef, nextTick } from 'vue';
 import axios from '../../../pos-compat/axios';
 import { useBodyModalFlag, useTf, money, qtyText, productImage } from './posLookupShared';
 
@@ -279,6 +279,7 @@ async function load() {
     if (mine !== seq) return;
     data.value = res.data;
     thumbFailed.value = false;
+    focusFirstQty();
   } catch (e) {
     if (mine !== seq) return;
     data.value = null;
@@ -302,6 +303,18 @@ watch(
   },
   { immediate: true },
 );
+
+// Take focus into the grid: otherwise it stays in the POS search box behind
+// the modal, so Esc clears the search instead of closing, and a scan adds to
+// the cart behind the grid.
+function focusFirstQty() {
+  nextTick(() => {
+    const root = document.querySelector('.pos-lookup-wrap .vmx');
+    const input = root && root.querySelector('.vmx-qty input:not([disabled])');
+    if (input) input.focus();
+    else if (root) { root.setAttribute('tabindex', '-1'); root.focus(); }
+  });
+}
 
 function close(value = false) {
   if (!value) emit('update:open', false);

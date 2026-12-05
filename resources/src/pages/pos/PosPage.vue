@@ -1249,6 +1249,7 @@
   <!-- Phase 7: recent sales -->
   <recent-sales-drawer
     v-model:open="recentSalesOpen"
+    :get-container="posContainer"
     :warehouse-id="sale.warehouse_id"
     :currency="currentUser.currency"
     @reprint="onRecentReprint"
@@ -4599,6 +4600,12 @@ export default {
         }, true);
       } catch (e) {}
     },
+    // Phase 7 panels: when one closes, give the scanner back to the search box
+    // (focus would otherwise stay in the panel's input while it fades out).
+    matrixOpen(v) { if (!v) this.releasePanelFocus(); },
+    priceCheckOpen(v) { if (!v) this.releasePanelFocus(); },
+    recentSalesOpen(v) { if (!v) this.releasePanelFocus(); },
+    shiftDrawerOpen(v) { if (!v) this.releasePanelFocus(); },
     // Per-customer promotion caps depend on the selected client, so re-evaluate
     // promotions when the cashier changes the customer on an active cart.
     selectedClientId() {
@@ -10000,7 +10007,16 @@ export default {
     posContainer() {
       return this.$el;
     },
+    releasePanelFocus() {
+      try {
+        const a = document.activeElement;
+        if (a && a.closest && a.closest('.ant-modal-wrap, .ant-drawer') && a.blur) a.blur();
+      } catch (e) {}
+      this.focusCatalogSearch();
+    },
     openVariantMatrix(product) {
+      // Leave the search box so Esc / a scan reach the grid, not the cart.
+      try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}
       this.matrixProductId = product.id;
       this.matrixOpen = true;
     },

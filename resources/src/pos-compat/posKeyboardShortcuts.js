@@ -255,7 +255,11 @@ export default {
       // because cashiers expect them to work globally.
       const fromInput = isTypingTarget(e.target);
       const isFunctionKey = /^F[0-9]{1,2}$/.test(e.key) || e.key === "Escape";
-      if (fromInput && !isFunctionKey) return;
+      // The scan box keeps focus between scans, so Ctrl+↑/↓/Delete (last cart
+      // line) also work from it while it is empty — nothing to edit there.
+      const fromEmptyScanBox = fromInput && e.ctrlKey && !e.target.value
+        && e.target.classList && e.target.classList.contains("pos-shell-search-input");
+      if (fromInput && !isFunctionKey && !fromEmptyScanBox) return;
       // Esc inside a field belongs to the field (the scan box clears itself);
       // it used to open "clear the whole cart" instead.
       if (fromInput && e.key === "Escape") return;
