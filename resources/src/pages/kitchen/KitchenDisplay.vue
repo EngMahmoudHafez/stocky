@@ -624,7 +624,7 @@ onBeforeUnmount(() => {
 .qty {
   min-width: 46px;
   font-weight: 700;
-  color: #6d28d9;
+  color: #214d35;
 }
 .ticket-actions {
   display: flex;

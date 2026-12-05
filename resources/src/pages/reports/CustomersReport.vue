@@ -123,7 +123,7 @@ const kpiTiles = computed(() => {
   const n = k => Number(summary.value[k]) || 0;
   return [
     { key: 'customers', label: t('Customers'), value: `${fmt(n('active'))} / ${fmt(n('customers'))}`, icon: TeamOutlined, color: '#1677ff', tint: 'rgba(22, 119, 255, 0.12)' },
-    { key: 'amount', label: t('Amount'), value: money(n('amount')), icon: DollarOutlined, color: '#6d28d9', tint: 'rgba(109, 40, 217, 0.12)' },
+    { key: 'amount', label: t('Amount'), value: money(n('amount')), icon: DollarOutlined, color: '#214d35', tint: 'rgba(33, 77, 53, 0.12)' },
     { key: 'paid', label: t('Paid'), value: money(n('paid')), icon: CheckCircleOutlined, color: '#22c55e', tint: 'rgba(34, 197, 94, 0.12)' },
     { key: 'due', label: t('Total_Sale_Due'), value: money(n('due')), icon: ExclamationCircleOutlined, color: '#f43f5e', tint: 'rgba(244, 63, 94, 0.12)' },
   ];

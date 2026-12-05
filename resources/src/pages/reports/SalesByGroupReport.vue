@@ -157,7 +157,7 @@ const kpiTiles = computed(() => {
   const s = summary.value;
   const n = k => Number(s[k]) || 0;
   return [
-    { key: 'total', label: t('TotalSales'), value: money(n('total_sales')), icon: DollarOutlined, color: '#6d28d9', tint: 'rgba(109, 40, 217, 0.12)' },
+    { key: 'total', label: t('TotalSales'), value: money(n('total_sales')), icon: DollarOutlined, color: '#214d35', tint: 'rgba(33, 77, 53, 0.12)' },
     { key: 'items', label: tf('Items_Sold', 'Items sold'), value: n('items_sold'), icon: ShoppingOutlined, color: '#1677ff', tint: 'rgba(22, 119, 255, 0.12)' },
     {
       key: 'active',
@@ -276,7 +276,7 @@ onMounted(crud.fetchRows);
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: #6d28d9;
+  background: #214d35;
 }
 @media (max-width: 575px) {
   .kpi-value { font-size: 16px; }

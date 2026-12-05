@@ -20,7 +20,7 @@
               type="dashboard"
               :size="118"
               :percent="redemptionRate"
-              stroke-color="#6d28d9"
+              stroke-color="#214d35"
             />
             <a-typography-text type="secondary" class="pulse-ring-label">
               {{ tf('Redemption_Rate', 'Redemption rate') }}
@@ -141,7 +141,7 @@ const pulseCells = computed(() => {
     { key: 'earned', label: t('Points_Earned'), value: fmt(earned), color: '#10b981' },
     { key: 'redeemed', label: t('Points_Redeemed'), value: fmt(redeemed), color: '#f59e0b' },
     { key: 'net', label: tf('Net_This_Period', 'Net this period'), value: `${net >= 0 ? '+' : ''}${fmt(net)}`, color: net >= 0 ? '#10b981' : '#f43f5e' },
-    { key: 'balance', label: tf('Outstanding_Balance', 'Outstanding balance'), value: fmt(totals.value.balance_total), color: '#6d28d9' },
+    { key: 'balance', label: tf('Outstanding_Balance', 'Outstanding balance'), value: fmt(totals.value.balance_total), color: '#214d35' },
   ];
 });
 

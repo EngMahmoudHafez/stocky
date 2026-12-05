@@ -366,7 +366,7 @@ onMounted(async () => {
   transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
 }
 .vcard:hover {
-  border-color: rgba(109, 40, 217, 0.55);
+  border-color: rgba(33, 77, 53, 0.55);
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.09);
   transform: translateY(-2px);
 }
@@ -521,7 +521,7 @@ onMounted(async () => {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .cell-v:hover .cell-name {
-  color: #6d28d9;
+  color: #214d35;
 }
 
 @media (max-width: 767px) {

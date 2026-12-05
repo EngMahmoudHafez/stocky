@@ -274,7 +274,7 @@ const { money, date, dateTime } = useFormat();
 const id = computed(() => route.params.id);
 const canEdit = computed(() => auth.can('hms_patients_edit'));
 const simpleEmptyImage = Empty.PRESENTED_IMAGE_SIMPLE;
-const badge = { backgroundColor: '#6d28d9' };
+const badge = { backgroundColor: '#214d35' };
 
 const patient = ref(null);
 const timeline = ref({});
@@ -387,8 +387,8 @@ onMounted(load);
 }
 .id-avatar {
   flex: none;
-  background: rgba(109, 40, 217, 0.15);
-  color: #6d28d9;
+  background: rgba(33, 77, 53, 0.15);
+  color: #214d35;
   font-size: 20px;
 }
 .id-mrn {

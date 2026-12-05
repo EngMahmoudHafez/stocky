@@ -32,6 +32,34 @@ const LIGHT_TOKENS = {
   boxShadowTertiary: '0 1px 2px rgba(23, 23, 26, 0.04), 0 2px 8px -2px rgba(23, 23, 26, 0.06)',
 };
 
+// Ant builds the light primary shades (selected menu item, tag, alert and
+// button-hover backgrounds) by only raising brightness 5% a step, so a dark
+// primary like the brand green #214d35 gives muddy grey tints. Mix with the
+// page surface instead, the way the brand palette is meant to look.
+function mixHex(a, b, t) {
+  const p = (h) => {
+    const x = String(h || '').replace('#', '');
+    const f = x.length === 3 ? x.split('').map((c) => c + c).join('') : x;
+    return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16));
+  };
+  const ca = p(a);
+  const cb = p(b);
+  if (ca.some(Number.isNaN) || cb.some(Number.isNaN)) return null;
+  return '#' + ca.map((v, i) => Math.round(v + (cb[i] - v) * t).toString(16).padStart(2, '0')).join('');
+}
+function primaryShades(primary, dark) {
+  const surface = dark ? '#141414' : '#ffffff';
+  const shades = {
+    colorPrimaryBg: mixHex(primary, surface, dark ? 0.82 : 0.9),
+    colorPrimaryBgHover: mixHex(primary, surface, dark ? 0.75 : 0.84),
+    colorPrimaryBorder: mixHex(primary, surface, dark ? 0.6 : 0.72),
+    colorPrimaryBorderHover: mixHex(primary, surface, dark ? 0.45 : 0.55),
+    colorPrimaryHover: mixHex(primary, '#ffffff', dark ? 0.25 : 0.15),
+    colorPrimaryActive: mixHex(primary, '#000000', 0.18),
+  };
+  return Object.values(shades).every(Boolean) ? shades : {};
+}
+
 // Ant's own dark algorithm drives every component; no custom dark CSS needed.
 // Only colour, radius and shadow change here: control heights and font sizes
 // stay Ant's defaults because POS (also mounted by this provider) is tuned to
@@ -41,6 +69,7 @@ const theme = computed(() => ({
   token: {
     // Driven by the customizer (persisted in the ui store); defaults to brand.
     colorPrimary: ui.primaryColor,
+    ...primaryShades(ui.primaryColor, ui.dark),
     borderRadius: 10,
     borderRadiusLG: 14,
     borderRadiusSM: 8,

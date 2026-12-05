@@ -181,8 +181,8 @@ watch(
 }
 .rail-item:hover,
 .rail-item.active {
-  background: color-mix(in srgb, var(--admin-primary, #6d28d9) 10%, transparent);
-  color: var(--admin-primary, #6d28d9);
+  background: color-mix(in srgb, var(--admin-primary, #214d35) 10%, transparent);
+  color: var(--admin-primary, #214d35);
 }
 .rail.dark .rail-item:hover,
 .rail.dark .rail-item.active {
@@ -224,19 +224,19 @@ watch(
   text-overflow: ellipsis;
 }
 .panel-link:hover {
-  background: color-mix(in srgb, var(--admin-primary, #6d28d9) 8%, transparent);
+  background: color-mix(in srgb, var(--admin-primary, #214d35) 8%, transparent);
 }
 .panel.dark .panel-link:hover {
   background: rgba(255, 255, 255, 0.08);
   color: #fff;
 }
 .panel-link.active {
-  background: color-mix(in srgb, var(--admin-primary, #6d28d9) 14%, transparent);
-  color: var(--admin-primary, #6d28d9);
+  background: color-mix(in srgb, var(--admin-primary, #214d35) 14%, transparent);
+  color: var(--admin-primary, #214d35);
   font-weight: 600;
 }
 .panel.dark .panel-link.active {
-  background: color-mix(in srgb, var(--admin-primary, #6d28d9) 28%, transparent);
+  background: color-mix(in srgb, var(--admin-primary, #214d35) 28%, transparent);
   color: #fff;
 }
 </style>

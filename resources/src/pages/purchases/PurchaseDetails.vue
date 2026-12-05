@@ -298,7 +298,7 @@ onMounted(async () => {
 }
 .inv-ref-badge {
   display: inline-block;
-  background: #6d28d9;
+  background: #214d35;
   color: #fff;
   font-weight: 600;
   padding: 4px 14px;

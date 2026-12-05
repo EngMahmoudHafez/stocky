@@ -299,6 +299,6 @@ onMounted(fetchCatalog);
 
 <style scoped>
 :deep(.row-selected) td {
-  background: rgba(109, 40, 217, 0.08) !important;
+  background: rgba(33, 77, 53, 0.08) !important;
 }
 </style>

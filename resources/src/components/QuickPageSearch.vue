@@ -248,7 +248,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKeydown));
 .qs-kbd { font-size: 11px; color: #8c8c8c; border: 1px solid #e5e5e5; border-radius: 4px; padding: 1px 6px; }
 .qs-list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; flex: 1; }
 .qs-item { display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; border-radius: 8px; cursor: pointer; min-height: 44px; justify-content: center; }
-.qs-item--active { background: rgba(109, 40, 217, 0.08); outline: 2px solid rgba(109, 40, 217, 0.35); outline-offset: -2px; }
+.qs-item--active { background: rgba(33, 77, 53, 0.08); outline: 2px solid rgba(33, 77, 53, 0.35); outline-offset: -2px; }
 .qs-item-label { font-weight: 500; color: #1f1f1f; }
 .qs-item-trail { font-size: 12px; color: #595959; }
 .qs-empty { padding: 28px 16px; text-align: center; color: #595959; }

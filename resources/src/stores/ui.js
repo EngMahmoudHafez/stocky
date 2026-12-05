@@ -7,7 +7,16 @@ const COLOR_KEY = 'next_primary_color';
 const RTL_KEY = 'next_rtl';
 const SIDEBAR_KEY = 'next_sidebar_compact';
 const LAYOUT_KEY = 'next_sidebar_layout';
-const DEFAULT_COLOR = '#6d28d9';
+// Brand green from the logo (store_settings.primary_color); gold #ae8d53 is
+// offered next to it in the customizer.
+const DEFAULT_COLOR = '#214d35';
+// The pre-brand default. Saved only because the customizer persisted whatever
+// was active, so treat it as "never chosen" and move those users to the brand.
+const OLD_DEFAULT_COLOR = '#6d28d9';
+function initialPrimaryColor() {
+    const c = stored(COLOR_KEY, null);
+    return !c || c.toLowerCase() === OLD_DEFAULT_COLOR ? DEFAULT_COLOR : c;
+}
 const SIDEBAR_LAYOUTS = ['default', 'large', 'flat', 'dark'];
 
 function stored(key, fallback) {
@@ -50,7 +59,7 @@ export const useUiStore = defineStore('ui', {
         // rest of the app keeps reading (App.vue theme algorithm, topbar, …).
         themeMode: initialThemeMode(),
         dark: modeIsDark(initialThemeMode()),
-        primaryColor: stored(COLOR_KEY, DEFAULT_COLOR),
+        primaryColor: initialPrimaryColor(),
         // Null → follow the locale's natural direction; '1'/'0' → manual override.
         rtl: stored(RTL_KEY, null),
         // Which sidebar to render: 'default' (Ant inline accordion) or 'large'

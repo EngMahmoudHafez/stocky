@@ -318,8 +318,8 @@ onMounted(async () => {
 }
 .row-avatar {
   flex: none;
-  background: rgba(109, 40, 217, 0.15);
-  color: #6d28d9;
+  background: rgba(33, 77, 53, 0.15);
+  color: #214d35;
   font-size: 12.5px;
 }
 .row-id {

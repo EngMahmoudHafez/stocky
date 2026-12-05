@@ -201,7 +201,7 @@ const kpiTiles = computed(() => {
   const s = crud.payload.value?.stats || {};
   const n = k => Number(s[k]) || 0;
   return [
-    { label: t('Payments'), value: n('count'), icon: WalletOutlined, color: '#6d28d9', tint: 'rgba(109, 40, 217, 0.12)' },
+    { label: t('Payments'), value: n('count'), icon: WalletOutlined, color: '#214d35', tint: 'rgba(33, 77, 53, 0.12)' },
     { label: t('Amount'), value: money(n('total')), icon: DollarOutlined, color: '#10b981', tint: 'rgba(16, 185, 129, 0.12)' },
     { label: tf('Avg_Payment', 'Avg payment'), value: money(n('average')), icon: BarChartOutlined, color: '#1677ff', tint: 'rgba(22, 119, 255, 0.12)' },
     { label: t('ModePaiement'), value: s.top_method || '—', icon: CreditCardOutlined, color: '#f59e0b', tint: 'rgba(245, 158, 11, 0.14)' },

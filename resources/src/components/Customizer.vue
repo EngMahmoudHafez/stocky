@@ -186,8 +186,8 @@ onMounted(async () => {
   } catch (e) { /* fall back to SUPPORTED_LOCALES */ }
 });
 
-// Legacy palette + the brand colour first.
-const PRESETS = ['#6d28d9', '#2f47c2', '#0f9d58', '#e91e63', '#ff9800', '#f44336', '#00bcd4', '#212121'];
+// Brand green + gold first (the logo colours), then the legacy palette.
+const PRESETS = ['#214d35', '#ae8d53', '#6d28d9', '#2f47c2', '#0f9d58', '#e91e63', '#ff9800', '#f44336', '#00bcd4', '#212121'];
 
 // The sidebar layouts, like legacy's Sidebar picker.
 const SIDEBAR_LAYOUTS = [
@@ -215,7 +215,7 @@ function sameColor(c) {
   height: 44px;
   border: none;
   border-radius: 50%;
-  background: #6d28d9;
+  background: #214d35;
   color: #fff;
   font-size: 18px;
   cursor: pointer;
@@ -254,7 +254,7 @@ function sameColor(c) {
   font-size: 12px;
 }
 .cz-layout.active {
-  border-color: #6d28d9;
+  border-color: #214d35;
 }
 .cz-layout-preview {
   width: 100%;
@@ -265,12 +265,12 @@ function sameColor(c) {
   background: rgba(128, 128, 128, 0.08);
 }
 .cz-rail {
-  background: #6d28d9;
+  background: #214d35;
   opacity: 0.85;
 }
 .cz-panel {
   width: 26%;
-  background: rgba(109, 40, 217, 0.3);
+  background: rgba(33, 77, 53, 0.3);
 }
 .cz-body {
   flex: 1;
@@ -292,7 +292,7 @@ function sameColor(c) {
 /* Flat: a sidebar column drawn as grouped header/line marks. */
 .cz-flatcol {
   width: 40%;
-  background: rgba(109, 40, 217, 0.14);
+  background: rgba(33, 77, 53, 0.14);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -303,14 +303,14 @@ function sameColor(c) {
   height: 3px;
   width: 40%;
   border-radius: 2px;
-  background: #6d28d9;
+  background: #214d35;
   opacity: 0.9;
 }
 .cz-flatcol .cz-ln {
   height: 3px;
   width: 80%;
   border-radius: 2px;
-  background: rgba(109, 40, 217, 0.5);
+  background: rgba(33, 77, 53, 0.5);
   margin-left: 6px;
 }
 .cz-lang {

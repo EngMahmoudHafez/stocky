@@ -289,7 +289,7 @@ const hourlyOptions = computed(() => {
     chart: { toolbar: { show: false }, animations: { enabled: true, speed: 300 }, fontFamily: 'inherit', background: 'transparent' },
     plotOptions: { bar: { columnWidth: '55%', borderRadius: 6 } },
     dataLabels: { enabled: false },
-    colors: ['#6d28d9'],
+    colors: ['#214d35'],
     xaxis: {
       categories: Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}h`),
       labels: { style: { colors: labelColor, fontSize: '11px' } },
@@ -471,5 +471,5 @@ onBeforeUnmount(() => {
   30% { transform: scale(1.03); }
   100% { transform: scale(1); }
 }
-:deep(.row-new) td { background: rgba(109, 40, 217, 0.08) !important; }
+:deep(.row-new) td { background: rgba(33, 77, 53, 0.08) !important; }
 </style>

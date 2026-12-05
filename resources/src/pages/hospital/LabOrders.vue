@@ -44,7 +44,7 @@
         </template>
         <template v-else-if="column.key === 'ordered_at'">{{ dateTime(record.ordered_at) }}</template>
         <template v-else-if="column.key === 'tests'">
-          <a-badge :count="record.test_count" :number-style="{ backgroundColor: '#6d28d9' }" />
+          <a-badge :count="record.test_count" :number-style="{ backgroundColor: '#214d35' }" />
           <a-tag v-if="record.abnormal_count" color="error" class="abn">
             {{ record.abnormal_count }} abnormal
           </a-tag>
@@ -409,7 +409,7 @@ onMounted(async () => {
   font-weight: 500;
 }
 .link-cell:hover .cell-name {
-  color: #6d28d9;
+  color: #214d35;
 }
 .cell-mrn {
   font-size: 11.5px;
@@ -423,7 +423,7 @@ onMounted(async () => {
   margin-bottom: 16px;
   padding: 8px 12px;
   border-radius: 9px;
-  background: rgba(109, 40, 217, 0.09);
+  background: rgba(33, 77, 53, 0.09);
   font-size: 13px;
 }
 .res {

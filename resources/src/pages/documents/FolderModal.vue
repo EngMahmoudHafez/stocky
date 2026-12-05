@@ -61,7 +61,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['close', 'saved']);
 
-const COLORS = ['#6d28d9', '#2563eb', '#0891b2', '#16a34a', '#ca8a04', '#ea580c', '#dc2626', '#db2777'];
+const COLORS = ['#214d35', '#2563eb', '#0891b2', '#16a34a', '#ca8a04', '#ea580c', '#dc2626', '#db2777'];
 
 const formRef = ref();
 const saving = ref(false);
@@ -152,6 +152,6 @@ async function submit() {
 }
 .swatch.active {
   border-color: #fff;
-  box-shadow: 0 0 0 2px rgba(109, 40, 217, 0.9);
+  box-shadow: 0 0 0 2px rgba(33, 77, 53, 0.9);
 }
 </style>

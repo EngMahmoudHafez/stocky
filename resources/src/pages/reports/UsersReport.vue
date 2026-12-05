@@ -255,6 +255,6 @@ onMounted(crud.fetchRows);
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: #6d28d9;
+  background: #214d35;
 }
 </style>

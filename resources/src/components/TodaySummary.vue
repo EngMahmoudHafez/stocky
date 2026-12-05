@@ -179,7 +179,7 @@
       <!-- ============ Pulse tiles ============ -->
       <div class="ts-tiles">
         <div class="ts-tile">
-          <span class="ts-tile-icon" style="background: rgba(109, 40, 217, 0.1); color: #6d28d9"><UserAddOutlined /></span>
+          <span class="ts-tile-icon" style="background: rgba(33, 77, 53, 0.1); color: #214d35"><UserAddOutlined /></span>
           <div>
             <div class="ts-tile-value">{{ tiles.new_customers || 0 }}</div>
             <div class="ts-tile-label">{{ $t('New_Customers') }}</div>
@@ -274,7 +274,7 @@ watch(() => props.open, v => { if (v && !loaded.value) load(); });
 </script>
 
 <style scoped>
-/* Palette: iris #6d28d9 (sales) · sky #1677ff (purchases) · teal #13c2c2
+/* Palette: iris #214d35 (sales) · sky #1677ff (purchases) · teal #13c2c2
    (stock) · emerald #10b981 (in/profit) · rose #f43f5e (out) · mist #f7f7f9. */
 
 .ts-head {
@@ -288,7 +288,7 @@ watch(() => props.open, v => { if (v && !loaded.value) load(); });
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #6d28d9;
+  color: #214d35;
 }
 .ts-title {
   font-size: 20px;
@@ -317,8 +317,8 @@ watch(() => props.open, v => { if (v && !loaded.value) load(); });
 
 /* ---------------- Hero ---------------- */
 .ts-hero {
-  background: linear-gradient(135deg, rgba(109, 40, 217, 0.09), rgba(109, 40, 217, 0.02) 65%);
-  border: 1px solid rgba(109, 40, 217, 0.18);
+  background: linear-gradient(135deg, rgba(33, 77, 53, 0.09), rgba(33, 77, 53, 0.02) 65%);
+  border: 1px solid rgba(33, 77, 53, 0.18);
   border-radius: 14px;
   padding: 16px 18px;
   margin-bottom: 14px;
@@ -350,8 +350,8 @@ watch(() => props.open, v => { if (v && !loaded.value) load(); });
   padding: 3px 10px;
   border-radius: 999px;
   background: #fff;
-  border: 1px solid rgba(109, 40, 217, 0.25);
-  color: #6d28d9;
+  border: 1px solid rgba(33, 77, 53, 0.25);
+  color: #214d35;
   white-space: nowrap;
 }
 .ts-flow { margin-top: 14px; }
@@ -414,7 +414,7 @@ watch(() => props.open, v => { if (v && !loaded.value) load(); });
   inset: 0 auto 0 0;
   width: 3px;
 }
-.ts-ledger--sales::before { background: #6d28d9; }
+.ts-ledger--sales::before { background: #214d35; }
 .ts-ledger--purchases::before { background: #1677ff; }
 .ts-ledger--profit::before { background: #10b981; }
 .ts-ledger--payments::before { background: #f59e0b; }

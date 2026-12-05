@@ -260,8 +260,8 @@ onMounted(load);
   background: rgba(22, 163, 74, 0.12);
 }
 .kpi-ic--run {
-  color: #6d28d9;
-  background: rgba(109, 40, 217, 0.12);
+  color: #214d35;
+  background: rgba(33, 77, 53, 0.12);
 }
 .kpi-ic--bad {
   color: #dc2626;

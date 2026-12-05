@@ -150,7 +150,7 @@
               </a-tooltip>
               <a-tooltip v-if="auth.can('products_edit') && fitmentEnabled" :title="tf('Vehicle_Fitment', 'Vehicle Fitment')">
                 <a-button type="text" size="small" @click="openFitment(p)">
-                  <template #icon><CarOutlined style="color: #6d28d9" /></template>
+                  <template #icon><CarOutlined style="color: #214d35" /></template>
                 </a-button>
               </a-tooltip>
               <a-tooltip v-if="auth.can('products_delete')" :title="$t('Del')">
@@ -229,7 +229,7 @@
             </a-tooltip>
             <a-tooltip v-if="auth.can('products_edit') && fitmentEnabled" :title="tf('Vehicle_Fitment', 'Vehicle Fitment')">
               <a-button type="text" size="small" @click="openFitment(record)">
-                <template #icon><CarOutlined style="color: #6d28d9" /></template>
+                <template #icon><CarOutlined style="color: #214d35" /></template>
               </a-button>
             </a-tooltip>
             <a-tooltip v-if="auth.can('products_delete')" :title="$t('Del')">
@@ -501,7 +501,7 @@ function duplicate(record) {
   transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
 }
 .pcard:hover {
-  border-color: rgba(109, 40, 217, 0.55);
+  border-color: rgba(33, 77, 53, 0.55);
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.09);
   transform: translateY(-2px);
 }

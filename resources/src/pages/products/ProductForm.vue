@@ -1634,7 +1634,7 @@ onMounted(async () => {
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .wh-tile:hover {
-  border-color: rgba(109, 40, 217, 0.5);
+  border-color: rgba(33, 77, 53, 0.5);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
 }
 .wh-head {
@@ -1647,8 +1647,8 @@ onMounted(async () => {
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  background: rgba(109, 40, 217, 0.12);
-  color: #6d28d9;
+  background: rgba(33, 77, 53, 0.12);
+  color: #214d35;
   display: flex;
   align-items: center;
   justify-content: center;

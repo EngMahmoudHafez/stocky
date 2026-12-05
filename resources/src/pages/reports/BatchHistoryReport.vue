@@ -56,7 +56,7 @@
                 <span v-else class="muted">—</span>
               </a-descriptions-item>
               <a-descriptions-item :label="tf('Current_Quantity', 'Current Qty')">
-                <strong style="font-size: 18px; color: #6d28d9">{{ num(batch.qty) }}</strong>
+                <strong style="font-size: 18px; color: #214d35">{{ num(batch.qty) }}</strong>
               </a-descriptions-item>
             </a-descriptions>
             <div v-if="batch.notes" class="muted">{{ batch.notes }}</div>
@@ -325,8 +325,8 @@ onMounted(load);
 .recon {
   margin-top: 16px;
   padding: 16px;
-  background: rgba(109, 40, 217, 0.04);
-  border: 1px solid rgba(109, 40, 217, 0.15);
+  background: rgba(33, 77, 53, 0.04);
+  border: 1px solid rgba(33, 77, 53, 0.15);
   border-radius: 8px;
 }
 .recon-title {

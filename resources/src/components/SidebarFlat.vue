@@ -173,11 +173,11 @@ function isActive(entry) {
 /* Primary tints follow the customizer colour (--admin-primary is set by
    AdminLayout; the fallback is the default brand purple). */
 .flat-item:hover {
-  background: color-mix(in srgb, var(--admin-primary, #6d28d9) 8%, transparent);
+  background: color-mix(in srgb, var(--admin-primary, #214d35) 8%, transparent);
 }
 .flat-item.active {
-  background: color-mix(in srgb, var(--admin-primary, #6d28d9) 13%, transparent);
-  color: var(--admin-primary, #6d28d9);
+  background: color-mix(in srgb, var(--admin-primary, #214d35) 13%, transparent);
+  color: var(--admin-primary, #214d35);
   font-weight: 600;
 }
 
@@ -190,7 +190,7 @@ function isActive(entry) {
   color: #fff;
 }
 .flat.dark .flat-item.active {
-  background: color-mix(in srgb, var(--admin-primary, #6d28d9) 30%, transparent);
+  background: color-mix(in srgb, var(--admin-primary, #214d35) 30%, transparent);
   color: #fff;
 }
 </style>

@@ -260,7 +260,7 @@ onMounted(async () => {
   color: rgba(128, 128, 128, 0.7);
 }
 .link {
-  color: #6d28d9;
+  color: #214d35;
   cursor: pointer;
 }
 .toolbar {

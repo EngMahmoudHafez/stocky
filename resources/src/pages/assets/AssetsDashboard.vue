@@ -268,7 +268,7 @@ onMounted(load);
   transition: border-color 0.15s ease, transform 0.12s ease;
 }
 .kpi:hover {
-  border-color: rgba(109, 40, 217, 0.5);
+  border-color: rgba(33, 77, 53, 0.5);
   transform: translateY(-1px);
 }
 .kpi--static,
@@ -288,8 +288,8 @@ onMounted(load);
   font-size: 18px;
 }
 .kpi-ic--brand {
-  color: #6d28d9;
-  background: rgba(109, 40, 217, 0.12);
+  color: #214d35;
+  background: rgba(33, 77, 53, 0.12);
 }
 .kpi-ic--cost {
   color: #4f46e5;
@@ -343,7 +343,7 @@ onMounted(load);
   background: rgba(128, 128, 128, 0.06);
 }
 .link {
-  color: #6d28d9;
+  color: #214d35;
   cursor: pointer;
   font-size: 12.5px;
 }
@@ -388,7 +388,7 @@ onMounted(load);
 .bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #6d28d9, #a855f7);
+  background: linear-gradient(90deg, #214d35, #a855f7);
 }
 .bar-sub {
   font-size: 11.5px;

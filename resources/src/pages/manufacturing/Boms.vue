@@ -60,7 +60,7 @@
           <a-space :size="0">
             <a-tooltip title="Explode">
               <a-button type="text" size="small" @click="openExplode(record)">
-                <template #icon><PartitionOutlined style="color: #6d28d9" /></template>
+                <template #icon><PartitionOutlined style="color: #214d35" /></template>
               </a-button>
             </a-tooltip>
             <a-tooltip title="New version">
@@ -234,7 +234,7 @@ onMounted(crud.fetchRows);
   margin-inline-start: 4px;
 }
 .link {
-  color: #6d28d9;
+  color: #214d35;
   cursor: pointer;
   font-weight: 500;
 }

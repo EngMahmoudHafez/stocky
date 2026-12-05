@@ -387,8 +387,8 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFulls
   transition: background 0.2s ease, color 0.2s ease, transform 0.1s ease;
 }
 .icon-btn:hover {
-  background: color-mix(in srgb, var(--admin-primary, #6d28d9) 8%, transparent) !important;
-  color: var(--admin-primary, #6d28d9) !important;
+  background: color-mix(in srgb, var(--admin-primary, #214d35) 8%, transparent) !important;
+  color: var(--admin-primary, #214d35) !important;
 }
 .icon-btn:active {
   transform: scale(0.92);
@@ -427,11 +427,11 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFulls
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 .search-pill:hover {
-  border-color: color-mix(in srgb, var(--admin-primary, #6d28d9) 45%, transparent);
+  border-color: color-mix(in srgb, var(--admin-primary, #214d35) 45%, transparent);
   background: var(--admin-surface, #fff);
 }
 .search-pill:focus-visible {
-  outline: 2px solid var(--admin-primary, #6d28d9);
+  outline: 2px solid var(--admin-primary, #214d35);
   outline-offset: 2px;
 }
 .search-pill-ic {
@@ -492,7 +492,7 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFulls
   background: rgba(0, 0, 0, 0.045) !important;
 }
 .user-avatar {
-  border: 2px solid color-mix(in srgb, var(--admin-primary, #6d28d9) 35%, transparent);
+  border: 2px solid color-mix(in srgb, var(--admin-primary, #214d35) 35%, transparent);
 }
 .user-name {
   font-weight: 500;
@@ -706,8 +706,8 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFulls
   line-height: 1;
   padding: 4px 8px;
   border-radius: 999px;
-  color: var(--admin-primary, #6d28d9);
-  background: color-mix(in srgb, var(--admin-primary, #6d28d9) 10%, transparent);
+  color: var(--admin-primary, #214d35);
+  background: color-mix(in srgb, var(--admin-primary, #214d35) 10%, transparent);
 }
 .notif-list {
   max-height: 320px;
@@ -814,11 +814,11 @@ onBeforeUnmount(() => document.removeEventListener('fullscreenchange', syncFulls
   cursor: pointer;
   font-size: 13px;
   font-weight: 500;
-  color: var(--admin-primary, #6d28d9);
+  color: var(--admin-primary, #214d35);
   transition: background 0.15s ease;
 }
 .notif-foot:hover {
-  background: color-mix(in srgb, var(--admin-primary, #6d28d9) 7%, transparent);
+  background: color-mix(in srgb, var(--admin-primary, #214d35) 7%, transparent);
 }
 
 /* Panel teleports to <body>, so darkness comes from the ui store. */

@@ -254,7 +254,7 @@ onMounted(async () => {
 
 <style scoped>
 .link {
-  color: #6d28d9;
+  color: #214d35;
   cursor: pointer;
 }
 .plate {

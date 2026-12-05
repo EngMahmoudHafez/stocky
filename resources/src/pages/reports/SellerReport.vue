@@ -203,7 +203,7 @@ const kpiTiles = computed(() => {
   return [
     { label: tf('Sellers', 'Sellers'), value: crud.total.value, icon: TeamOutlined, color: '#1677ff', tint: 'rgba(22, 119, 255, 0.12)' },
     { label: t('TotalSales'), value: money(total), icon: DollarOutlined, color: '#10b981', tint: 'rgba(16, 185, 129, 0.12)' },
-    { label: tf('AvgPerSeller', 'Avg per seller'), value: money(rows.length ? total / rows.length : 0), icon: BarChartOutlined, color: '#6d28d9', tint: 'rgba(109, 40, 217, 0.12)' },
+    { label: tf('AvgPerSeller', 'Avg per seller'), value: money(rows.length ? total / rows.length : 0), icon: BarChartOutlined, color: '#214d35', tint: 'rgba(33, 77, 53, 0.12)' },
     { label: tf('TopSeller', 'Top seller'), value: top?.username || '—', icon: StarOutlined, color: '#f59e0b', tint: 'rgba(245, 158, 11, 0.14)' },
   ];
 });

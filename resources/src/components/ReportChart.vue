@@ -53,7 +53,7 @@ const hasData = computed(() => rows.value.length > 0);
 // than letting Vue patch around it (the dashboard hit this too).
 const renderKey = computed(() => `${props.type}-${rows.value.length}-${rows.value[0]?.[props.xKey] ?? ''}`);
 
-const PALETTE = ['#6d28d9', '#0ea5e9', '#10b981', '#f59e0b', '#f43f5e'];
+const PALETTE = ['#214d35', '#0ea5e9', '#10b981', '#f59e0b', '#f43f5e'];
 
 const series = computed(() =>
   props.fields.map(f => ({

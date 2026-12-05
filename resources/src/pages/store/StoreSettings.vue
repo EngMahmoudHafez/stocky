@@ -944,7 +944,7 @@ onMounted(fetch);
   border-radius: 8px;
 }
 .settings-tabs :deep(.ant-tabs-tab-active) {
-  background: rgba(109, 40, 217, 0.08);
+  background: rgba(33, 77, 53, 0.08);
 }
 .stab {
   display: inline-flex;

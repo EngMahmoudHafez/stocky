@@ -1017,10 +1017,10 @@ onBeforeUnmount(() => {
   outline: none;
 }
 .tpl-card:hover,
-.tpl-card:focus-visible { border-color: #6d28d9; }
+.tpl-card:focus-visible { border-color: #214d35; }
 .tpl-card.active {
-  border-color: #6d28d9;
-  box-shadow: 0 0 0 2px rgba(109, 40, 217, 0.18);
+  border-color: #214d35;
+  box-shadow: 0 0 0 2px rgba(33, 77, 53, 0.18);
 }
 /* The thumb is a miniature of the printed sticker, so it stays paper-white
    in both themes. */
@@ -1060,7 +1060,7 @@ onBeforeUnmount(() => {
   width: 22px;
   height: 6px;
   border-radius: 2px;
-  background: #6d28d9;
+  background: #214d35;
   opacity: 0.85;
 }
 .tpl-custom-icon { font-size: 22px; color: #94a3b8; }

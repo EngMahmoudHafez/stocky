@@ -577,7 +577,7 @@ onMounted(bootstrap);
 }
 .costing li.unit {
   border: none;
-  color: #6d28d9;
+  color: #214d35;
   font-weight: 600;
 }
 .tally {

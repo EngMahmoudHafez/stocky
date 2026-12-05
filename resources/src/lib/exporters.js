@@ -207,7 +207,7 @@ export async function exportPdf(title, columns, rows, { landscape = null, foot =
         // autoTable would otherwise fall back to helvetica per cell and lose the
         // Arabic glyphs, whatever font the doc itself is set to.
         styles: { fontSize: 8, font, halign: rtl ? 'right' : 'left' },
-        headStyles: { fillColor: [109, 40, 217], font, fontStyle: 'bold' }, // brand purple
+        headStyles: { fillColor: [33, 77, 53], font, fontStyle: 'bold' }, // brand green
         ...(foot ? {
             foot: [foot.map(v => String(v))],
             footStyles: { fillColor: [240, 240, 240], textColor: 20, fontStyle: 'bold', font },

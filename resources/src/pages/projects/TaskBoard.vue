@@ -241,7 +241,7 @@ onMounted(async () => {
   transition: border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
 }
 .card:hover {
-  border-color: rgba(109, 40, 217, 0.5);
+  border-color: rgba(33, 77, 53, 0.5);
   transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.07);
 }

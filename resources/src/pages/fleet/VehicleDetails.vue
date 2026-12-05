@@ -226,7 +226,7 @@ const { money, number, date, dateTime } = useFormat();
 const id = computed(() => route.params.id);
 const canEdit = computed(() => auth.can('fleet_vehicles_edit'));
 const simpleEmptyImage = Empty.PRESENTED_IMAGE_SIMPLE;
-const badgeStyle = { backgroundColor: '#6d28d9' };
+const badgeStyle = { backgroundColor: '#214d35' };
 
 const vehicle = ref(null);
 const loading = ref(false);

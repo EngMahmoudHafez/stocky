@@ -91,7 +91,7 @@
               {{ record.months_depreciated }} / {{ record.useful_life_months }} mo
               <a-progress
                 :percent="lifePct(record)" :show-info="false" size="small"
-                :stroke-color="lifePct(record) >= 100 ? '#dc2626' : '#6d28d9'"
+                :stroke-color="lifePct(record) >= 100 ? '#dc2626' : '#214d35'"
               />
             </span>
           </template>
@@ -272,7 +272,7 @@ onMounted(async () => {
   opacity: 0.55;
 }
 .link {
-  color: #6d28d9;
+  color: #214d35;
   cursor: pointer;
 }
 .down {
@@ -309,8 +309,8 @@ onMounted(async () => {
   border-radius: 14px;
 }
 .kpi--accent {
-  border-color: rgba(109, 40, 217, 0.45);
-  background: rgba(109, 40, 217, 0.05);
+  border-color: rgba(33, 77, 53, 0.45);
+  background: rgba(33, 77, 53, 0.05);
 }
 .kpi-label {
   font-size: 12.5px;

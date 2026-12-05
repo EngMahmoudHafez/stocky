@@ -722,7 +722,7 @@
             @click="openVehicleModal"
             :title="tf('SelectYourVehicle', 'Select Vehicle')"
             class="pos-shell-action-btn"
-            :style="{ height: '36px', padding: '0 12px', background: pos_vehicle ? 'rgba(109,40,217,0.08)' : 'transparent', color: pos_vehicle ? '#6d28d9' : '#1f1f2c', border: '1px solid ' + (pos_vehicle ? '#6d28d9' : '#e6e6ec'), borderRadius: '8px', fontSize: '13px', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', transition: 'all 120ms ease', maxWidth: '230px' }">
+            :style="{ height: '36px', padding: '0 12px', background: pos_vehicle ? 'rgba(33, 77, 53,0.08)' : 'transparent', color: pos_vehicle ? '#214d35' : '#1f1f2c', border: '1px solid ' + (pos_vehicle ? '#214d35' : '#e6e6ec'), borderRadius: '8px', fontSize: '13px', fontWeight: 500, display: 'inline-flex', alignItems: 'center', gap: '6px', cursor: 'pointer', transition: 'all 120ms ease', maxWidth: '230px' }">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width: 16px; height: 16px; flex-shrink: 0;">
               <path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11"/><path d="M4 16v-3a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3"/><circle cx="7.5" cy="16" r="1.5"/><circle cx="16.5" cy="16" r="1.5"/>
             </svg>
