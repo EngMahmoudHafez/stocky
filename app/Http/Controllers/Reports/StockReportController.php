@@ -2,61 +2,31 @@
 
 namespace App\Http\Controllers\Reports;
 
-use Illuminate\Support\Facades\Schema;
-use App\Models\Account;
+use App\Http\Controllers\BaseController;
 use App\Models\Adjustment;
 use App\Models\AdjustmentDetail;
-use App\Models\Attendance;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Client;
-use App\Models\Company;
-use App\Models\Deposit;
-use App\Models\Employee;
-use App\Models\Expense;
-use App\Models\PaymentMethod;
-use App\Models\PaymentOpeningBalance;
-use App\Models\PaymentPurchase;
-use App\Models\PaymentPurchaseReturns;
-use App\Models\PaymentSale;
-use App\Models\PaymentSaleReturns;
 use App\Models\Product;
 use App\Models\product_warehouse;
-use App\Models\ProductWarehouseLocation;
-use App\Models\WarehouseLocation;
+use App\Models\ProductBatch;
 use App\Models\ProductVariant;
-use App\Models\Provider;
-use App\Models\ProviderPaymentOpeningBalance;
-use App\Models\Purchase;
-use App\Models\PurchaseDetail;
-use App\Models\PurchaseReturn;
-use App\Models\PurchaseReturnDetails;
-use App\Models\Quotation;
-use App\Models\QuotationDetail;
-use App\Models\Role;
 use App\Models\Sale;
 use App\Models\SaleDetail;
-use App\Models\SaleReturn;
-use App\Models\SaleReturnDetails;
-use App\Models\ServiceJobPayment;
 use App\Models\Setting;
 use App\Models\Transfer;
 use App\Models\TransferDetail;
 use App\Models\Unit;
 use App\Models\User;
-use App\Models\ProductBatch;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
-use App\Models\Staff;
-use App\Http\Controllers\Reports\Concerns\SortsReportRows;
-use App\Traits\CalculatesCogsAndAverageCost;
 use App\utils\helpers;
-use ArPHP\I18N\Arabic;
 use Carbon\Carbon;
 use DB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Http\Controllers\BaseController;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Stock and inventory reports: stock report, negative stock, inventory valuation,
@@ -69,7 +39,7 @@ class StockReportController extends BaseController
 {
     // ----------------- stock Report -----------------------\\
 
-    public function stock_Report(request $request)
+    public function stock_Report(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'stock_report', Product::class);
@@ -149,14 +119,14 @@ class StockReportController extends BaseController
 
         // Health states: negative < 0, out = 0, low = under the product's own
         // stock_alert threshold, healthy = the rest.
-        $summaryRow = $healthBase()->selectRaw("
+        $summaryRow = $healthBase()->selectRaw('
             COUNT(*) as products,
             ROUND(COALESCE(SUM(pw.qty), 0), 2) as units,
             SUM(CASE WHEN COALESCE(pw.qty, 0) < 0 THEN 1 ELSE 0 END) as negative,
             SUM(CASE WHEN COALESCE(pw.qty, 0) = 0 THEN 1 ELSE 0 END) as out_of_stock,
             SUM(CASE WHEN COALESCE(pw.qty, 0) > 0 AND COALESCE(products.stock_alert, 0) > 0 AND COALESCE(pw.qty, 0) <= products.stock_alert THEN 1 ELSE 0 END) as low,
             SUM(CASE WHEN COALESCE(pw.qty, 0) > 0 AND (COALESCE(products.stock_alert, 0) = 0 OR COALESCE(pw.qty, 0) > products.stock_alert) THEN 1 ELSE 0 END) as healthy
-        ")->first();
+        ')->first();
         $summary = [
             'products' => (int) ($summaryRow->products ?? 0),
             'units' => (float) ($summaryRow->units ?? 0),
@@ -226,11 +196,12 @@ class StockReportController extends BaseController
 
         // Sort the built page by the computed `quantity` column when requested;
         // the value carries a unit suffix, so (float) reads the leading number.
-        if (!in_array($order, ['id', 'code', 'name', 'price', 'cost'], true)) {
+        if (! in_array($order, ['id', 'code', 'name', 'price', 'cost'], true)) {
             $asc = strtolower((string) $dir) !== 'desc';
             usort($data, function ($a, $b) use ($order, $asc) {
                 $av = (float) str_replace(',', '', (string) ($a[$order] ?? 0));
                 $bv = (float) str_replace(',', '', (string) ($b[$order] ?? 0));
+
                 return $asc ? $av <=> $bv : $bv <=> $av;
             });
         }
@@ -306,6 +277,7 @@ class StockReportController extends BaseController
             $q = (clone $rowsQuery)->getQuery();
             $q->columns = null;
             $q->orders = null;
+
             return $q;
         };
         $costExpr = 'COALESCE(product_variants.cost, products.cost)';
@@ -394,14 +366,14 @@ class StockReportController extends BaseController
 
         // warehouses
 
-         // get warehouses assigned to user
-         $user_auth = auth()->user();
-         if ($user_auth->is_all_warehouses) {
-             $warehouses = Warehouse::where('deleted_at', '=', null)->get(['id', 'name']);
-         } else {
-             $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)->pluck('warehouse_id')->toArray();
-             $warehouses = Warehouse::where('deleted_at', '=', null)->whereIn('id', $warehouses_id)->get(['id', 'name']);
-         }
+        // get warehouses assigned to user
+        $user_auth = auth()->user();
+        if ($user_auth->is_all_warehouses) {
+            $warehouses = Warehouse::where('deleted_at', '=', null)->get(['id', 'name']);
+        } else {
+            $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)->pluck('warehouse_id')->toArray();
+            $warehouses = Warehouse::where('deleted_at', '=', null)->whereIn('id', $warehouses_id)->get(['id', 'name']);
+        }
 
         $allWarehouseIds = $warehouses->pluck('id')->toArray();
         $warehouse_id = (int) ($request->warehouse_id ?? 0);
@@ -448,6 +420,7 @@ class StockReportController extends BaseController
                 })
                 ->whereIn('product_warehouse.warehouse_id', $selectedWarehouseIds);
             $applySearch($q);
+
             return $q;
         };
         $costExpr = 'COALESCE(product_variants.cost, products.cost)';
@@ -594,11 +567,12 @@ class StockReportController extends BaseController
         // Sort the built page by a computed column (stock_hand / inventory_value)
         // when the requested field is not a real `products` column. Values may be
         // newline-joined for variant products; (float) reads the leading number.
-        if (!in_array($order, ['id', 'code', 'name', 'price', 'cost'], true)) {
+        if (! in_array($order, ['id', 'code', 'name', 'price', 'cost'], true)) {
             $asc = strtolower($dir) === 'asc';
             usort($data, function ($a, $b) use ($order, $asc) {
                 $av = (float) str_replace(',', '', (string) ($a[$order] ?? 0));
                 $bv = (float) str_replace(',', '', (string) ($b[$order] ?? 0));
+
                 return $asc ? $av <=> $bv : $bv <=> $av;
             });
         }
@@ -722,8 +696,8 @@ class StockReportController extends BaseController
         $soldTotals = $soldQuery
             ->groupBy('sale_details.product_id', 'sale_details.product_variant_id', 'sales.warehouse_id')
             ->get()
-            ->keyBy(function($item) {
-                return $item->product_id . '_' . ($item->product_variant_id ?? 0) . '_' . $item->warehouse_id;
+            ->keyBy(function ($item) {
+                return $item->product_id.'_'.($item->product_variant_id ?? 0).'_'.$item->warehouse_id;
             });
 
         // Get most common sale_unit_id per product/variant/warehouse
@@ -747,10 +721,10 @@ class StockReportController extends BaseController
         $soldUnits = $soldUnitsQuery
             ->groupBy('sale_details.product_id', 'sale_details.product_variant_id', 'sales.warehouse_id', 'sale_details.sale_unit_id')
             ->get()
-            ->groupBy(function($item) {
-                return $item->product_id . '_' . ($item->product_variant_id ?? 0) . '_' . $item->warehouse_id;
+            ->groupBy(function ($item) {
+                return $item->product_id.'_'.($item->product_variant_id ?? 0).'_'.$item->warehouse_id;
             })
-            ->map(function($group) {
+            ->map(function ($group) {
                 return $group->sortByDesc('count')->first()->sale_unit_id;
             });
 
@@ -772,8 +746,8 @@ class StockReportController extends BaseController
         $transferredTotals = $transferredQuery
             ->groupBy('transfer_details.product_id', 'transfer_details.product_variant_id', 'transfers.from_warehouse_id')
             ->get()
-            ->keyBy(function($item) {
-                return $item->product_id . '_' . ($item->product_variant_id ?? 0) . '_' . $item->warehouse_id;
+            ->keyBy(function ($item) {
+                return $item->product_id.'_'.($item->product_variant_id ?? 0).'_'.$item->warehouse_id;
             });
 
         // Get most common purchase_unit_id per product/variant/warehouse
@@ -797,10 +771,10 @@ class StockReportController extends BaseController
         $transferredUnits = $transferredUnitsQuery
             ->groupBy('transfer_details.product_id', 'transfer_details.product_variant_id', 'transfers.from_warehouse_id', 'transfer_details.purchase_unit_id')
             ->get()
-            ->groupBy(function($item) {
-                return $item->product_id . '_' . ($item->product_variant_id ?? 0) . '_' . $item->warehouse_id;
+            ->groupBy(function ($item) {
+                return $item->product_id.'_'.($item->product_variant_id ?? 0).'_'.$item->warehouse_id;
             })
-            ->map(function($group) {
+            ->map(function ($group) {
                 return $group->sortByDesc('count')->first()->purchase_unit_id;
             });
 
@@ -822,8 +796,8 @@ class StockReportController extends BaseController
         $adjustedTotals = $adjustedQuery
             ->groupBy('adjustment_details.product_id', 'adjustment_details.product_variant_id', 'adjustments.warehouse_id')
             ->get()
-            ->keyBy(function($item) {
-                return $item->product_id . '_' . ($item->product_variant_id ?? 0) . '_' . $item->warehouse_id;
+            ->keyBy(function ($item) {
+                return $item->product_id.'_'.($item->product_variant_id ?? 0).'_'.$item->warehouse_id;
             });
 
         $data = [];
@@ -835,7 +809,7 @@ class StockReportController extends BaseController
 
                 foreach ($variants as $variant) {
                     $vid = (int) $variant->id;
-                    
+
                     // Get stock per warehouse
                     $warehouseStocks = $stockRows->where('product_id', $product->id)
                         ->where('product_variant_id', $vid)
@@ -843,17 +817,19 @@ class StockReportController extends BaseController
 
                     foreach ($warehouseStocks as $whId => $whStocks) {
                         $warehouse = $warehouses->firstWhere('id', $whId);
-                        if (!$warehouse) continue;
+                        if (! $warehouse) {
+                            continue;
+                        }
 
                         $currentQty = (float) $whStocks->sum('qty');
                         $costPrice = (float) $variant->cost;
                         $sellingPrice = (float) $variant->price;
-                        
+
                         $stockValueCost = $currentQty * $costPrice;
                         $stockValueSelling = $currentQty * $sellingPrice;
                         $potentialProfit = $stockValueSelling - $stockValueCost;
 
-                        $key = $product->id . '_' . $vid . '_' . $whId;
+                        $key = $product->id.'_'.$vid.'_'.$whId;
                         $soldTotal = $soldTotals->get($key);
                         $transferredTotal = $transferredTotals->get($key);
                         $totalSold = (float) ($soldTotal->total ?? 0);
@@ -897,17 +873,19 @@ class StockReportController extends BaseController
 
                 foreach ($warehouseStocks as $whId => $whStocks) {
                     $warehouse = $warehouses->firstWhere('id', $whId);
-                    if (!$warehouse) continue;
+                    if (! $warehouse) {
+                        continue;
+                    }
 
                     $currentQty = (float) $whStocks->sum('qty');
                     $costPrice = (float) $product->cost;
                     $sellingPrice = (float) $product->price;
-                    
+
                     $stockValueCost = $currentQty * $costPrice;
                     $stockValueSelling = $currentQty * $sellingPrice;
                     $potentialProfit = $stockValueSelling - $stockValueCost;
 
-                    $key = $product->id . '_0_' . $whId;
+                    $key = $product->id.'_0_'.$whId;
                     $soldTotal = $soldTotals->get($key);
                     $transferredTotal = $transferredTotals->get($key);
                     $totalSold = (float) ($soldTotal->total ?? 0);
@@ -949,11 +927,12 @@ class StockReportController extends BaseController
         // potential_profit, current_quantity, ...) when the requested field is
         // not one already handled by the SQL query above (sku/product_name map
         // to real columns; id/code/name/price/cost are real too).
-        if (!in_array($order, ['id', 'code', 'name', 'price', 'cost', 'sku', 'product_name'], true)) {
+        if (! in_array($order, ['id', 'code', 'name', 'price', 'cost', 'sku', 'product_name'], true)) {
             $asc = strtolower($dir) === 'asc';
             usort($data, function ($a, $b) use ($order, $asc) {
                 $av = (float) str_replace(',', '', (string) ($a[$order] ?? 0));
                 $bv = (float) str_replace(',', '', (string) ($b[$order] ?? 0));
+
                 return $asc ? $av <=> $bv : $bv <=> $av;
             });
         }
@@ -1120,7 +1099,7 @@ class StockReportController extends BaseController
             ->get();
 
         $data = $rows->map(function ($r) {
-            $last = $r->last_sale_dt ? \Carbon\Carbon::parse($r->last_sale_dt) : null;
+            $last = $r->last_sale_dt ? Carbon::parse($r->last_sale_dt) : null;
 
             return [
                 'id' => (int) $r->id,
@@ -1743,7 +1722,7 @@ class StockReportController extends BaseController
         $this->authorizeForUser($request->user('api'), 'Stock_Transfer_Report', Transfer::class);
 
         $start = Carbon::parse($request->from ?? now()->subDays(6))->startOfDay();
-        $end   = Carbon::parse($request->to ?? now())->endOfDay();
+        $end = Carbon::parse($request->to ?? now())->endOfDay();
 
         /**
          * ✅ Restrict by user's assigned warehouses + record_view
@@ -1752,7 +1731,7 @@ class StockReportController extends BaseController
          * - If request warehouse filters are not allowed => ignore them (set null)
          * - If record_view = false => only his own transfers (t.user_id = auth user)
          */
-        $user         = Auth::user();
+        $user = Auth::user();
         $view_records = $user->hasRecordView(); // ✅ apply this
         $is_all_warehouses = (bool) $user->is_all_warehouses;
 
@@ -1765,11 +1744,11 @@ class StockReportController extends BaseController
 
         // Filters
         $fromWarehouseId = $request->integer('from_warehouse_id') ?: null;
-        $toWarehouseId   = $request->integer('to_warehouse_id') ?: null;
-        $warehouseId     = $request->integer('warehouse_id') ?: null; // if set, “direction” applies
-        $direction       = in_array($request->direction, ['all', 'inbound', 'outbound'], true) ? $request->direction : 'all';
-        $statut          = $request->get('statut');
-        $search          = trim((string) $request->get('search', ''));
+        $toWarehouseId = $request->integer('to_warehouse_id') ?: null;
+        $warehouseId = $request->integer('warehouse_id') ?: null; // if set, “direction” applies
+        $direction = in_array($request->direction, ['all', 'inbound', 'outbound'], true) ? $request->direction : 'all';
+        $statut = $request->get('statut');
+        $search = trim((string) $request->get('search', ''));
 
         // ✅ Validate request filters against allowed warehouses (only when restricted)
         if (! $is_all_warehouses) {
@@ -1786,11 +1765,11 @@ class StockReportController extends BaseController
 
         // Table params
         $perPage = max(1, (int) ($request->get('limit', 10)));
-        $page    = max(1, (int) ($request->get('page', 1)));
-        $offset  = ($page - 1) * $perPage;
+        $page = max(1, (int) ($request->get('page', 1)));
+        $offset = ($page - 1) * $perPage;
 
         $sortField = $request->get('SortField', 'dt');
-        $sortType  = strtolower($request->get('SortType', 'desc')) === 'asc' ? 'asc' : 'desc';
+        $sortType = strtolower($request->get('SortType', 'desc')) === 'asc' ? 'asc' : 'desc';
 
         // ✅ Warehouses dropdown must return ONLY assigned warehouses (or all if allowed)
         if ($is_all_warehouses) {
@@ -1820,7 +1799,7 @@ class StockReportController extends BaseController
             ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
                 $q->where(function ($qq) use ($allowedWarehouseIds) {
                     $qq->whereIn('t.from_warehouse_id', $allowedWarehouseIds)
-                    ->orWhereIn('t.to_warehouse_id', $allowedWarehouseIds);
+                        ->orWhereIn('t.to_warehouse_id', $allowedWarehouseIds);
                 });
             })
 
@@ -1831,12 +1810,12 @@ class StockReportController extends BaseController
             ->when($warehouseId && $direction === 'outbound', fn ($q) => $q->where('t.from_warehouse_id', $warehouseId))
             ->when($warehouseId && $direction === 'all', fn ($q) => $q->where(function ($qq) use ($warehouseId) {
                 $qq->where('t.from_warehouse_id', $warehouseId)
-                ->orWhere('t.to_warehouse_id', $warehouseId);
+                    ->orWhere('t.to_warehouse_id', $warehouseId);
             }))
             ->when($search !== '', function ($q) use ($search) {
                 $q->where(function ($w) use ($search) {
                     $w->where('t.notes', 'LIKE', "%{$search}%")
-                    ->orWhere('t.id', 'LIKE', "%{$search}%");
+                        ->orWhere('t.id', 'LIKE', "%{$search}%");
                 });
             });
 
@@ -1896,12 +1875,12 @@ class StockReportController extends BaseController
             ->map(function ($r) {
                 return [
                     'transfer_id' => (int) $r->transfer_id,
-                    'date_time'   => Carbon::parse($r->dt)->format('Y-m-d H:i'),
-                    'from'        => $r->from_wh,
-                    'to'          => $r->to_wh,
-                    'qty'         => (float) $r->qty,
-                    'value'       => (float) $r->val,
-                    'statut'      => $r->statut,
+                    'date_time' => Carbon::parse($r->dt)->format('Y-m-d H:i'),
+                    'from' => $r->from_wh,
+                    'to' => $r->to_wh,
+                    'qty' => (float) $r->qty,
+                    'value' => (float) $r->val,
+                    'statut' => $r->statut,
                     'receipt_status' => $r->receipt_status,
                 ];
             });
@@ -1909,30 +1888,30 @@ class StockReportController extends BaseController
         return response()->json([
             'data' => [
                 'kpis' => [
-                    'transfers_count'        => (int) $kpi->transfers_count,
-                    'lines_count'            => (int) $kpi->lines_count,
-                    'qty_sum'                => (float) $kpi->qty_sum,
-                    'value_sum'              => (float) $kpi->value_sum,
+                    'transfers_count' => (int) $kpi->transfers_count,
+                    'lines_count' => (int) $kpi->lines_count,
+                    'qty_sum' => (float) $kpi->qty_sum,
+                    'value_sum' => (float) $kpi->value_sum,
                     'avg_items_per_transfer' => $kpi->transfers_count ? round($kpi->qty_sum / $kpi->transfers_count, 2) : 0,
                     'avg_value_per_transfer' => $kpi->transfers_count ? round($kpi->value_sum / $kpi->transfers_count, 2) : 0,
                 ],
                 'timeseries' => $timeseries,
-                'routes'     => $routes,
-                'rows'       => $rows,
-                'totalRows'  => $totalRows,
+                'routes' => $routes,
+                'rows' => $rows,
+                'totalRows' => $totalRows,
             ],
             'warehouses' => $warehouses,
         ]);
     }
 
-   public function stockAdjustmentReport(Request $request)
+    public function stockAdjustmentReport(Request $request)
     {
         // Permission (adjust to your policy/ability name if different)
         $this->authorizeForUser($request->user('api'), 'Stock_Adjustment_Report', Adjustment::class);
 
         // Dates
-        $start = $request->from ? Carbon::parse($request->from . ' 00:00:00') : now()->subDays(6)->startOfDay();
-        $end   = $request->to   ? Carbon::parse($request->to   . ' 23:59:59') : now()->endOfDay();
+        $start = $request->from ? Carbon::parse($request->from.' 00:00:00') : now()->subDays(6)->startOfDay();
+        $end = $request->to ? Carbon::parse($request->to.' 23:59:59') : now()->endOfDay();
 
         // ✅ Add ShowRecord like you asked (no behavior change by itself)
         $user = auth()->user();
@@ -1980,7 +1959,7 @@ class StockReportController extends BaseController
             ->when($search !== '', function ($q) use ($search) {
                 $q->where(function ($w) use ($search) {
                     $w->where('a.Ref', 'LIKE', "%{$search}%")
-                    ->orWhere('a.notes', 'LIKE', "%{$search}%");
+                        ->orWhere('a.notes', 'LIKE', "%{$search}%");
                 });
             });
 
@@ -2036,7 +2015,7 @@ class StockReportController extends BaseController
 
         $rows = (clone $tableBase)
             ->orderBy(in_array($sortField, $sortable, true) ? $sortField : 'dt', $sortType)
-            ->when(!$showAll, fn ($q) => $q->offset($offset)->limit($perPage))
+            ->when(! $showAll, fn ($q) => $q->offset($offset)->limit($perPage))
             ->get()
             ->map(function ($r) {
                 return [

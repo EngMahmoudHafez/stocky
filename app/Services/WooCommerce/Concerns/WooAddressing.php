@@ -2,29 +2,7 @@
 
 namespace App\Services\WooCommerce\Concerns;
 
-use App\Models\Brand as PosBrand;
-use App\Models\Category as PosCategory;
-use App\Models\Client as PosClient;
-use App\Models\Product;
-use App\Models\product_warehouse;
-use App\Models\ProductVariant;
-use App\Models\Sale;
-use App\Models\SaleDetail;
-use App\Models\PaymentSale;
-use App\Models\PaymentMethod;
-use App\Models\Account;
-use App\Models\Setting;
-use App\Models\Unit;
-use App\Models\Warehouse;
-use App\Models\WooCommerceLog;
-use App\Models\WooCommerceSetting;
-use App\Services\WooCommerce\Concerns\WooSyncCore;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 use Throwable;
-use App\Services\WooCommerce\Client;
 
 /**
  * Address, country / state and email normalisation shared by the order and
@@ -54,6 +32,7 @@ trait WooAddressing
             }
             $a1 = (string) array_shift($parts);
             $a2 = trim(implode(' ', $parts));
+
             return [$a1, $a2];
         }
 
@@ -73,6 +52,7 @@ trait WooAddressing
         if ($a2 === '') {
             return $a1;
         }
+
         return trim($a1.' '.$a2);
     }
 
@@ -82,6 +62,7 @@ trait WooAddressing
         $s = preg_replace('/\s+/u', ' ', $s);
         // Keep letters/numbers/spaces only (works across locales)
         $s = preg_replace('/[^\p{L}\p{N} ]/u', '', $s);
+
         return trim((string) $s);
     }
 
@@ -110,36 +91,44 @@ trait WooAddressing
 
         try {
             $res = $this->client->getNoRetry('data/countries', [], 20, 5);
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 return $idx;
             }
 
             $rows = $res->json();
-            if (!is_array($rows)) {
+            if (! is_array($rows)) {
                 return $idx;
             }
 
             foreach ($rows as $row) {
-                if (!is_array($row)) continue;
+                if (! is_array($row)) {
+                    continue;
+                }
                 $code = strtoupper(trim((string) ($row['code'] ?? '')));
                 $name = trim((string) ($row['name'] ?? ''));
-                if ($code === '') continue;
+                if ($code === '') {
+                    continue;
+                }
                 if ($name !== '') {
                     $idx['countriesByCode'][$code] = $name;
                     $idx['countryCodeByName'][$this->normKey($name)] = $code;
                 }
 
                 $states = $row['states'] ?? null;
-                if (is_array($states) && !empty($states)) {
+                if (is_array($states) && ! empty($states)) {
                     foreach ($states as $st) {
-                        if (!is_array($st)) continue;
+                        if (! is_array($st)) {
+                            continue;
+                        }
                         $sc = strtoupper(trim((string) ($st['code'] ?? '')));
                         $sn = trim((string) ($st['name'] ?? ''));
-                        if ($sc === '' || $sn === '') continue;
-                        if (!isset($idx['statesByCountryCode'][$code])) {
+                        if ($sc === '' || $sn === '') {
+                            continue;
+                        }
+                        if (! isset($idx['statesByCountryCode'][$code])) {
                             $idx['statesByCountryCode'][$code] = [];
                         }
-                        if (!isset($idx['stateCodeByName'][$code])) {
+                        if (! isset($idx['stateCodeByName'][$code])) {
                             $idx['stateCodeByName'][$code] = [];
                         }
                         $idx['statesByCountryCode'][$code][$sc] = $sn;
@@ -147,7 +136,7 @@ trait WooAddressing
                     }
                 }
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             // ignore: fallback to raw values (codes)
         }
 
@@ -157,7 +146,9 @@ trait WooAddressing
     private function resolveWooCountryName(string $countryCodeOrName): string
     {
         $raw = trim((string) $countryCodeOrName);
-        if ($raw === '') return '';
+        if ($raw === '') {
+            return '';
+        }
 
         $idx = $this->wooCountriesIndex();
         $upper = strtoupper($raw);
@@ -177,7 +168,9 @@ trait WooAddressing
     private function resolveWooCountryCode(string $countryNameOrCode): string
     {
         $raw = trim((string) $countryNameOrCode);
-        if ($raw === '') return '';
+        if ($raw === '') {
+            return '';
+        }
 
         $idx = $this->wooCountriesIndex();
         $upper = strtoupper($raw);
@@ -197,10 +190,14 @@ trait WooAddressing
     private function resolveWooStateName(string $stateCodeOrName, string $countryCodeOrName): string
     {
         $rawState = trim((string) $stateCodeOrName);
-        if ($rawState === '') return '';
+        if ($rawState === '') {
+            return '';
+        }
 
         $countryCode = $this->resolveWooCountryCode($countryCodeOrName);
-        if ($countryCode === '') return $rawState;
+        if ($countryCode === '') {
+            return $rawState;
+        }
 
         $idx = $this->wooCountriesIndex();
         $stateUpper = strtoupper($rawState);
@@ -216,20 +213,24 @@ trait WooAddressing
     private function resolveWooStateCode(string $stateNameOrCode, string $countryCodeOrName): string
     {
         $rawState = trim((string) $stateNameOrCode);
-        if ($rawState === '') return '';
+        if ($rawState === '') {
+            return '';
+        }
 
         $countryCode = $this->resolveWooCountryCode($countryCodeOrName);
-        if ($countryCode === '') return '';
+        if ($countryCode === '') {
+            return '';
+        }
 
         $idx = $this->wooCountriesIndex();
         $stateUpper = strtoupper($rawState);
         $byCode = $idx['statesByCountryCode'][$countryCode] ?? null;
-        if (is_array($byCode) && !empty($byCode) && isset($byCode[$stateUpper])) {
+        if (is_array($byCode) && ! empty($byCode) && isset($byCode[$stateUpper])) {
             return $stateUpper;
         }
 
         // If Woo doesn't define states for this country, accept free text (Woo stores it as-is).
-        if (!is_array($byCode) || empty($byCode)) {
+        if (! is_array($byCode) || empty($byCode)) {
             return $rawState;
         }
 

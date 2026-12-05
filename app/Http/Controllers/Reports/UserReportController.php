@@ -2,61 +2,28 @@
 
 namespace App\Http\Controllers\Reports;
 
-use Illuminate\Support\Facades\Schema;
-use App\Models\Account;
+use App\Http\Controllers\BaseController;
+use App\Http\Controllers\Reports\Concerns\SortsReportRows;
 use App\Models\Adjustment;
-use App\Models\AdjustmentDetail;
 use App\Models\Attendance;
-use App\Models\Brand;
-use App\Models\Category;
-use App\Models\Client;
 use App\Models\Company;
-use App\Models\Deposit;
 use App\Models\Employee;
-use App\Models\Expense;
-use App\Models\PaymentMethod;
-use App\Models\PaymentOpeningBalance;
-use App\Models\PaymentPurchase;
-use App\Models\PaymentPurchaseReturns;
-use App\Models\PaymentSale;
-use App\Models\PaymentSaleReturns;
-use App\Models\Product;
-use App\Models\product_warehouse;
-use App\Models\ProductWarehouseLocation;
-use App\Models\WarehouseLocation;
-use App\Models\ProductVariant;
-use App\Models\Provider;
-use App\Models\ProviderPaymentOpeningBalance;
 use App\Models\Purchase;
-use App\Models\PurchaseDetail;
 use App\Models\PurchaseReturn;
-use App\Models\PurchaseReturnDetails;
 use App\Models\Quotation;
-use App\Models\QuotationDetail;
 use App\Models\Role;
 use App\Models\Sale;
-use App\Models\SaleDetail;
 use App\Models\SaleReturn;
-use App\Models\SaleReturnDetails;
-use App\Models\ServiceJobPayment;
-use App\Models\Setting;
+use App\Models\Staff;
 use App\Models\Transfer;
-use App\Models\TransferDetail;
-use App\Models\Unit;
 use App\Models\User;
-use App\Models\ProductBatch;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
-use App\Models\Staff;
-use App\Http\Controllers\Reports\Concerns\SortsReportRows;
-use App\Traits\CalculatesCogsAndAverageCost;
 use App\utils\helpers;
-use ArPHP\I18N\Arabic;
 use Carbon\Carbon;
 use DB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Http\Controllers\BaseController;
 
 /**
  * User and staff reports: users report, per-user documents (sales, quotations,
@@ -71,7 +38,7 @@ class UserReportController extends BaseController
 
     // ----------------- Users Report -----------------------\\
 
-    public function users_Report(request $request)
+    public function users_Report(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'users_report', User::class);
@@ -185,7 +152,7 @@ class UserReportController extends BaseController
         }
 
         // Sort the built page for a computed column (total_sales, total_purchases, …).
-        if (!in_array($order, $realCols, true)) {
+        if (! in_array($order, $realCols, true)) {
             $data = $this->sortRowsByKey($data, $order, $dir);
         }
 
@@ -201,7 +168,7 @@ class UserReportController extends BaseController
 
     // -------------------- Get Sales By user -------------\\
 
-    public function get_sales_by_user(request $request)
+    public function get_sales_by_user(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'users_report', User::class);
@@ -278,7 +245,7 @@ class UserReportController extends BaseController
 
     // -------------------- Get Quotations By user -------------\\
 
-    public function get_quotations_by_user(request $request)
+    public function get_quotations_by_user(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'users_report', User::class);
@@ -351,7 +318,7 @@ class UserReportController extends BaseController
 
     // -------------------- Get Purchases By user -------------\\
 
-    public function get_purchases_by_user(request $request)
+    public function get_purchases_by_user(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'users_report', User::class);
@@ -427,7 +394,7 @@ class UserReportController extends BaseController
 
     // -------------------- Get sale Returns By user -------------\\
 
-    public function get_sales_return_by_user(request $request)
+    public function get_sales_return_by_user(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'users_report', User::class);
@@ -502,7 +469,7 @@ class UserReportController extends BaseController
 
     // -------------------- Get purchase Returns By user -------------\\
 
-    public function get_purchase_return_by_user(request $request)
+    public function get_purchase_return_by_user(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'users_report', User::class);
@@ -579,7 +546,7 @@ class UserReportController extends BaseController
 
     // -------------------- Get transfers By user -------------\\
 
-    public function get_transfer_by_user(request $request)
+    public function get_transfer_by_user(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'users_report', User::class);
@@ -654,7 +621,7 @@ class UserReportController extends BaseController
 
     // -------------------- Get adjustment By user -------------\\
 
-    public function get_adjustment_by_user(request $request)
+    public function get_adjustment_by_user(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'users_report', User::class);
@@ -725,11 +692,11 @@ class UserReportController extends BaseController
         $end_date = $request->end_date;
 
         // Normalise dates to 'Y-m-d' (database format)
-        if (!empty($start_date)) {
+        if (! empty($start_date)) {
             $start_date = date('Y-m-d', strtotime($start_date));
         }
 
-        if (!empty($end_date)) {
+        if (! empty($end_date)) {
             $end_date = date('Y-m-d', strtotime($end_date));
         }
 
@@ -737,11 +704,11 @@ class UserReportController extends BaseController
         $end_time = $request->end_time;
 
         // Normalise times to 'H:i:s', accepting both 'HH:MM' and 'HH:MM:SS' from the UI
-        if (!empty($start_time) && strlen($start_time) === 5) {
+        if (! empty($start_time) && strlen($start_time) === 5) {
             $start_time .= ':00';
         }
 
-        if (!empty($end_time) && strlen($end_time) === 5) {
+        if (! empty($end_time) && strlen($end_time) === 5) {
             $end_time .= ':59';
         }
 
@@ -749,12 +716,12 @@ class UserReportController extends BaseController
         $startDateTime = null;
         $endDateTime = null;
 
-        if (!empty($start_date)) {
-            $startDateTime = $start_date . ' ' . (!empty($start_time) ? $start_time : '00:00:00');
+        if (! empty($start_date)) {
+            $startDateTime = $start_date.' '.(! empty($start_time) ? $start_time : '00:00:00');
         }
 
-        if (!empty($end_date)) {
-            $endDateTime = $end_date . ' ' . (!empty($end_time) ? $end_time : '23:59:59');
+        if (! empty($end_date)) {
+            $endDateTime = $end_date.' '.(! empty($end_time) ? $end_time : '23:59:59');
         }
 
         $perPage = $request->limit;
@@ -799,7 +766,7 @@ class UserReportController extends BaseController
         });
 
         $totalRows = $usersQuery->count();
-        if ($perPage == "-1") {
+        if ($perPage == '-1') {
             $perPage = $totalRows;
         }
 
@@ -824,7 +791,7 @@ class UserReportController extends BaseController
                     $q->whereIn('warehouse_id', $allowedWarehouseIds);
                 })
                 // ✅ optional explicit warehouse filter (if provided & allowed)
-                ->when($warehouse_id, fn($q) => $q->where('warehouse_id', $warehouse_id));
+                ->when($warehouse_id, fn ($q) => $q->where('warehouse_id', $warehouse_id));
 
             // If we have full datetime bounds, filter on combined date+time
             if ($startDateTime && $endDateTime) {
@@ -885,11 +852,12 @@ class UserReportController extends BaseController
         // Sort by a computed column (total_sales or a payment-method total) when
         // the requested sort field is not a real `users` column. Values are
         // number_format strings, so strip thousands separators before comparing.
-        if (!in_array($order, $dbSortable, true)) {
+        if (! in_array($order, $dbSortable, true)) {
             $asc = strtolower($dir) === 'asc';
             usort($report, function ($a, $b) use ($order, $asc) {
                 $av = isset($a[$order]) ? (float) str_replace(',', '', (string) $a[$order]) : 0.0;
                 $bv = isset($b[$order]) ? (float) str_replace(',', '', (string) $b[$order]) : 0.0;
+
                 return $asc ? $av <=> $bv : $bv <=> $av;
             });
         }

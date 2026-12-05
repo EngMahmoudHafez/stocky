@@ -2,31 +2,25 @@
 
 namespace App\Services\WooCommerce;
 
-use App\Models\Brand as PosBrand;
-use App\Models\Category as PosCategory;
+use App\Models\Client;
 use App\Models\Client as PosClient;
+use App\Models\PaymentMethod;
+use App\Models\PaymentSale;
 use App\Models\Product;
 use App\Models\product_warehouse;
 use App\Models\ProductVariant;
 use App\Models\Sale;
 use App\Models\SaleDetail;
-use App\Models\PaymentSale;
-use App\Models\PaymentMethod;
-use App\Models\Account;
 use App\Models\Setting;
 use App\Models\Unit;
 use App\Models\Warehouse;
-use App\Models\WooCommerceLog;
-use App\Models\WooCommerceSetting;
+use App\Services\StockService;
+use App\Services\WooCommerce\Concerns\WooAddressing;
 use App\Services\WooCommerce\Concerns\WooSyncCore;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Throwable;
-use App\Services\WooCommerce\Concerns\WooAddressing;
-use App\Services\WooCommerce\Concerns\WooProductImages;
-use App\Services\WooCommerce\Concerns\WooBrandImages;
 
 /**
  * Order import: pull all or one WooCommerce order into a Stocky sale (status,
@@ -38,8 +32,8 @@ use App\Services\WooCommerce\Concerns\WooBrandImages;
  */
 class OrderSync
 {
-    use WooSyncCore;
     use WooAddressing;
+    use WooSyncCore;
 
     /**
      * Compose Stocky Sale notes from a WooCommerce order payload.
@@ -77,20 +71,24 @@ class OrderSync
                     'page' => $page,
                 ], 12, 5);
 
-                if (!$res->successful()) {
+                if (! $res->successful()) {
                     break;
                 }
 
                 $data = $res->json();
                 $notesArr = is_array($data) ? ($data['notes'] ?? $data['order_notes'] ?? $data) : [];
-                if (!is_array($notesArr) || empty($notesArr)) {
+                if (! is_array($notesArr) || empty($notesArr)) {
                     break;
                 }
 
                 foreach ($notesArr as $n) {
-                    if (!is_array($n)) continue;
+                    if (! is_array($n)) {
+                        continue;
+                    }
                     $txt = trim(strip_tags((string) ($n['note'] ?? '')));
-                    if ($txt === '') continue;
+                    if ($txt === '') {
+                        continue;
+                    }
 
                     // avoid duplicating customer_note if Woo also returns it in notes list
                     if ($customerNote !== '' && $txt === trim(strip_tags($customerNote))) {
@@ -114,10 +112,10 @@ class OrderSync
                 $page++;
             }
 
-            if (!empty($collected)) {
+            if (! empty($collected)) {
                 $parts[] = "Order notes:\n".implode("\n", $collected);
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             // Best-effort: do not fail order import if notes fetch fails
             $this->log('orders.pull', 'warning', 'Failed fetching Woo order notes: '.$e->getMessage(), [
                 'woocommerce_order_id' => $wooOrderId,
@@ -147,6 +145,7 @@ class OrderSync
         if (in_array($s, ['processing', 'on-hold'], true)) {
             return 'ordered';
         }
+
         return 'pending';
     }
 
@@ -181,7 +180,9 @@ class OrderSync
         $totalRefunded = 0.0;
         if (isset($order['refunds']) && is_array($order['refunds'])) {
             foreach ($order['refunds'] as $r) {
-                if (!is_array($r)) continue;
+                if (! is_array($r)) {
+                    continue;
+                }
                 $totalRefunded += abs((float) ($r['total'] ?? 0));
             }
         }
@@ -211,7 +212,7 @@ class OrderSync
      */
     private function reverseImportedSale(Sale $sale, string $reason, ?string $newWooStatus = null): void
     {
-        DB::transaction(function () use ($sale, $reason, $newWooStatus) {
+        DB::transaction(function () use ($sale, $newWooStatus) {
             // Restore stock — only if the sale was previously decremented
             // (i.e. statut was 'completed'). Mirrors SalesController::destroy.
             if (($sale->statut ?? '') === 'completed') {
@@ -220,7 +221,7 @@ class OrderSync
                     ->get();
                 foreach ($details as $d) {
                     $unit = $d->sale_unit_id ? Unit::find($d->sale_unit_id) : null;
-                    if (!$unit) {
+                    if (! $unit) {
                         $product = Product::find($d->product_id);
                         if ($product && $product->unit_sale_id) {
                             $unit = Unit::find($product->unit_sale_id);
@@ -242,7 +243,7 @@ class OrderSync
                     $pw = $pwQuery->first();
                     if ($pw && $unit) {
                         // Locked + logged (stock_movements); no clamp at 0: the ledger must add up.
-                        app(\App\Services\StockService::class)->move((int) $sale->warehouse_id, (int) $d->product_id,
+                        app(StockService::class)->move((int) $sale->warehouse_id, (int) $d->product_id,
                             $d->product_variant_id ? (int) $d->product_variant_id : null, $addQ, 'woocommerce_sale', (int) $sale->id,
                             ['allow_negative' => true, 'reason' => 'WooCommerce order reversed']);
                     }
@@ -292,7 +293,7 @@ class OrderSync
         $processed = 0;
 
         // Pick default warehouse if not provided
-        if (!$warehouseId || $warehouseId <= 0) {
+        if (! $warehouseId || $warehouseId <= 0) {
             $settings = Setting::whereNull('deleted_at')->first();
             $candidate = $settings ? (int) ($settings->warehouse_id ?? 0) : 0;
             $warehouseId = $candidate > 0 && Warehouse::where('id', $candidate)->whereNull('deleted_at')->exists()
@@ -300,7 +301,7 @@ class OrderSync
                 : (int) (Warehouse::whereNull('deleted_at')->min('id') ?? 0);
         }
 
-        if (!$warehouseId || $warehouseId <= 0) {
+        if (! $warehouseId || $warehouseId <= 0) {
             return ['ok' => false, 'error' => 'No warehouse configured for order import'];
         }
 
@@ -321,7 +322,7 @@ class OrderSync
                     // default: all statuses; Woo API returns recent
                 ], 20, 5);
 
-                if (!$res->successful()) {
+                if (! $res->successful()) {
                     $errors++;
                     $this->log('orders.pull', 'error', 'Failed to fetch WooCommerce orders', [
                         'status' => $res->status(),
@@ -333,7 +334,7 @@ class OrderSync
 
                 $body = $res->json();
                 $orders = is_array($body) ? ($body['orders'] ?? $body) : [];
-                if (!is_array($orders) || empty($orders)) {
+                if (! is_array($orders) || empty($orders)) {
                     break;
                 }
 
@@ -344,6 +345,7 @@ class OrderSync
                         $wooOrderId = (int) ($order['id'] ?? 0);
                         if ($wooOrderId <= 0) {
                             $skipped++;
+
                             continue;
                         }
 
@@ -359,6 +361,7 @@ class OrderSync
                             if ($this->isWooReversalStatus($wooStatus)) {
                                 $this->reverseImportedSale($existingActiveSale, 'woo status changed to '.$wooStatus, $wooStatus);
                                 $updated++;
+
                                 continue;
                             }
                             $existingActiveSale->statut = $this->mapWooOrderStatusToStockyStatut($wooStatus);
@@ -366,6 +369,7 @@ class OrderSync
                             $existingActiveSale->woocommerce_order_number = (string) ($order['number'] ?? $existingActiveSale->woocommerce_order_number ?? '');
                             $existingActiveSale->save();
                             $updated++;
+
                             continue;
                         }
 
@@ -376,6 +380,7 @@ class OrderSync
                                 'woocommerce_order_id' => $wooOrderId,
                                 'woo_status' => $wooStatus,
                             ]);
+
                             continue;
                         }
 
@@ -389,12 +394,12 @@ class OrderSync
                         if ($wooCustomerId > 0) {
                             $client = PosClient::whereNull('deleted_at')->where('woocommerce_id', $wooCustomerId)->first();
                         }
-                        if (!$client && $normalizedEmail !== '') {
+                        if (! $client && $normalizedEmail !== '') {
                             $client = PosClient::whereNull('deleted_at')
                                 ->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail])
                                 ->first();
                         }
-                        if (!$client) {
+                        if (! $client) {
                             $settings = Setting::whereNull('deleted_at')->with('Client')->first();
                             $defaultClientId = $settings ? (int) ($settings->client_id ?? 0) : 0;
                             if ($defaultClientId > 0) {
@@ -403,7 +408,7 @@ class OrderSync
                         }
 
                         // If no client and we have an email, create one
-                        if (!$client && $normalizedEmail !== '') {
+                        if (! $client && $normalizedEmail !== '') {
                             $maxCode = PosClient::max('code') ?? 0;
                             $newCode = $maxCode + 1;
 
@@ -429,6 +434,7 @@ class OrderSync
                                     'email' => $billingEmail,
                                     'error' => $validator->errors()->first('email'),
                                 ]);
+
                                 continue;
                             }
 
@@ -446,7 +452,7 @@ class OrderSync
                             ]);
                         }
 
-                        if (!$client) {
+                        if (! $client) {
                             $skipped++;
                             $errors++;
                             $this->log('orders.pull', 'warning', 'Skipped order: could not resolve customer', [
@@ -454,6 +460,7 @@ class OrderSync
                                 'customer_id' => $wooCustomerId,
                                 'billing_email' => $billingEmail,
                             ]);
+
                             continue;
                         }
 
@@ -477,8 +484,9 @@ class OrderSync
                         $notes = $this->composeSaleNotesFromWooOrder($order, $wooOrderId);
 
                         $lineItems = $order['line_items'] ?? [];
-                        if (!is_array($lineItems) || empty($lineItems)) {
+                        if (! is_array($lineItems) || empty($lineItems)) {
                             $skipped++;
+
                             continue;
                         }
 
@@ -487,7 +495,7 @@ class OrderSync
                         $stockAdjustments = [];
 
                         foreach ($lineItems as $li) {
-                            if (!is_array($li)) {
+                            if (! is_array($li)) {
                                 continue;
                             }
 
@@ -504,7 +512,7 @@ class OrderSync
                             $product = $resolved['product'];
                             $variant = $resolved['variant'];
 
-                            if (!$product) {
+                            if (! $product) {
                                 $errors++;
                                 $skipped++;
                                 $this->log('orders.pull', 'warning', 'Skipped order: could not map line item product', [
@@ -648,7 +656,7 @@ class OrderSync
                                             $paymentMethodId = (int) $pm->id;
                                         }
                                     }
-                                    if (!$paymentMethodId) {
+                                    if (! $paymentMethodId) {
                                         // Fallback: first payment method
                                         $pm = PaymentMethod::orderBy('id')->first();
                                         $paymentMethodId = $pm ? (int) $pm->id : null;
@@ -684,7 +692,7 @@ class OrderSync
                                     $unit = $adj['unit'];
                                     if ($pw && $unit) {
                                         // Locked + logged; an order already taken on WooCommerce is never refused here.
-                                        $stockService = app(\App\Services\StockService::class);
+                                        $stockService = app(StockService::class);
                                         $stockService->move((int) $warehouseId, (int) $adj['product_id'], $adj['product_variant_id'] ? (int) $adj['product_variant_id'] : null,
                                             -$stockService->toBaseUnits((float) $adj['qty'], $unit), 'woocommerce_sale', (int) $sale->id,
                                             ['allow_negative' => true, 'reason' => 'WooCommerce order import']);
@@ -694,7 +702,7 @@ class OrderSync
 
                             $created++;
                         }, 3);
-                    } catch (\Throwable $e) {
+                    } catch (Throwable $e) {
                         $errors++;
                         $this->log('orders.pull', 'error', 'Failed to import order: '.$e->getMessage(), [
                             'woocommerce_order_id' => $order['id'] ?? null,
@@ -707,7 +715,7 @@ class OrderSync
                 }
                 $page++;
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             $errors++;
             $this->log('orders.pull', 'error', 'Fatal error during orders pull: '.$e->getMessage(), []);
         }
@@ -731,14 +739,14 @@ class OrderSync
         }
 
         // Pick default warehouse if not provided (same as pullOrders)
-        if (!$warehouseId || $warehouseId <= 0) {
+        if (! $warehouseId || $warehouseId <= 0) {
             $settings = Setting::whereNull('deleted_at')->first();
             $candidate = $settings ? (int) ($settings->warehouse_id ?? 0) : 0;
             $warehouseId = $candidate > 0 && Warehouse::where('id', $candidate)->whereNull('deleted_at')->exists()
                 ? $candidate
                 : (int) (Warehouse::whereNull('deleted_at')->min('id') ?? 0);
         }
-        if (!$warehouseId || $warehouseId <= 0) {
+        if (! $warehouseId || $warehouseId <= 0) {
             return ['ok' => false, 'error' => 'No warehouse configured for order import'];
         }
 
@@ -748,12 +756,12 @@ class OrderSync
         $existingActiveSale = Sale::whereNull('deleted_at')->where('woocommerce_order_id', $wooOrderId)->first();
 
         $res = $this->client->getNoRetry('orders/'.$wooOrderId, [], 20, 5);
-        if (!$res->successful()) {
+        if (! $res->successful()) {
             return ['ok' => false, 'error' => 'Failed to fetch WooCommerce order', 'status' => $res->status(), 'body' => $res->body()];
         }
 
         $order = $res->json();
-        if (!is_array($order)) {
+        if (! is_array($order)) {
             return ['ok' => false, 'error' => 'Invalid response from WooCommerce'];
         }
 
@@ -771,6 +779,7 @@ class OrderSync
             if ($existingActiveSale) {
                 if ($this->isWooReversalStatus($wooStatus)) {
                     $this->reverseImportedSale($existingActiveSale, 'woo status changed to '.$wooStatus, $wooStatus);
+
                     return ['ok' => true, 'created' => 0, 'updated' => 1, 'skipped' => 0, 'errors' => 0, 'processed' => 1, 'reversed' => true];
                 }
                 $existingActiveSale->statut = $this->mapWooOrderStatusToStockyStatut($wooStatus);
@@ -787,6 +796,7 @@ class OrderSync
                     'woocommerce_order_id' => $wooOrderId,
                     'woo_status' => $wooStatus,
                 ]);
+
                 return ['ok' => true, 'created' => 0, 'updated' => 0, 'skipped' => 1, 'errors' => 0, 'processed' => 1, 'skipped_reason' => 'non_sale_status'];
             }
 
@@ -800,12 +810,12 @@ class OrderSync
             if ($wooCustomerId > 0) {
                 $client = PosClient::whereNull('deleted_at')->where('woocommerce_id', $wooCustomerId)->first();
             }
-            if (!$client && $normalizedEmail !== '') {
+            if (! $client && $normalizedEmail !== '') {
                 $client = PosClient::whereNull('deleted_at')
                     ->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail])
                     ->first();
             }
-            if (!$client) {
+            if (! $client) {
                 $settings = Setting::whereNull('deleted_at')->with('Client')->first();
                 $defaultClientId = $settings ? (int) ($settings->client_id ?? 0) : 0;
                 if ($defaultClientId > 0) {
@@ -814,7 +824,7 @@ class OrderSync
             }
 
             // If no client and we have an email, create one (only if unique)
-            if (!$client && $normalizedEmail !== '') {
+            if (! $client && $normalizedEmail !== '') {
                 $validator = Validator::make(
                     ['email' => $billingEmail],
                     ['email' => ['required', 'email', Rule::unique('clients', 'email')->whereNull('deleted_at')]]
@@ -850,7 +860,7 @@ class OrderSync
                 ]);
             }
 
-            if (!$client) {
+            if (! $client) {
                 return ['ok' => false, 'error' => 'Could not resolve order customer'];
             }
 
@@ -873,7 +883,7 @@ class OrderSync
             $notes = $this->composeSaleNotesFromWooOrder($order, $wooOrderId);
 
             $lineItems = $order['line_items'] ?? [];
-            if (!is_array($lineItems) || empty($lineItems)) {
+            if (! is_array($lineItems) || empty($lineItems)) {
                 return ['ok' => false, 'error' => 'Order has no line items'];
             }
 
@@ -881,9 +891,13 @@ class OrderSync
             $stockAdjustments = [];
 
             foreach ($lineItems as $li) {
-                if (!is_array($li)) continue;
+                if (! is_array($li)) {
+                    continue;
+                }
                 $qty = (float) ($li['quantity'] ?? 0);
-                if ($qty <= 0) continue;
+                if ($qty <= 0) {
+                    continue;
+                }
 
                 $wooProductId = (int) ($li['product_id'] ?? 0);
                 $wooVariationId = (int) ($li['variation_id'] ?? 0);
@@ -893,7 +907,7 @@ class OrderSync
                 $product = $resolved['product'];
                 $variant = $resolved['variant'];
 
-                if (!$product) {
+                if (! $product) {
                     return ['ok' => false, 'error' => 'Order contains unmapped products'];
                 }
 
@@ -1022,7 +1036,7 @@ class OrderSync
                                 $paymentMethodId = (int) $pm->id;
                             }
                         }
-                        if (!$paymentMethodId) {
+                        if (! $paymentMethodId) {
                             $pm = PaymentMethod::orderBy('id')->first();
                             $paymentMethodId = $pm ? (int) $pm->id : null;
                         }
@@ -1056,7 +1070,7 @@ class OrderSync
                         $unit = $adj['unit'];
                         if ($pw && $unit) {
                             // Locked + logged; an order already taken on WooCommerce is never refused here.
-                            $stockService = app(\App\Services\StockService::class);
+                            $stockService = app(StockService::class);
                             $stockService->move((int) $warehouseId, (int) $adj['product_id'], $adj['product_variant_id'] ? (int) $adj['product_variant_id'] : null,
                                 -$stockService->toBaseUnits((float) $adj['qty'], $unit), 'woocommerce_sale', (int) $sale->id,
                                 ['allow_negative' => true, 'reason' => 'WooCommerce order import']);
@@ -1066,7 +1080,7 @@ class OrderSync
             }, 3);
 
             return ['ok' => true, 'created' => 1, 'skipped' => 0, 'errors' => 0, 'processed' => 1];
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             return ['ok' => false, 'error' => $e->getMessage()];
         }
     }
@@ -1088,12 +1102,12 @@ class OrderSync
                 'status' => 'any',
             ], 20, 5);
 
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 break;
             }
 
             $orders = $res->json();
-            if (empty($orders) || !is_array($orders)) {
+            if (empty($orders) || ! is_array($orders)) {
                 break;
             }
 
@@ -1104,8 +1118,8 @@ class OrderSync
                         $sale->date = now()->toDateString();
                         $sale->time = now()->format('H:i');
                         $sale->Ref = 'WC-'.($o['id'] ?? '');
-                        $sale->client_id = optional(\App\Models\Client::first())->id ?? 1;
-                        $sale->warehouse_id = optional(\App\Models\Warehouse::first())->id ?? 1;
+                        $sale->client_id = optional(Client::first())->id ?? 1;
+                        $sale->warehouse_id = optional(Warehouse::first())->id ?? 1;
                         $sale->user_id = auth()->id() ?? 1;
                         $sale->is_pos = 0;
                         $sale->statut = 'completed';
@@ -1118,7 +1132,7 @@ class OrderSync
                         foreach (($o['line_items'] ?? []) as $item) {
                             $code = (string) ($item['sku'] ?? ('WC-'.($item['product_id'] ?? '')));
                             $product = Product::where('code', $code)->first();
-                            if (!$product) {
+                            if (! $product) {
                                 continue;
                             }
 
@@ -1202,13 +1216,13 @@ class OrderSync
             }
         }
 
-        if (!$product && $wooProductId > 0) {
+        if (! $product && $wooProductId > 0) {
             $product = Product::where('woocommerce_id', $wooProductId)
                 ->whereNull('deleted_at')
                 ->first();
         }
 
-        if (!$product && $sku !== '') {
+        if (! $product && $sku !== '') {
             // Try variant SKU first — Woo stores variation SKUs on the variation,
             // and resolving at the variant level lets us decrement the right
             // stock row instead of the parent.

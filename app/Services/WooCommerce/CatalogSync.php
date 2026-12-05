@@ -4,29 +4,12 @@ namespace App\Services\WooCommerce;
 
 use App\Models\Brand as PosBrand;
 use App\Models\Category as PosCategory;
-use App\Models\Client as PosClient;
-use App\Models\Product;
-use App\Models\product_warehouse;
-use App\Models\ProductVariant;
-use App\Models\Sale;
-use App\Models\SaleDetail;
-use App\Models\PaymentSale;
-use App\Models\PaymentMethod;
-use App\Models\Account;
-use App\Models\Setting;
-use App\Models\Unit;
-use App\Models\Warehouse;
-use App\Models\WooCommerceLog;
 use App\Models\WooCommerceSetting;
+use App\Services\WooCommerce\Concerns\WooBrandImages;
 use App\Services\WooCommerce\Concerns\WooSyncCore;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 use Throwable;
-use App\Services\WooCommerce\Concerns\WooAddressing;
-use App\Services\WooCommerce\Concerns\WooProductImages;
-use App\Services\WooCommerce\Concerns\WooBrandImages;
 
 /**
  * Category and brand sync (pull and push), including brand image upload.
@@ -36,8 +19,8 @@ use App\Services\WooCommerce\Concerns\WooBrandImages;
  */
 class CatalogSync
 {
-    use WooSyncCore;
     use WooBrandImages;
+    use WooSyncCore;
 
     // ---------------------------------------------------------------------
     // Categories
@@ -57,7 +40,7 @@ class CatalogSync
                 'hide_empty' => false,
             ], 20, 5);
 
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 $this->log('categories.pull', 'error', 'Failed fetching categories page', [
                     'page' => $page,
                     'status' => $res->status(),
@@ -67,7 +50,7 @@ class CatalogSync
             }
 
             $items = $res->json();
-            if (empty($items) || !is_array($items)) {
+            if (empty($items) || ! is_array($items)) {
                 break;
             }
 
@@ -75,14 +58,14 @@ class CatalogSync
                 try {
                     DB::transaction(function () use ($c) {
                         $wooId = (int) ($c['id'] ?? 0);
-                        $name  = (string) ($c['name'] ?? '');
+                        $name = (string) ($c['name'] ?? '');
 
                         if ($wooId <= 0 || $name === '') {
                             return;
                         }
 
                         $cat = PosCategory::firstOrNew(['woocommerce_id' => $wooId]);
-                        if (!$cat->exists) {
+                        if (! $cat->exists) {
                             $cat = PosCategory::where('name', $name)->first() ?? $cat;
                         }
 
@@ -162,7 +145,7 @@ class CatalogSync
                                         }
                                     }
                                 }
-                            } catch (\Throwable $e) {
+                            } catch (Throwable $e) {
                             }
                         }
                     }
@@ -172,7 +155,7 @@ class CatalogSync
                     $res = null;
                     $wasUpdate = false;
 
-                    if (!empty($cat->woocommerce_id)) {
+                    if (! empty($cat->woocommerce_id)) {
                         $res = $this->client->putNoRetry('products/categories/'.$cat->woocommerce_id, $payload, 20, 5);
                         $wasUpdate = true;
 
@@ -184,13 +167,14 @@ class CatalogSync
                         $res = $this->client->postNoRetry('products/categories', $payload, 20, 5);
                     }
 
-                    if (!$res->successful()) {
+                    if (! $res->successful()) {
                         $errors++;
                         $this->log('categories.push', 'error', 'Woo request failed', [
                             'status' => $res->status(),
                             'body' => $res->body(),
                             'category_id' => $cat->id,
                         ]);
+
                         continue;
                     }
 
@@ -243,7 +227,7 @@ class CatalogSync
     {
         try {
             $settings = WooCommerceSetting::first();
-            if (!$settings) {
+            if (! $settings) {
                 return null;
             }
 
@@ -261,7 +245,7 @@ class CatalogSync
             }
 
             $abs = public_path('images/brands/'.$imageName);
-            if (!is_file($abs)) {
+            if (! is_file($abs)) {
                 return null;
             }
 
@@ -296,7 +280,7 @@ class CatalogSync
                 'image' => $imageName,
                 'status' => $upload->status(),
             ]);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             $this->log('brands.push', 'warning', 'Brand image upload exception: '.$e->getMessage(), [
                 'brand_id' => $brand->id ?? null,
             ]);
@@ -320,7 +304,7 @@ class CatalogSync
                 'hide_empty' => false,
             ], 20, 5);
 
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 $this->log('brands.pull', 'error', 'Failed fetching brands page', [
                     'page' => $page,
                     'status' => $res->status(),
@@ -330,7 +314,7 @@ class CatalogSync
             }
 
             $items = $res->json();
-            if (empty($items) || !is_array($items)) {
+            if (empty($items) || ! is_array($items)) {
                 break;
             }
 
@@ -345,7 +329,7 @@ class CatalogSync
                         }
 
                         $brand = PosBrand::withTrashed()->firstOrNew(['woocommerce_id' => $wooId]);
-                        if (!$brand->exists) {
+                        if (! $brand->exists) {
                             $brand = PosBrand::withTrashed()->where('name', $name)->first() ?? $brand;
                         }
 
@@ -355,7 +339,7 @@ class CatalogSync
                         $brand->deleted_at = null;
 
                         $img = $t['image'] ?? null;
-                        if (is_array($img) && !empty($img['src'])) {
+                        if (is_array($img) && ! empty($img['src'])) {
                             $filename = $this->downloadBrandImage((string) $img['src'], $wooId);
                             if ($filename !== null) {
                                 $brand->image = $filename;
@@ -442,7 +426,7 @@ class CatalogSync
                                         }
                                     }
                                 }
-                            } catch (\Throwable $e) {
+                            } catch (Throwable $e) {
                             }
                         }
                     }
@@ -455,7 +439,7 @@ class CatalogSync
                     $media = $this->resolveOrUploadBrandImage($brand);
                     if ($media && isset($media['id'])) {
                         $payload['image'] = ['id' => (int) $media['id']];
-                    } elseif ($media && !empty($media['src'])) {
+                    } elseif ($media && ! empty($media['src'])) {
                         $payload['image'] = ['src' => $media['src']];
                     } else {
                         $imageFile = trim((string) ($brand->image ?? ''));
@@ -467,7 +451,7 @@ class CatalogSync
                     $res = null;
                     $wasUpdate = false;
 
-                    if (!empty($brand->woocommerce_id)) {
+                    if (! empty($brand->woocommerce_id)) {
                         $res = $this->client->putNoRetry('products/brands/'.$brand->woocommerce_id, $payload, 20, 5);
                         $wasUpdate = true;
 
@@ -479,13 +463,14 @@ class CatalogSync
                         $res = $this->client->postNoRetry('products/brands', $payload, 20, 5);
                     }
 
-                    if (!$res->successful()) {
+                    if (! $res->successful()) {
                         $errors++;
                         $this->log('brands.push', 'error', 'Woo request failed', [
                             'status' => $res->status(),
                             'body' => $res->body(),
                             'brand_id' => $brand->id,
                         ]);
+
                         continue;
                     }
 

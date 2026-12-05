@@ -2,49 +2,16 @@
 
 namespace App\Http\Controllers\Products;
 
-use App\Exports\StockExport;
-use App\Imports\OpeningStockRowsImport;
-use App\Imports\ProductImport;
-use App\Models\Brand;
-use App\Models\Adjustment;
-use App\Models\AdjustmentDetail;
-use App\Models\Category;
-use App\Services\CatalogAttributes;
-use App\Services\Inventory\DeleteGuard;
-use App\Services\Inventory\StockBatch;
-use App\Services\Inventory\WarehouseAccess;
-use App\Models\SubCategory;
-use App\Models\CombinedProduct;
-use App\Models\CountStock;
+use App\Http\Controllers\BaseController;
+use App\Models\PosSetting;
 use App\Models\Product;
-use App\Models\ProductImage;
-use App\Models\ProductPack;
-use App\Models\product_warehouse;
-use App\Models\ProductVariant;
 use App\Models\Setting;
-use App\Models\Unit;
 use App\Models\User;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
-use App\Models\WarehouseLocation;
-use App\Models\ProductWarehouseLocation;
-use App\Services\ProductGalleryService;
-use App\Support\CountStockFiles;
-use App\utils\helpers;
-use Carbon\Carbon;
-use DB;
-use Excel;
+use App\Services\LabelPrinterTransport;
+use App\Services\TsplLabelService;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
-use Illuminate\Pagination\Paginator;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
-use Intervention\Image\ImageManagerStatic as Image;
-use App\Http\Controllers\BaseController;
 
 /**
  * Barcode label page data and direct (raw TSPL) label printing.
@@ -73,7 +40,7 @@ class ProductLabelController extends BaseController
         $label_settings = $setting && $setting->barcode_label_settings
             ? json_decode($setting->barcode_label_settings, true) : null;
 
-        $posSetting = \App\Models\PosSetting::where('deleted_at', '=', null)->first();
+        $posSetting = PosSetting::where('deleted_at', '=', null)->first();
 
         return response()->json([
             'warehouses' => $warehouses,
@@ -99,20 +66,21 @@ class ProductLabelController extends BaseController
             'design' => 'required|array',
         ]);
 
-        $posSetting = \App\Models\PosSetting::where('deleted_at', '=', null)->first();
+        $posSetting = PosSetting::where('deleted_at', '=', null)->first();
         if (! $posSetting || ! $posSetting->label_printer_enabled) {
             return response()->json(['success' => false, 'configured' => false,
                 'message' => 'Direct label printing is not enabled.'], 422);
         }
 
-        $payload = (new \App\Services\TsplLabelService())
+        $payload = (new TsplLabelService)
             ->build($request->input('labels'), $request->input('design'), $posSetting);
-        $result = (new \App\Services\LabelPrinterTransport())->send($posSetting, $payload);
+        $result = (new LabelPrinterTransport)->send($posSetting, $payload);
 
         if (! $result['ok']) {
             return response()->json(['success' => false, 'configured' => true,
                 'message' => $result['message']], 502);
         }
+
         return response()->json(['success' => true, 'message' => $result['message']]);
     }
 }

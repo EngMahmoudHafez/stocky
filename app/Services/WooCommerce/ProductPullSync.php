@@ -3,30 +3,21 @@
 namespace App\Services\WooCommerce;
 
 use App\Models\Brand as PosBrand;
+use App\Models\Category;
 use App\Models\Category as PosCategory;
-use App\Models\Client as PosClient;
 use App\Models\Product;
 use App\Models\product_warehouse;
 use App\Models\ProductVariant;
 use App\Models\Sale;
-use App\Models\SaleDetail;
-use App\Models\PaymentSale;
-use App\Models\PaymentMethod;
-use App\Models\Account;
 use App\Models\Setting;
 use App\Models\Unit;
 use App\Models\Warehouse;
-use App\Models\WooCommerceLog;
-use App\Models\WooCommerceSetting;
+use App\Services\StockService;
+use App\Services\WooCommerce\Concerns\WooBrandImages;
 use App\Services\WooCommerce\Concerns\WooSyncCore;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 use Throwable;
-use App\Services\WooCommerce\Concerns\WooAddressing;
-use App\Services\WooCommerce\Concerns\WooProductImages;
-use App\Services\WooCommerce\Concerns\WooBrandImages;
 
 /**
  * Product pull: WooCommerce products and variations into Stocky, with the local
@@ -37,8 +28,8 @@ use App\Services\WooCommerce\Concerns\WooBrandImages;
  */
 class ProductPullSync
 {
-    use WooSyncCore;
     use WooBrandImages;
+    use WooSyncCore;
 
     // ---------------------------------------------------------------------
     // Pull products (Woo -> POS)
@@ -51,7 +42,8 @@ class ProductPullSync
 
     private function ensureDefaultCategoryId(): int
     {
-        $id = (int) (\App\Models\Category::whereNull('deleted_at')->min('id') ?? 0);
+        $id = (int) (Category::whereNull('deleted_at')->min('id') ?? 0);
+
         return $id > 0 ? $id : 1;
     }
 
@@ -77,6 +69,7 @@ class ProductPullSync
                 $cat->save();
             }
             $cache[$wooCatId] = $cat;
+
             return $cat;
         }
 
@@ -95,7 +88,7 @@ class ProductPullSync
                         $name = trim((string) ($body['name'] ?? ''));
                     }
                 }
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
             }
         }
 
@@ -107,7 +100,7 @@ class ProductPullSync
             DB::transaction(function () use ($wooCatId, $name, &$cat) {
                 // Link by woocommerce_id, else by exact name.
                 $cat = PosCategory::withTrashed()->firstOrNew(['woocommerce_id' => $wooCatId]);
-                if (!$cat->exists) {
+                if (! $cat->exists) {
                     $cat = PosCategory::withTrashed()->where('name', $name)->first() ?? $cat;
                 }
 
@@ -117,12 +110,13 @@ class ProductPullSync
                 $cat->deleted_at = null;
                 $cat->save();
             }, 3);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             $this->log('products.pull', 'warning', 'Failed creating missing category from Woo', [
                 'woocommerce_category_id' => $wooCatId,
                 'name' => $name,
                 'error' => $e->getMessage(),
             ]);
+
             return null;
         }
 
@@ -154,6 +148,7 @@ class ProductPullSync
                 $brand->save();
             }
             $cache[$wooBrandId] = $brand;
+
             return $brand;
         }
 
@@ -183,7 +178,7 @@ class ProductPullSync
                         }
                     }
                 }
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
             }
         }
 
@@ -194,7 +189,7 @@ class ProductPullSync
         try {
             DB::transaction(function () use ($wooBrandId, $name, $description, $imageSrc, &$brand) {
                 $brand = PosBrand::withTrashed()->firstOrNew(['woocommerce_id' => $wooBrandId]);
-                if (!$brand->exists) {
+                if (! $brand->exists) {
                     $brand = PosBrand::withTrashed()->where('name', $name)->first() ?? $brand;
                 }
 
@@ -220,12 +215,13 @@ class ProductPullSync
 
                 $brand->save();
             }, 3);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             $this->log('products.pull', 'warning', 'Failed creating missing brand from Woo', [
                 'woocommerce_brand_id' => $wooBrandId,
                 'name' => $name,
                 'error' => $e->getMessage(),
             ]);
+
             return null;
         }
 
@@ -239,9 +235,10 @@ class ProductPullSync
     private function ensureDefaultUnitId(): int
     {
         try {
-            $id = (int) (\App\Models\Unit::whereNull('deleted_at')->min('id') ?? 0);
+            $id = (int) (Unit::whereNull('deleted_at')->min('id') ?? 0);
+
             return $id > 0 ? $id : 1;
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             return 1;
         }
     }
@@ -255,8 +252,9 @@ class ProductPullSync
                 return $candidate;
             }
             $id = (int) (Warehouse::whereNull('deleted_at')->min('id') ?? 0);
+
             return $id > 0 ? $id : 1;
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             return 1;
         }
     }
@@ -297,8 +295,10 @@ class ProductPullSync
             $existingDeleted = [];
             foreach ($rows as $r) {
                 $wid = (int) ($r->warehouse_id ?? 0);
-                if ($wid <= 0) continue;
-                if (!empty($r->deleted_at)) {
+                if ($wid <= 0) {
+                    continue;
+                }
+                if (! empty($r->deleted_at)) {
                     $existingDeleted[$wid] = true;
                 } else {
                     $existingActive[$wid] = true;
@@ -323,11 +323,11 @@ class ProductPullSync
                     'deleted_at' => null,
                 ];
             }
-            if (!empty($toInsert)) {
+            if (! empty($toInsert)) {
                 DB::table('product_warehouse')->insert($toInsert);
             }
 
-            if (!empty($existingDeleted)) {
+            if (! empty($existingDeleted)) {
                 DB::table('product_warehouse')
                     ->where('product_id', $productId)
                     ->whereNull('product_variant_id')
@@ -339,7 +339,7 @@ class ProductPullSync
                         'updated_at' => $now,
                     ]);
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             // best-effort
         }
     }
@@ -377,8 +377,10 @@ class ProductPullSync
             $existingDeleted = [];
             foreach ($rows as $r) {
                 $wid = (int) ($r->warehouse_id ?? 0);
-                if ($wid <= 0) continue;
-                if (!empty($r->deleted_at)) {
+                if ($wid <= 0) {
+                    continue;
+                }
+                if (! empty($r->deleted_at)) {
                     $existingDeleted[$wid] = true;
                 } else {
                     $existingActive[$wid] = true;
@@ -403,11 +405,11 @@ class ProductPullSync
                     'deleted_at' => null,
                 ];
             }
-            if (!empty($toInsert)) {
+            if (! empty($toInsert)) {
                 DB::table('product_warehouse')->insert($toInsert);
             }
 
-            if (!empty($existingDeleted)) {
+            if (! empty($existingDeleted)) {
                 DB::table('product_warehouse')
                     ->where('product_id', $productId)
                     ->where('product_variant_id', $variantId)
@@ -419,7 +421,7 @@ class ProductPullSync
                         'updated_at' => $now,
                     ]);
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             // best-effort
         }
     }
@@ -452,7 +454,7 @@ class ProductPullSync
                 'context' => 'edit',
             ], 30, 5);
 
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 // Fallback for stores that block context=edit
                 $res = $this->client->getNoRetry('products/'.$wooProductId.'/variations', [
                     'page' => $page,
@@ -463,7 +465,7 @@ class ProductPullSync
                 ], 30, 5);
             }
 
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 $this->log('variants.pull', 'warning', 'Failed fetching Woo variations', [
                     'woocommerce_id' => $wooProductId,
                     'status' => $res->status(),
@@ -474,14 +476,18 @@ class ProductPullSync
             }
 
             $items = $res->json();
-            if (!is_array($items) || empty($items)) {
+            if (! is_array($items) || empty($items)) {
                 break;
             }
 
             foreach ($items as $v) {
-                if (!is_array($v)) continue;
+                if (! is_array($v)) {
+                    continue;
+                }
                 $varWooId = (int) ($v['id'] ?? 0);
-                if ($varWooId <= 0) continue;
+                if ($varWooId <= 0) {
+                    continue;
+                }
 
                 $sku = trim((string) ($v['sku'] ?? ''));
                 if ($sku === '') {
@@ -493,7 +499,9 @@ class ProductPullSync
                 $attrs = $v['attributes'] ?? [];
                 if (is_array($attrs)) {
                     foreach ($attrs as $a) {
-                        if (!is_array($a)) continue;
+                        if (! is_array($a)) {
+                            continue;
+                        }
                         $opt = trim((string) ($a['option'] ?? ''));
                         if ($opt !== '') {
                             $optParts[] = $opt;
@@ -520,8 +528,8 @@ class ProductPullSync
                         })
                         ->first();
 
-                    if (!$pv) {
-                        $pv = new ProductVariant();
+                    if (! $pv) {
+                        $pv = new ProductVariant;
                         $pv->product_id = (int) $product->id;
                     }
 
@@ -593,7 +601,7 @@ class ProductPullSync
                     if ($qty !== null && $qty !== '' && is_numeric($qty)) {
                         // WooCommerce's quantity becomes the balance: the difference is
                         // moved through StockService (locked + logged).
-                        app(\App\Services\StockService::class)->setBalance((int) $defaultWarehouseId, (int) $product->id, (int) $pv->id,
+                        app(StockService::class)->setBalance((int) $defaultWarehouseId, (int) $product->id, (int) $pv->id,
                             (float) $qty, 'woocommerce_sync', (int) $product->id, ['reason' => 'WooCommerce stock pull']);
                     }
                 }, 3);
@@ -627,13 +635,14 @@ class ProductPullSync
                 ])
                 ->get($url);
 
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 $this->log('products.pull', 'warning', 'Failed downloading product image', [
                     'woocommerce_id' => $wooId,
                     'url' => $url,
                     'status' => $res->status(),
                     'content_type' => (string) ($res->header('Content-Type') ?? ''),
                 ]);
+
                 return null;
             }
 
@@ -644,17 +653,22 @@ class ProductPullSync
                     'url' => $url,
                     'status' => $res->status(),
                 ]);
+
                 return null;
             }
 
             // Determine extension from Content-Type (preferred), fall back to url path.
             $ext = 'jpg';
             $ct = strtolower((string) ($res->header('Content-Type') ?? ''));
-            if (str_contains($ct, 'png')) $ext = 'png';
-            elseif (str_contains($ct, 'webp')) $ext = 'webp';
-            elseif (str_contains($ct, 'gif')) $ext = 'gif';
-            elseif (str_contains($ct, 'jpeg') || str_contains($ct, 'jpg')) $ext = 'jpg';
-            else {
+            if (str_contains($ct, 'png')) {
+                $ext = 'png';
+            } elseif (str_contains($ct, 'webp')) {
+                $ext = 'webp';
+            } elseif (str_contains($ct, 'gif')) {
+                $ext = 'gif';
+            } elseif (str_contains($ct, 'jpeg') || str_contains($ct, 'jpg')) {
+                $ext = 'jpg';
+            } else {
                 $path = parse_url($url, PHP_URL_PATH);
                 $guess = is_string($path) ? strtolower(pathinfo($path, PATHINFO_EXTENSION)) : '';
                 if (in_array($guess, ['jpg', 'jpeg', 'png', 'gif', 'webp'], true)) {
@@ -663,14 +677,15 @@ class ProductPullSync
             }
 
             $dir = public_path('images/products');
-            if (!is_dir($dir)) {
+            if (! is_dir($dir)) {
                 @mkdir($dir, 0755, true);
             }
-            if (!is_dir($dir)) {
+            if (! is_dir($dir)) {
                 $this->log('products.pull', 'warning', 'Product images directory missing/unwritable', [
                     'woocommerce_id' => $wooId,
                     'dir' => $dir,
                 ]);
+
                 return null;
             }
 
@@ -682,15 +697,17 @@ class ProductPullSync
                     'path' => $filePath,
                     'url' => $url,
                 ]);
+
                 return null;
             }
 
             return $filename;
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             $this->log('products.pull', 'warning', 'Product image download exception: '.$e->getMessage(), [
                 'woocommerce_id' => $wooId,
                 'url' => $url,
             ]);
+
             return null;
         }
     }
@@ -707,18 +724,24 @@ class ProductPullSync
         foreach ($directKeys as $k) {
             if (array_key_exists($k, $wp)) {
                 $v = $wp[$k];
-                if ($v === null || $v === '') continue;
-                if (is_numeric($v)) return (float) $v;
+                if ($v === null || $v === '') {
+                    continue;
+                }
+                if (is_numeric($v)) {
+                    return (float) $v;
+                }
                 if (is_string($v)) {
                     $v2 = trim(str_replace([',', ' '], ['', ''], $v));
-                    if ($v2 !== '' && is_numeric($v2)) return (float) $v2;
+                    if ($v2 !== '' && is_numeric($v2)) {
+                        return (float) $v2;
+                    }
                 }
             }
         }
 
         // Meta data array: [{id,key,value}, ...]
         $meta = $wp['meta_data'] ?? null;
-        if (!is_array($meta) || empty($meta)) {
+        if (! is_array($meta) || empty($meta)) {
             return null;
         }
 
@@ -738,16 +761,28 @@ class ProductPullSync
         ];
 
         foreach ($meta as $m) {
-            if (!is_array($m)) continue;
+            if (! is_array($m)) {
+                continue;
+            }
             $key = (string) ($m['key'] ?? '');
-            if ($key === '') continue;
-            if (!in_array($key, $metaKeys, true)) continue;
+            if ($key === '') {
+                continue;
+            }
+            if (! in_array($key, $metaKeys, true)) {
+                continue;
+            }
             $val = $m['value'] ?? null;
-            if ($val === null || $val === '') continue;
-            if (is_numeric($val)) return (float) $val;
+            if ($val === null || $val === '') {
+                continue;
+            }
+            if (is_numeric($val)) {
+                return (float) $val;
+            }
             if (is_string($val)) {
                 $v2 = trim(str_replace([',', ' '], ['', ''], $val));
-                if ($v2 !== '' && is_numeric($v2)) return (float) $v2;
+                if ($v2 !== '' && is_numeric($v2)) {
+                    return (float) $v2;
+                }
             }
         }
 
@@ -800,7 +835,7 @@ class ProductPullSync
                 'order' => 'asc',
             ], 30, 5);
 
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 $this->log('products.pull', 'error', 'Failed fetching products page', [
                     'page' => $page,
                     'status' => $res->status(),
@@ -817,7 +852,7 @@ class ProductPullSync
             }
 
             $items = $res->json();
-            if (!is_array($items) || empty($items)) {
+            if (! is_array($items) || empty($items)) {
                 $done = true;
                 break;
             }
@@ -840,12 +875,14 @@ class ProductPullSync
 
                 if ($wooId <= 0 || $name === '') {
                     $skipped++;
+
                     continue;
                 }
 
                 // We keep initial pull conservative: skip variations (handled via local variants in Stocky)
                 if ($type === 'variation') {
                     $skipped++;
+
                     continue;
                 }
 
@@ -860,6 +897,7 @@ class ProductPullSync
                         ->exists();
                     if ($exists) {
                         $skipped++;
+
                         continue;
                     }
                 }
@@ -875,13 +913,13 @@ class ProductPullSync
                         &$localProductId, $isVariable
                     ) {
                         $product = Product::whereNull('deleted_at')->where('woocommerce_id', $wooId)->first();
-                        if (!$product && $sku !== '') {
+                        if (! $product && $sku !== '') {
                             $product = Product::whereNull('deleted_at')->where('code', $sku)->first();
                         }
                         $isNew = false;
-                        if (!$product) {
+                        if (! $product) {
                             $isNew = true;
-                            $product = new Product();
+                            $product = new Product;
                             $product->Type_barcode = 'CODE128';
                             $product->type = $isVariable ? 'is_variant' : 'is_single';
                             $product->is_variant = $isVariable ? 1 : 0;
@@ -970,7 +1008,7 @@ class ProductPullSync
 
                         // Category mapping (first Woo category)
                         $cats = $wp['categories'] ?? [];
-                        if (is_array($cats) && !empty($cats)) {
+                        if (is_array($cats) && ! empty($cats)) {
                             $first = $cats[0];
                             $wooCatId = is_array($first) ? (int) ($first['id'] ?? 0) : (int) $first;
                             if ($wooCatId > 0) {
@@ -984,7 +1022,7 @@ class ProductPullSync
 
                         // Brand mapping (first Woo brand)
                         $brands = $wp['brands'] ?? [];
-                        if (is_array($brands) && !empty($brands)) {
+                        if (is_array($brands) && ! empty($brands)) {
                             $firstB = $brands[0];
                             $wooBrandId = is_array($firstB) ? (int) ($firstB['id'] ?? 0) : (int) $firstB;
                             if ($wooBrandId > 0) {
@@ -999,7 +1037,7 @@ class ProductPullSync
                         // Image (first Woo image) -> download
                         $src = '';
                         $images = $wp['images'] ?? null;
-                        if (is_array($images) && !empty($images)) {
+                        if (is_array($images) && ! empty($images)) {
                             $img0 = $images[0];
                             if (is_array($img0)) {
                                 $src = (string) ($img0['src'] ?? ($img0['url'] ?? ''));
@@ -1044,7 +1082,7 @@ class ProductPullSync
                         $qty = $wp['stock_quantity'] ?? null;
                         if ($qty !== null && $qty !== '') {
                             // WooCommerce's quantity becomes the balance (locked + logged).
-                            app(\App\Services\StockService::class)->setBalance((int) $defaultWarehouseId, (int) $product->id, null,
+                            app(StockService::class)->setBalance((int) $defaultWarehouseId, (int) $product->id, null,
                                 (float) $qty, 'woocommerce_sync', (int) $product->id, ['reason' => 'WooCommerce stock pull']);
                         }
 
@@ -1058,7 +1096,7 @@ class ProductPullSync
                             $this->pullWooVariationsIntoStocky($p, $wooId, $defaultWarehouseId, $shouldCancel);
                         }
                     }
-                } catch (\Throwable $e) {
+                } catch (Throwable $e) {
                     $errors++;
                     $this->log('products.pull', 'error', $e->getMessage(), [
                         'woocommerce_id' => $wooId,

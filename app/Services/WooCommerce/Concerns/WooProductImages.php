@@ -2,30 +2,11 @@
 
 namespace App\Services\WooCommerce\Concerns;
 
-use App\Models\Brand as PosBrand;
-use App\Models\Category as PosCategory;
-use App\Models\Client as PosClient;
 use App\Models\Product;
-use App\Models\product_warehouse;
-use App\Models\ProductVariant;
-use App\Models\Sale;
-use App\Models\SaleDetail;
-use App\Models\PaymentSale;
-use App\Models\PaymentMethod;
-use App\Models\Account;
-use App\Models\Setting;
-use App\Models\Unit;
-use App\Models\Warehouse;
 use App\Models\WooCommerceLog;
 use App\Models\WooCommerceSetting;
-use App\Services\WooCommerce\Concerns\WooSyncCore;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 use Throwable;
-use App\Services\WooCommerce\Concerns\WooAddressing;
-use App\Services\WooCommerce\Client;
 
 /**
  * Product image payloads and WordPress media upload, shared by the product push
@@ -49,23 +30,23 @@ trait WooProductImages
                 '_fields' => 'id,images',
             ], 10, 5);
 
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 return null;
             }
 
             $data = $res->json();
-            if (!is_array($data)) {
+            if (! is_array($data)) {
                 return null;
             }
 
             $images = $data['images'] ?? null;
-            if (!is_array($images)) {
+            if (! is_array($images)) {
                 // If field missing/invalid, treat as “no images”
                 return false;
             }
 
             return count($images) > 0;
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             return null;
         }
     }
@@ -86,7 +67,7 @@ trait WooProductImages
             if ($src) {
                 return [['src' => $src]];
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
         }
 
         return null;
@@ -101,12 +82,12 @@ trait WooProductImages
             }
 
             $public = public_path('images/products/'.$imageName);
-            if (!is_file($public)) {
+            if (! is_file($public)) {
                 return null;
             }
 
             return asset('images/products/'.$imageName);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             return null;
         }
     }
@@ -122,13 +103,13 @@ trait WooProductImages
                 $shouldCancel();
             }
             $settings = WooCommerceSetting::first();
-            if (!$settings) {
+            if (! $settings) {
                 return null;
             }
 
             $username = (string) ($settings->wp_username ?? '');
-            $appPass  = (string) ($settings->wp_app_password ?? '');
-            $baseUrl  = rtrim((string) ($settings->store_url ?? ''), '/');
+            $appPass = (string) ($settings->wp_app_password ?? '');
+            $baseUrl = rtrim((string) ($settings->store_url ?? ''), '/');
 
             if ($username === '' || $appPass === '' || $baseUrl === '') {
                 return null;
@@ -140,7 +121,7 @@ trait WooProductImages
             }
 
             $abs = public_path('images/products/'.$imageName);
-            if (!is_file($abs)) {
+            if (! is_file($abs)) {
                 return null;
             }
 
@@ -150,7 +131,7 @@ trait WooProductImages
                 if (is_int($size) && $size > (5 * 1024 * 1024)) {
                     return null;
                 }
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
             }
 
             $searchTimeout = (int) env('WOO_WP_MEDIA_SEARCH_TIMEOUT', 10);
@@ -167,7 +148,7 @@ trait WooProductImages
                     $shouldCancel();
                 }
                 $matches = function ($m) use ($imageName, $filenameBase): bool {
-                    if (!is_array($m)) {
+                    if (! is_array($m)) {
                         return false;
                     }
                     $src = (string) ($m['source_url'] ?? '');
@@ -212,15 +193,15 @@ trait WooProductImages
                             '_fields' => 'id,source_url,media_details',
                         ]);
 
-                    if (!$mediaList->successful()) {
+                    if (! $mediaList->successful()) {
                         return null;
                     }
                     $items = $mediaList->json();
-                    if (!is_array($items)) {
+                    if (! is_array($items)) {
                         return null;
                     }
                     foreach ($items as $m) {
-                        if (!$matches($m)) {
+                        if (! $matches($m)) {
                             continue;
                         }
                         $id = (int) ($m['id'] ?? 0);
@@ -229,6 +210,7 @@ trait WooProductImages
                             return ['id' => $id, 'src' => $src];
                         }
                     }
+
                     return null;
                 };
 
@@ -243,15 +225,15 @@ trait WooProductImages
                             '_fields' => 'id,source_url,media_details',
                         ]);
 
-                    if (!$mediaList->successful()) {
+                    if (! $mediaList->successful()) {
                         return null;
                     }
                     $items = $mediaList->json();
-                    if (!is_array($items)) {
+                    if (! is_array($items)) {
                         return null;
                     }
                     foreach ($items as $m) {
-                        if (!$matches($m)) {
+                        if (! $matches($m)) {
                             continue;
                         }
                         $id = (int) ($m['id'] ?? 0);
@@ -260,22 +242,23 @@ trait WooProductImages
                             return ['id' => $id, 'src' => $src];
                         }
                     }
+
                     return null;
                 };
 
                 // Try exact filename first, then base name, then slug(base name)
                 $found = $trySearch($imageName);
-                if (!$found && $filenameBase !== '' && $filenameBase !== $imageName) {
+                if (! $found && $filenameBase !== '' && $filenameBase !== $imageName) {
                     $found = $trySearch($filenameBase);
                 }
-                if (!$found && $filenameBase !== '') {
+                if (! $found && $filenameBase !== '') {
                     // WP stores media as attachment posts; slug is often the filename base
                     $found = $trySlug($filenameBase);
                 }
                 if ($found) {
                     return $found;
                 }
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 try {
                     WooCommerceLog::create([
                         'action' => 'media.resolve',
@@ -287,8 +270,9 @@ trait WooProductImages
                             'error' => $e->getMessage(),
                         ],
                     ]);
-                } catch (\Throwable $e2) {
+                } catch (Throwable $e2) {
                 }
+
                 return null;
             }
 
@@ -309,7 +293,7 @@ trait WooProductImages
 
                 if ($upload->successful() || $upload->status() === 201) {
                     $body = $upload->json();
-                    $id  = (int) ($body['id'] ?? 0);
+                    $id = (int) ($body['id'] ?? 0);
                     $src = (string) ($body['source_url'] ?? '');
                     if ($id > 0) {
                         return ['id' => $id, 'src' => $src];
@@ -328,9 +312,9 @@ trait WooProductImages
                             'body' => $upload->body(),
                         ],
                     ]);
-                } catch (\Throwable $e2) {
+                } catch (Throwable $e2) {
                 }
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 try {
                     WooCommerceLog::create([
                         'action' => 'media.upload',
@@ -342,11 +326,12 @@ trait WooProductImages
                             'error' => $e->getMessage(),
                         ],
                     ]);
-                } catch (\Throwable $e2) {
+                } catch (Throwable $e2) {
                 }
+
                 return null;
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             try {
                 WooCommerceLog::create([
                     'action' => 'media.upload',
@@ -357,7 +342,7 @@ trait WooProductImages
                         'error' => $e->getMessage(),
                     ],
                 ]);
-            } catch (\Throwable $e2) {
+            } catch (Throwable $e2) {
             }
         }
 

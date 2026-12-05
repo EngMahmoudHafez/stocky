@@ -2,31 +2,13 @@
 
 namespace App\Services\WooCommerce;
 
-use App\Models\Brand as PosBrand;
-use App\Models\Category as PosCategory;
-use App\Models\Client as PosClient;
 use App\Models\Product;
 use App\Models\product_warehouse;
 use App\Models\ProductVariant;
-use App\Models\Sale;
-use App\Models\SaleDetail;
-use App\Models\PaymentSale;
-use App\Models\PaymentMethod;
-use App\Models\Account;
-use App\Models\Setting;
-use App\Models\Unit;
-use App\Models\Warehouse;
-use App\Models\WooCommerceLog;
-use App\Models\WooCommerceSetting;
+use App\Services\WooCommerce\Concerns\WooProductImages;
 use App\Services\WooCommerce\Concerns\WooSyncCore;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
 use Throwable;
-use App\Services\WooCommerce\Concerns\WooAddressing;
-use App\Services\WooCommerce\Concerns\WooProductImages;
-use App\Services\WooCommerce\Concerns\WooBrandImages;
 
 /**
  * Stock push: product, variant and combo quantities sent to WooCommerce.
@@ -36,8 +18,8 @@ use App\Services\WooCommerce\Concerns\WooBrandImages;
  */
 class StockSync
 {
-    use WooSyncCore;
     use WooProductImages;
+    use WooSyncCore;
 
     // ---------------------------------------------------------------------
     // Stock sync (POS -> Woo)
@@ -60,6 +42,7 @@ class StockSync
                             if ($progress) {
                                 $progress(['processed' => $processed, 'updated' => $updated, 'errors' => $errors]);
                             }
+
                             continue;
                         }
 
@@ -82,12 +65,12 @@ class StockSync
                                     5
                                 );
 
-                                if (!$vres->successful()) {
+                                if (! $vres->successful()) {
                                     break;
                                 }
 
                                 $list = $vres->json();
-                                if (empty($list) || !is_array($list)) {
+                                if (empty($list) || ! is_array($list)) {
                                     break;
                                 }
 
@@ -193,6 +176,7 @@ class StockSync
                             if ($progress) {
                                 $progress(['processed' => $processed, 'updated' => $updated, 'errors' => $errors]);
                             }
+
                             continue;
                         }
 
@@ -214,6 +198,7 @@ class StockSync
                             if ($progress) {
                                 $progress(['processed' => $processed, 'updated' => $updated, 'errors' => $errors]);
                             }
+
                             continue;
                         }
 
@@ -256,6 +241,7 @@ class StockSync
             ->sum('qte');
 
         $qty = (int) round($sum);
+
         return $qty < 0 ? 0 : $qty;
     }
 
@@ -267,6 +253,7 @@ class StockSync
             ->sum('qte');
 
         $qty = (int) round($sum);
+
         return $qty < 0 ? 0 : $qty;
     }
 

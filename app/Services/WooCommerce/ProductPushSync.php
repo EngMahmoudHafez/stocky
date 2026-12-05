@@ -2,31 +2,12 @@
 
 namespace App\Services\WooCommerce;
 
-use App\Models\Brand as PosBrand;
-use App\Models\Category as PosCategory;
-use App\Models\Client as PosClient;
 use App\Models\Product;
-use App\Models\product_warehouse;
 use App\Models\ProductVariant;
 use App\Models\Sale;
-use App\Models\SaleDetail;
-use App\Models\PaymentSale;
-use App\Models\PaymentMethod;
-use App\Models\Account;
-use App\Models\Setting;
-use App\Models\Unit;
-use App\Models\Warehouse;
-use App\Models\WooCommerceLog;
-use App\Models\WooCommerceSetting;
-use App\Services\WooCommerce\Concerns\WooSyncCore;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
-use Throwable;
-use App\Services\WooCommerce\Concerns\WooAddressing;
 use App\Services\WooCommerce\Concerns\WooProductImages;
-use App\Services\WooCommerce\Concerns\WooBrandImages;
+use App\Services\WooCommerce\Concerns\WooSyncCore;
+use Throwable;
 
 /**
  * Product push: Stocky products and variants to WooCommerce with strict Woo id
@@ -37,8 +18,8 @@ use App\Services\WooCommerce\Concerns\WooBrandImages;
  */
 class ProductPushSync
 {
-    use WooSyncCore;
     use WooProductImages;
+    use WooSyncCore;
 
     // ---------------------------------------------------------------------
     // Helpers (meta + strict identity)
@@ -46,12 +27,12 @@ class ProductPushSync
     private function wooMetaValue(array $wooProduct, string $key): ?string
     {
         $meta = $wooProduct['meta_data'] ?? null;
-        if (!is_array($meta)) {
+        if (! is_array($meta)) {
             return null;
         }
 
         foreach ($meta as $m) {
-            if (!is_array($m)) {
+            if (! is_array($m)) {
                 continue;
             }
             if (($m['key'] ?? null) === $key) {
@@ -60,6 +41,7 @@ class ProductPushSync
                     return null;
                 }
                 $s = trim((string) $v);
+
                 return $s === '' ? null : $s;
             }
         }
@@ -86,8 +68,9 @@ class ProductPushSync
                 '_fields' => 'id,slug',
                 'context' => 'edit',
             ], 20, 5);
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 $cached = 1;
+
                 return $cached;
             }
 
@@ -95,22 +78,26 @@ class ProductPushSync
             $items = is_array($body) ? ($body['categories'] ?? $body) : [];
             if (is_array($items)) {
                 foreach ($items as $it) {
-                    if (!is_array($it)) continue;
+                    if (! is_array($it)) {
+                        continue;
+                    }
                     if (($it['slug'] ?? null) === 'uncategorized') {
                         $id = (int) ($it['id'] ?? 0);
                         if ($id > 0) {
                             $cached = $id;
+
                             return $cached;
                         }
                     }
                 }
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             // ignore
         }
 
         // Fallback (common default)
         $cached = 1;
+
         return $cached;
     }
 
@@ -128,25 +115,30 @@ class ProductPushSync
                 '_fields' => 'id,categories',
                 'context' => 'edit',
             ], 20, 5);
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 return [];
             }
             $body = $res->json();
-            if (!is_array($body)) {
+            if (! is_array($body)) {
                 return [];
             }
             $cats = $body['categories'] ?? [];
-            if (!is_array($cats)) {
+            if (! is_array($cats)) {
                 return [];
             }
             $ids = [];
             foreach ($cats as $c) {
-                if (!is_array($c)) continue;
+                if (! is_array($c)) {
+                    continue;
+                }
                 $id = (int) ($c['id'] ?? 0);
-                if ($id > 0) $ids[$id] = true;
+                if ($id > 0) {
+                    $ids[$id] = true;
+                }
             }
+
             return array_map('intval', array_keys($ids));
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             return [];
         }
     }
@@ -178,6 +170,7 @@ class ProductPushSync
                     $unique[$id] = true;
                 }
             }
+
             return count($unique) === 0 || (count($unique) === 1 && isset($unique[$uncatId]));
         }
 
@@ -201,23 +194,24 @@ class ProductPushSync
                 'context' => 'edit',
                 'status' => 'any',
             ], 12, 5);
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 // Some stores block context=edit on GET (security plugins). Fallback to default context.
                 $res = $this->client->getNoRetry('products/'.$wooProductId, [
                     '_fields' => 'id,type',
                     'status' => 'any',
                 ], 12, 5);
             }
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 return null;
             }
             $body = $res->json();
-            if (!is_array($body)) {
+            if (! is_array($body)) {
                 return null;
             }
             $type = trim((string) ($body['type'] ?? ''));
+
             return $type !== '' ? $type : null;
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             return null;
         }
     }
@@ -258,7 +252,7 @@ class ProductPushSync
                     'per_page' => $per,
                     'context' => 'edit',
                 ], 20, 5);
-                if (!$res->successful()) {
+                if (! $res->successful()) {
                     // Fallback: some stores block context=edit on GET.
                     $res = $this->client->getNoRetry('products/'.$wooProductId.'/variations', [
                         'page' => $page,
@@ -267,17 +261,19 @@ class ProductPushSync
                     ], 20, 5);
                 }
 
-                if (!$res->successful()) {
+                if (! $res->successful()) {
                     break;
                 }
 
                 $list = $res->json();
-                if (!is_array($list) || empty($list)) {
+                if (! is_array($list) || empty($list)) {
                     break;
                 }
 
                 foreach ($list as $v) {
-                    if (!is_array($v)) continue;
+                    if (! is_array($v)) {
+                        continue;
+                    }
                     $vid = (int) ($v['id'] ?? 0);
                     if ($vid > 0) {
                         $ids[] = $vid;
@@ -289,7 +285,7 @@ class ProductPushSync
                 }
                 $page++;
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             // ignore, fallback below if any ids were collected
         }
 
@@ -322,7 +318,7 @@ class ProductPushSync
                     $deleted += count($chunk);
                     $batchOk = true;
                 }
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 $batchOk = false;
             }
 
@@ -351,7 +347,7 @@ class ProductPushSync
                     if ($res->successful()) {
                         $deleted++;
                     }
-                } catch (\Throwable $e) {
+                } catch (Throwable $e) {
                     // ignore per-variation errors
                 }
             }
@@ -396,7 +392,7 @@ class ProductPushSync
                 '_fields' => 'id,sku,attributes,meta_data',
             ], 20, 5);
 
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 // Fallback: some stores block context=edit on GET.
                 $res = $this->client->getNoRetry('products/'.$wooProductId.'/variations', [
                     'page' => $page,
@@ -405,26 +401,32 @@ class ProductPushSync
                 ], 20, 5);
             }
 
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 break;
             }
 
             $list = $res->json();
-            if (!is_array($list) || empty($list)) {
+            if (! is_array($list) || empty($list)) {
                 break;
             }
 
             foreach ($list as $v) {
-                if (!is_array($v)) continue;
+                if (! is_array($v)) {
+                    continue;
+                }
                 $vid = (int) ($v['id'] ?? 0);
-                if ($vid <= 0) continue;
+                if ($vid <= 0) {
+                    continue;
+                }
 
                 $sku = trim((string) ($v['sku'] ?? ''));
                 $option = null;
                 $attrs = $v['attributes'] ?? [];
                 if (is_array($attrs)) {
                     foreach ($attrs as $a) {
-                        if (!is_array($a)) continue;
+                        if (! is_array($a)) {
+                            continue;
+                        }
                         $opt = trim((string) ($a['option'] ?? ''));
                         if ($opt !== '') {
                             $option = $opt;
@@ -437,7 +439,9 @@ class ProductPushSync
                 $meta = $v['meta_data'] ?? [];
                 if (is_array($meta)) {
                     foreach ($meta as $m) {
-                        if (!is_array($m)) continue;
+                        if (! is_array($m)) {
+                            continue;
+                        }
                         if (($m['key'] ?? null) === self::WOO_META_EXTERNAL_VARIANT_ID) {
                             $val = (string) ($m['value'] ?? '');
                             if ($val !== '') {
@@ -507,35 +511,38 @@ class ProductPushSync
                             if (count($samples) < 20) {
                                 $samples[] = ['product_id' => $product->id ?? null, 'woocommerce_id' => $wooId, 'reason' => 'missing_woocommerce_id'];
                             }
+
                             continue;
                         }
 
                         $cat = null;
                         try {
                             $cat = $product->category;
-                        } catch (\Throwable $e) {
+                        } catch (Throwable $e) {
                             $cat = null;
                         }
 
-                        $wooCatId = $cat && !empty($cat->woocommerce_id) ? (int) $cat->woocommerce_id : 0;
+                        $wooCatId = $cat && ! empty($cat->woocommerce_id) ? (int) $cat->woocommerce_id : 0;
                         if ($wooCatId <= 0) {
                             $skipped++;
                             $skippedNoCategoryMapping++;
                             if (count($samples) < 20) {
                                 $samples[] = ['product_id' => $product->id ?? null, 'woocommerce_id' => $wooId, 'reason' => 'missing_category_mapping'];
                             }
+
                             continue;
                         }
 
                         // If the Woo product has Uncategorized, replace it with the mapped Stocky category.
                         $existingIds = $this->wooProductCategoryIds($wooId);
                         $hasUncategorized = in_array((int) $uncatId, $existingIds, true);
-                        if (!$hasUncategorized) {
+                        if (! $hasUncategorized) {
                             $skipped++;
                             $skippedNoUncategorized++;
                             if (count($samples) < 20) {
                                 $samples[] = ['product_id' => $product->id ?? null, 'woocommerce_id' => $wooId, 'reason' => 'no_uncategorized'];
                             }
+
                             continue;
                         }
 
@@ -543,7 +550,7 @@ class ProductPushSync
                         $newIds = array_values(array_unique(array_filter($existingIds, function ($id) use ($uncatId) {
                             return (int) $id > 0 && (int) $id !== (int) $uncatId;
                         })));
-                        if (!in_array($wooCatId, $newIds, true)) {
+                        if (! in_array($wooCatId, $newIds, true)) {
                             $newIds[] = $wooCatId;
                         }
                         $payloadCats = array_map(fn ($id) => ['id' => (int) $id], $newIds);
@@ -552,7 +559,7 @@ class ProductPushSync
                             'categories' => $payloadCats,
                         ], 20, 5);
 
-                        if (!$res->successful()) {
+                        if (! $res->successful()) {
                             $errors++;
                             $this->log('products.fix_categories', 'error', 'Woo request failed', [
                                 'product_id' => $product->id,
@@ -560,6 +567,7 @@ class ProductPushSync
                                 'status' => $res->status(),
                                 'body' => $res->body(),
                             ]);
+
                             continue;
                         }
 
@@ -567,7 +575,7 @@ class ProductPushSync
                         if ($progress) {
                             $progress(['stage' => 'fixed', 'processed' => $processed, 'fixed' => $fixed, 'errors' => $errors, 'skipped' => $skipped]);
                         }
-                    } catch (\Throwable $e) {
+                    } catch (Throwable $e) {
                         $errors++;
                         $this->log('products.fix_categories', 'error', $e->getMessage(), ['product_id' => $product->id ?? null]);
                     }
@@ -601,17 +609,17 @@ class ProductPushSync
 
         $expectedSku = trim((string) ($expectedSku ?? ''));
         $res = $this->client->getNoRetry('products/'.$wooId, ['status' => 'any', 'context' => 'edit'], 10, 5);
-        if (!$res->successful()) {
+        if (! $res->successful()) {
             // Fallback for stores that block context=edit on GET.
             $res = $this->client->getNoRetry('products/'.$wooId, ['status' => 'any'], 10, 5);
         }
 
-        if (!$res->successful()) {
+        if (! $res->successful()) {
             return false;
         }
 
         $data = $res->json();
-        if (!is_array($data)) {
+        if (! is_array($data)) {
             return false;
         }
 
@@ -645,7 +653,7 @@ class ProductPushSync
             $status = $res->status();
             $data = $res->json();
 
-            if (!$res->successful() || !is_array($data)) {
+            if (! $res->successful() || ! is_array($data)) {
                 return ['ok' => false, 'status' => $status, 'body' => $res->body()];
             }
 
@@ -653,11 +661,11 @@ class ProductPushSync
                 'ok' => true,
                 'status' => $status,
                 'type' => (string) ($data['type'] ?? ''),
-                'sku'  => (string) ($data['sku'] ?? ''),
+                'sku' => (string) ($data['sku'] ?? ''),
                 'external_product_id' => $this->wooMetaValue($data, self::WOO_META_EXTERNAL_PRODUCT_ID),
-                'stocky_product_id'   => $this->wooMetaValue($data, self::WOO_META_STOCKY_PRODUCT_ID),
+                'stocky_product_id' => $this->wooMetaValue($data, self::WOO_META_STOCKY_PRODUCT_ID),
             ];
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             return ['ok' => false, 'status' => null, 'body' => $e->getMessage()];
         }
     }
@@ -679,7 +687,7 @@ class ProductPushSync
 
         try {
             $page = 1;
-            $per  = 100;
+            $per = 100;
 
             while (true) {
                 if ($progress) {
@@ -687,20 +695,20 @@ class ProductPushSync
                 }
 
                 $res = $this->client->getNoRetry('products', [
-                    'page'     => $page,
+                    'page' => $page,
                     'per_page' => $per,
-                    'status'   => 'any',
-                    'context'  => 'edit',
-                    '_fields'  => 'id,type,sku,meta_data',
+                    'status' => 'any',
+                    'context' => 'edit',
+                    '_fields' => 'id,type,sku,meta_data',
                 ], 20, 5);
                 $hasMeta = true;
-                if (!$res->successful()) {
+                if (! $res->successful()) {
                     // Fallback: remove context=edit (some stores block it).
                     $res2 = $this->client->getNoRetry('products', [
-                        'page'     => $page,
+                        'page' => $page,
                         'per_page' => $per,
-                        'status'   => 'any',
-                        '_fields'  => 'id,type,sku',
+                        'status' => 'any',
+                        '_fields' => 'id,type,sku',
                     ], 20, 5);
                     if ($res2->successful()) {
                         $res = $res2;
@@ -708,22 +716,22 @@ class ProductPushSync
                     }
                 }
 
-                if (!$res->successful()) {
+                if (! $res->successful()) {
                     $this->log('products.push', 'warning', 'Failed building remote index', [
                         'status' => $res->status(),
-                        'body'   => $res->body(),
-                        'page'   => $page,
+                        'body' => $res->body(),
+                        'page' => $page,
                     ]);
                     break;
                 }
 
                 $items = $res->json();
-                if (empty($items) || !is_array($items)) {
+                if (empty($items) || ! is_array($items)) {
                     break;
                 }
 
                 foreach ($items as $it) {
-                    if (!is_array($it)) {
+                    if (! is_array($it)) {
                         continue;
                     }
                     $rid = (int) ($it['id'] ?? 0);
@@ -741,19 +749,19 @@ class ProductPushSync
                     if ($sku !== '') {
                         $key = mb_strtolower($sku);
                         // Keep first occurrence; duplicates -> ambiguous, but we handle later via strict validation.
-                        if (!isset($remoteBySku[$key])) {
+                        if (! isset($remoteBySku[$key])) {
                             $remoteBySku[$key] = $rid;
                         }
                     }
 
                     if ($hasMeta) {
                         $external = $this->wooMetaValue($it, self::WOO_META_EXTERNAL_PRODUCT_ID);
-                        if ($external !== null && !isset($remoteByExternalId[$external])) {
+                        if ($external !== null && ! isset($remoteByExternalId[$external])) {
                             $remoteByExternalId[$external] = $rid;
                         }
 
                         $stocky = $this->wooMetaValue($it, self::WOO_META_STOCKY_PRODUCT_ID);
-                        if ($stocky !== null && !isset($remoteByExternalId[$stocky])) {
+                        if ($stocky !== null && ! isset($remoteByExternalId[$stocky])) {
                             $remoteByExternalId[$stocky] = $rid;
                         }
                     }
@@ -776,7 +784,7 @@ class ProductPushSync
 
                 $page++;
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             $this->log('products.push', 'warning', 'Remote index failed with exception', ['error' => $e->getMessage()]);
         }
 
@@ -852,7 +860,7 @@ class ProductPushSync
                 '_fields' => 'id,type,sku,meta_data',
                 'context' => 'edit',
             ], 10, 5);
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 // Fallback: some stores block context=edit on GET.
                 $res = $this->client->getNoRetry('products', [
                     'sku' => $sku,
@@ -871,12 +879,12 @@ class ProductPushSync
                 ]);
             }
 
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 return 0;
             }
 
             $list = $res->json();
-            if (!is_array($list) || count($list) === 0) {
+            if (! is_array($list) || count($list) === 0) {
                 // Woo can keep SKUs reserved in lookup table even when product is trashed.
                 // Try to resolve in trash before declaring "not found".
                 try {
@@ -898,7 +906,7 @@ class ProductPushSync
                         '_fields' => 'id,type,sku,meta_data,parent_id',
                         'context' => 'edit',
                     ], 10, 5);
-                    if (!$trashRes->successful()) {
+                    if (! $trashRes->successful()) {
                         $trashRes = $this->client->getNoRetry('products', [
                             'sku' => $sku,
                             'status' => 'trash',
@@ -921,7 +929,7 @@ class ProductPushSync
                         if (is_array($trashList) && count($trashList) > 0) {
                             $matches = [];
                             foreach ($trashList as $it) {
-                                if (!is_array($it)) {
+                                if (! is_array($it)) {
                                     continue;
                                 }
                                 if ((string) ($it['type'] ?? '') === 'variation') {
@@ -930,6 +938,7 @@ class ProductPushSync
                                     if ($pid > 0) {
                                         $matches[$pid] = true;
                                     }
+
                                     continue;
                                 }
                                 $remoteSku = trim((string) ($it['sku'] ?? ''));
@@ -942,12 +951,14 @@ class ProductPushSync
                             }
                             if (count($matches) === 1) {
                                 $wooId = (int) array_key_first($matches);
+
                                 return $this->validateWooProductIdStrict($wooId, $sku, $localId) ? $wooId : -1;
                             }
+
                             return count($matches) === 0 ? 0 : -1;
                         }
                     }
-                } catch (\Throwable $e) {
+                } catch (Throwable $e) {
                 }
 
                 return 0;
@@ -955,7 +966,7 @@ class ProductPushSync
 
             $matches = [];
             foreach ($list as $it) {
-                if (!is_array($it)) {
+                if (! is_array($it)) {
                     continue;
                 }
                 if ((string) ($it['type'] ?? '') === 'variation') {
@@ -978,7 +989,7 @@ class ProductPushSync
 
             // Final strict validation gate
             return $this->validateWooProductIdStrict($wooId, $sku, $localId) ? $wooId : -1;
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             if ($emit) {
                 $emit([
                     'substep' => 'http_end',
@@ -989,6 +1000,7 @@ class ProductPushSync
                     'worker_heartbeat_at' => now()->toDateTimeString(),
                 ]);
             }
+
             return 0;
         }
     }
@@ -1003,14 +1015,13 @@ class ProductPushSync
         ?int $startAfterId = null,
         ?int $maxProducts = null,
         array $initial = []
-    ): array
-    {
+    ): array {
         ini_set('max_execution_time', 2000);
         ini_set('memory_limit', '512M');
 
         $created = (int) ($initial['created'] ?? 0);
         $updated = (int) ($initial['updated'] ?? 0);
-        $errors  = (int) ($initial['errors'] ?? 0);
+        $errors = (int) ($initial['errors'] ?? 0);
         $processed = (int) ($initial['processed'] ?? 0);
         $missingSku = (int) ($initial['missing_sku'] ?? 0);
         $maxConsecutiveWooFailures = (int) env('WOO_MAX_CONSECUTIVE_FAILURES', 7);
@@ -1055,14 +1066,14 @@ class ProductPushSync
                 $emit = function (array $extra = []) use (
                     $progress, &$created, &$updated, &$errors, &$processed, &$missingSku, $product
                 ) {
-                    if (!$progress) {
+                    if (! $progress) {
                         return;
                     }
                     $progress(array_merge([
                         'processed' => $processed,
-                        'created'   => $created,
-                        'updated'   => $updated,
-                        'errors'    => $errors,
+                        'created' => $created,
+                        'updated' => $updated,
+                        'errors' => $errors,
                         'missing_sku' => $missingSku,
                         'current_product_id' => (int) $product->id,
                         'current_sku' => (string) ($product->code ?? ''),
@@ -1092,7 +1103,7 @@ class ProductPushSync
                         try {
                             $product->woocommerce_missing_sku = 1;
                             $product->save();
-                        } catch (\Throwable $e) {
+                        } catch (Throwable $e) {
                         }
 
                         $emit([
@@ -1111,11 +1122,11 @@ class ProductPushSync
 
                     // Clear missing SKU marker if it was set before
                     try {
-                        if (!empty($product->woocommerce_missing_sku)) {
+                        if (! empty($product->woocommerce_missing_sku)) {
                             $product->woocommerce_missing_sku = 0;
                             $product->save();
                         }
-                    } catch (\Throwable $e) {
+                    } catch (Throwable $e) {
                     }
 
                     // ---- STRICT resolve (prefer cached index; fallback to /products?sku only if needed) ----
@@ -1137,7 +1148,7 @@ class ProductPushSync
                                 $remoteByExternalId[(string) $product->id] = (int) $existingLocalWooId;
                             }
                         }
-                    } catch (\Throwable $e) {
+                    } catch (Throwable $e) {
                         $resolvedWooId = 0;
                     }
 
@@ -1158,6 +1169,7 @@ class ProductPushSync
                             'product_id' => $product->id,
                             'sku' => $sku,
                         ]);
+
                         continue;
                     }
 
@@ -1175,7 +1187,7 @@ class ProductPushSync
                         $emit(['stage' => 'sku_found', 'woocommerce_id' => (int) $resolvedWooId]);
                     } else {
                         // Not found remotely (or fallback failed) => we will create
-                        if (!empty($product->woocommerce_id)) {
+                        if (! empty($product->woocommerce_id)) {
                             $product->woocommerce_id = null;
                             $product->save();
                         }
@@ -1186,7 +1198,7 @@ class ProductPushSync
                     $categoriesPayload = [];
                     try {
                         $cat = $product->category;
-                        if ($cat && !empty($cat->woocommerce_id)) {
+                        if ($cat && ! empty($cat->woocommerce_id)) {
                             $categoriesPayload[] = ['id' => (int) $cat->woocommerce_id];
                         } elseif ($cat) {
                             $this->log('products.push', 'warning', 'Missing Woo category mapping', [
@@ -1195,7 +1207,7 @@ class ProductPushSync
                                 'category_name' => $cat->name ?? null,
                             ]);
                         }
-                    } catch (\Throwable $e) {
+                    } catch (Throwable $e) {
                         $this->log('products.push', 'warning', 'Category resolution failed', ['product_id' => $product->id]);
                     }
 
@@ -1203,7 +1215,7 @@ class ProductPushSync
                     $tagsPayload = [];
                     try {
                         $brand = $product->brand;
-                        if ($brand && !empty($brand->woocommerce_id)) {
+                        if ($brand && ! empty($brand->woocommerce_id)) {
                             $tagsPayload[] = ['id' => (int) $brand->woocommerce_id];
                         } elseif ($brand) {
                             $this->log('products.push', 'warning', 'Missing Woo brand mapping', [
@@ -1212,7 +1224,7 @@ class ProductPushSync
                                 'brand_name' => $brand->name ?? null,
                             ]);
                         }
-                    } catch (\Throwable $e) {
+                    } catch (Throwable $e) {
                         $this->log('products.push', 'warning', 'Brand resolution failed', ['product_id' => $product->id]);
                     }
 
@@ -1220,9 +1232,9 @@ class ProductPushSync
 
                     // ---- Base payload ----
                     $payload = [
-                        'name'   => (string) ($product->name ?? ''),
-                        'type'   => $isVariant ? 'variable' : 'simple',
-                        'sku'    => $sku,
+                        'name' => (string) ($product->name ?? ''),
+                        'type' => $isVariant ? 'variable' : 'simple',
+                        'sku' => $sku,
                         'status' => 'publish',
                         'meta_data' => [
                             ['key' => self::WOO_META_EXTERNAL_PRODUCT_ID, 'value' => (string) $product->id],
@@ -1257,7 +1269,7 @@ class ProductPushSync
                     $payload['description'] = $note;
                     $payload['short_description'] = $note;
 
-                    if (!$isVariant) {
+                    if (! $isVariant) {
                         $payload['regular_price'] = number_format((float) ($product->price ?? 0), 2, '.', '');
 
                         // Discount sync (Stocky -> Woo via sale_price)
@@ -1309,7 +1321,7 @@ class ProductPushSync
                                 ->values()
                                 ->all();
 
-                            if (!empty($variantNames)) {
+                            if (! empty($variantNames)) {
                                 $payload['attributes'] = [[
                                     'name' => 'Variant',
                                     'visible' => true,
@@ -1317,15 +1329,15 @@ class ProductPushSync
                                     'options' => array_values($variantNames),
                                 ]];
                             }
-                        } catch (\Throwable $e) {
+                        } catch (Throwable $e) {
                             $this->log('products.push', 'warning', 'Failed preparing variant attributes', ['product_id' => $product->id]);
                         }
                     }
 
-                    if (!empty($categoriesPayload)) {
+                    if (! empty($categoriesPayload)) {
                         $payload['categories'] = $categoriesPayload;
                     }
-                    if (!empty($tagsPayload)) {
+                    if (! empty($tagsPayload)) {
                         $payload['brands'] = $tagsPayload;
                     }
 
@@ -1341,7 +1353,7 @@ class ProductPushSync
                             if ($images) {
                                 $payload['images'] = $images;
                             }
-                        } catch (\Throwable $e) {
+                        } catch (Throwable $e) {
                         }
                     }
 
@@ -1349,16 +1361,16 @@ class ProductPushSync
                     $res = null;
                     $wasUpdate = false;
 
-                    if (!empty($product->woocommerce_id)) {
+                    if (! empty($product->woocommerce_id)) {
                         $emit(['stage' => 'woo_update']);
 
                         // Keep updates minimal to avoid expensive operations
                         $updatePayload = $payload;
                         // Categories can be expensive to update; only apply them if the remote
                         // product is currently uncategorized and we have a mapped category.
-                        if (!empty($categoriesPayload)) {
+                        if (! empty($categoriesPayload)) {
                             $needsFix = $this->wooProductNeedsCategoryFix((int) $product->woocommerce_id);
-                            if (!$needsFix) {
+                            if (! $needsFix) {
                                 unset($updatePayload['categories']);
                             }
                         } else {
@@ -1373,7 +1385,7 @@ class ProductPushSync
                             $remoteType = $this->wooProductType((int) $product->woocommerce_id);
 
                             if ($remoteType !== null && $remoteType !== $desiredType) {
-                                if (!$isVariant && $remoteType === 'variable') {
+                                if (! $isVariant && $remoteType === 'variable') {
                                     $emit([
                                         'stage' => 'type_convert',
                                         'from' => $remoteType,
@@ -1386,7 +1398,7 @@ class ProductPushSync
                                         ProductVariant::where('product_id', $product->id)
                                             ->whereNull('deleted_at')
                                             ->update(['woocommerce_variation_id' => null]);
-                                    } catch (\Throwable $e) {
+                                    } catch (Throwable $e) {
                                     }
 
                                     // Explicitly clear attributes/default_attributes on the parent.
@@ -1410,7 +1422,7 @@ class ProductPushSync
                                     $updatePayload['sale_price'] = '';
 
                                     // Ensure we send at least the attribute scaffold.
-                                    if (empty($updatePayload['attributes']) || !is_array($updatePayload['attributes'])) {
+                                    if (empty($updatePayload['attributes']) || ! is_array($updatePayload['attributes'])) {
                                         try {
                                             $variantNames = ProductVariant::where('product_id', $product->id)
                                                 ->whereNull('deleted_at')
@@ -1420,7 +1432,7 @@ class ProductPushSync
                                                 ->values()
                                                 ->all();
 
-                                            if (!empty($variantNames)) {
+                                            if (! empty($variantNames)) {
                                                 $updatePayload['attributes'] = [[
                                                     'name' => 'Variant',
                                                     'visible' => true,
@@ -1428,7 +1440,7 @@ class ProductPushSync
                                                     'options' => array_values($variantNames),
                                                 ]];
                                             }
-                                        } catch (\Throwable $e) {
+                                        } catch (Throwable $e) {
                                         }
                                     }
 
@@ -1439,7 +1451,7 @@ class ProductPushSync
                                     ]);
                                 }
                             }
-                        } catch (\Throwable $e) {
+                        } catch (Throwable $e) {
                             // best-effort; do not block product sync
                         }
 
@@ -1459,7 +1471,7 @@ class ProductPushSync
                                     }
                                 }
                             }
-                        } catch (\Throwable $e) {
+                        } catch (Throwable $e) {
                         }
 
                         $t0 = microtime(true);
@@ -1481,7 +1493,7 @@ class ProductPushSync
                                 'last_http_duration_ms' => (int) round((microtime(true) - $t0) * 1000),
                                 'status' => $res->status(),
                             ]);
-                        } catch (\Throwable $e) {
+                        } catch (Throwable $e) {
                             $emit([
                                 'substep' => 'http_end',
                                 'substep_at' => now()->toDateTimeString(),
@@ -1503,6 +1515,7 @@ class ProductPushSync
                                 $norm = function (string $s): string {
                                     $s = html_entity_decode($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
                                     $s = preg_replace('/\s+/', ' ', $s);
+
                                     return trim((string) $s);
                                 };
 
@@ -1520,7 +1533,7 @@ class ProductPushSync
                                         'name' => $localName,
                                     ], 20, 5);
 
-                                    if (!$resName->successful()) {
+                                    if (! $resName->successful()) {
                                         $this->log('products.push', 'warning', 'Woo name update did not apply (retry failed)', [
                                             'product_id' => (int) $product->id,
                                             'woocommerce_id' => (int) $product->woocommerce_id,
@@ -1539,12 +1552,12 @@ class ProductPushSync
                                     }
                                 }
                             }
-                        } catch (\Throwable $e) {
+                        } catch (Throwable $e) {
                             // Do not block sync on verification failure.
                         }
 
                         // Remote id invalid / not found -> create fallback
-                        if (!$res || $res->status() === 404) {
+                        if (! $res || $res->status() === 404) {
                             $emit(['stage' => 'woo_create_fallback']);
                             // If we are forced to create, attach media (and upload only if missing).
                             try {
@@ -1556,7 +1569,7 @@ class ProductPushSync
                                 if ($images) {
                                     $payload['images'] = $images;
                                 }
-                            } catch (\Throwable $e) {
+                            } catch (Throwable $e) {
                             }
                             $res = $this->client->postNoRetry('products', $payload, 20, 5);
                             $wasUpdate = false;
@@ -1569,7 +1582,7 @@ class ProductPushSync
                         $wasUpdate = false;
                     }
 
-                    if (!$res || !$res->successful()) {
+                    if (! $res || ! $res->successful()) {
                         // Woo can respond 400 when SKU exists but our lookup/index didn't find it.
                         // In that case:
                         // - First, try to find/link the existing product by SKU and treat as update.
@@ -1579,7 +1592,7 @@ class ProductPushSync
                         $bodyJson = null;
                         try {
                             $bodyJson = $res ? $res->json() : null;
-                        } catch (\Throwable $e) {
+                        } catch (Throwable $e) {
                             $bodyJson = null;
                         }
                         $errCode = is_array($bodyJson) ? (string) ($bodyJson['code'] ?? '') : '';
@@ -1612,7 +1625,7 @@ class ProductPushSync
                                     $list = $find->json();
                                     if (is_array($list)) {
                                         foreach ($list as $it) {
-                                            if (!is_array($it)) {
+                                            if (! is_array($it)) {
                                                 continue;
                                             }
                                             $rid = (int) ($it['id'] ?? 0);
@@ -1642,7 +1655,7 @@ class ProductPushSync
                                         $listT = $findTrash->json();
                                         if (is_array($listT)) {
                                             foreach ($listT as $it) {
-                                                if (!is_array($it)) {
+                                                if (! is_array($it)) {
                                                     continue;
                                                 }
                                                 $rid = (int) ($it['id'] ?? 0);
@@ -1674,17 +1687,17 @@ class ProductPushSync
                                             '_fields' => 'id,sku,type,parent_id',
                                         ], 10, 5);
 
-                                        if (!$find2->successful()) {
+                                        if (! $find2->successful()) {
                                             break;
                                         }
 
                                         $list2 = $find2->json();
-                                        if (!is_array($list2) || count($list2) === 0) {
+                                        if (! is_array($list2) || count($list2) === 0) {
                                             break;
                                         }
 
                                         foreach ($list2 as $it) {
-                                            if (!is_array($it)) {
+                                            if (! is_array($it)) {
                                                 continue;
                                             }
                                             $rid = (int) ($it['id'] ?? 0);
@@ -1721,17 +1734,17 @@ class ProductPushSync
                                             'context' => 'edit',
                                         ], 10, 5);
 
-                                        if (!$find3->successful()) {
+                                        if (! $find3->successful()) {
                                             break;
                                         }
 
                                         $list3 = $find3->json();
-                                        if (!is_array($list3) || count($list3) === 0) {
+                                        if (! is_array($list3) || count($list3) === 0) {
                                             break;
                                         }
 
                                         foreach ($list3 as $it) {
-                                            if (!is_array($it)) {
+                                            if (! is_array($it)) {
                                                 continue;
                                             }
                                             $rid = (int) ($it['id'] ?? 0);
@@ -1768,20 +1781,22 @@ class ProductPushSync
                                         $res2 = $this->client->putNoRetry('products/'.$existingId, $updatePayload, 20, 5);
                                         if ($res2->successful()) {
                                             $updated++;
+
                                             continue;
                                         }
-                                    } catch (\Throwable $e) {
+                                    } catch (Throwable $e) {
                                     }
 
                                     // Even if update fails, we linked the mapping; don't block the whole sync on this SKU conflict.
                                     $updated++;
+
                                     continue;
                                 }
 
                                 // SKU is blocked in lookup table but we couldn't find the product (often TRASH or Woo lookup bug).
                                 // Default behavior: DO NOT create. Instead log and skip so user can restore or permanently delete in Woo.
                                 $allowAlt = (bool) env('WOO_ALLOW_ALT_SKU_ON_LOOKUP_CONFLICT', false);
-                                if (!$allowAlt) {
+                                if (! $allowAlt) {
                                     $errors++;
                                     $emit(['stage' => 'sku_conflict_blocked', 'sku' => $sku]);
                                     $this->log('products.push', 'error', 'SKU is blocked in Woo lookup table; cannot create. Restore or permanently delete the trashed Woo product, then re-sync.', [
@@ -1791,6 +1806,7 @@ class ProductPushSync
                                         'woo_error_code' => $errCode,
                                         'woo_error_message' => $errMessage,
                                     ]);
+
                                     continue;
                                 }
 
@@ -1807,13 +1823,13 @@ class ProductPushSync
                                     $res = $resAlt;
                                     $wasUpdate = false;
                                 }
-                            } catch (\Throwable $e) {
+                            } catch (Throwable $e) {
                             }
                         }
 
                         // If our conflict-handling managed to recover (link or alt-create),
                         // we may now have a successful response in $res. Only error out if still failing.
-                        if (!$res || !$res->successful()) {
+                        if (! $res || ! $res->successful()) {
                             $errors++;
                             if ($emit) {
                                 $emit([
@@ -1826,7 +1842,7 @@ class ProductPushSync
                             }
                             $this->log('products.push', 'error', 'Woo request failed', [
                                 'status' => $res ? $res->status() : null,
-                                'body'   => $res ? $res->body() : 'null response',
+                                'body' => $res ? $res->body() : 'null response',
                                 'product_id' => $product->id,
                                 'sku' => $sku,
                             ]);
@@ -1842,6 +1858,7 @@ class ProductPushSync
                                 ]);
                                 throw new \RuntimeException(self::WOO_SYNC_ABORT_EXCEPTION);
                             }
+
                             continue;
                         }
                     }
@@ -1859,7 +1876,7 @@ class ProductPushSync
                         $finalWooId = $remoteByExternalId[(string) $product->id] ?? ($remoteBySku[mb_strtolower($sku)] ?? 0);
                         $finalWooId = (int) $finalWooId;
 
-                        if ($finalWooId > 0 && !$this->validateWooProductIdStrict($finalWooId, $sku, (int) $product->id)) {
+                        if ($finalWooId > 0 && ! $this->validateWooProductIdStrict($finalWooId, $sku, (int) $product->id)) {
                             $finalWooId = 0;
                         }
 
@@ -1880,6 +1897,7 @@ class ProductPushSync
                             'candidate_woocommerce_id' => $remoteId,
                             'candidate_identity' => $remoteId > 0 ? $this->wooIdentityForLog($remoteId) : null,
                         ]);
+
                         continue;
                     }
 
@@ -1963,7 +1981,7 @@ class ProductPushSync
                 ->values()
                 ->all();
 
-            if (!empty($variantNames)) {
+            if (! empty($variantNames)) {
                 if ($shouldCancel) {
                     $shouldCancel();
                 }
@@ -1977,7 +1995,7 @@ class ProductPushSync
                     ]],
                 ], 20, 5);
 
-                if (!$res->successful()) {
+                if (! $res->successful()) {
                     throw new \RuntimeException('Failed updating parent attributes (status '.$res->status().').');
                 }
             }
@@ -2031,7 +2049,7 @@ class ProductPushSync
             foreach ($result['syncedMap'] as $localId => $wooVarId) {
                 try {
                     ProductVariant::whereKey((int) $localId)->update(['woocommerce_variation_id' => (int) $wooVarId]);
-                } catch (\Throwable $e) {
+                } catch (Throwable $e) {
                 }
             }
 
@@ -2044,17 +2062,23 @@ class ProductPushSync
                 $updates = [];
                 foreach ($localVariants as $lv) {
                     $lid = (int) ($lv['local_id'] ?? 0);
-                    if ($lid <= 0) continue;
+                    if ($lid <= 0) {
+                        continue;
+                    }
                     $wid = (int) ($result['syncedMap'][$lid] ?? 0);
-                    if ($wid <= 0) continue;
+                    if ($wid <= 0) {
+                        continue;
+                    }
 
                     $payload = is_array($lv['payload'] ?? null) ? $lv['payload'] : [];
-                    if (empty($payload)) continue;
+                    if (empty($payload)) {
+                        continue;
+                    }
                     $payload['id'] = $wid;
                     $updates[] = $payload;
                 }
 
-                if (!empty($updates)) {
+                if (! empty($updates)) {
                     $chunks = array_chunk($updates, 50);
                     $uAttempt = 0;
                     foreach ($chunks as $chunk) {
@@ -2079,10 +2103,10 @@ class ProductPushSync
                             $resU = $this->client->postNoRetry('products/'.$wooProductId.'/variations/batch', [
                                 'update' => array_values($chunk),
                             ], $batchTimeoutSec, 5);
-                            if (!$resU->successful()) {
+                            if (! $resU->successful()) {
                                 $lastErrU = 'HTTP '.$resU->status().': '.$resU->body();
                             }
-                        } catch (\Throwable $e) {
+                        } catch (Throwable $e) {
                             $lastErrU = $e->getMessage();
                         }
 
@@ -2097,7 +2121,7 @@ class ProductPushSync
                         }
                     }
                 }
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 // Best-effort: do not block sync on update failures
             }
 
@@ -2107,10 +2131,10 @@ class ProductPushSync
                 foreach ($result['syncedMap'] as $localId => $wooVarId) {
                     try {
                         ProductVariant::whereKey((int) $localId)->update(['woocommerce_variation_id' => (int) $wooVarId]);
-                    } catch (\Throwable $e) {
+                    } catch (Throwable $e) {
                     }
                 }
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 // ignore
             }
 
@@ -2121,7 +2145,7 @@ class ProductPushSync
             $batchTimeoutMs = (int) env('WOO_TIMEOUT_MS_BATCH', 30000);
             $batchTimeoutSec = max(1, (int) ceil($batchTimeoutMs / 1000));
 
-            while (!empty($missing) && $attempt < $maxAttempts) {
+            while (! empty($missing) && $attempt < $maxAttempts) {
                 if ($shouldCancel) {
                     $shouldCancel();
                 }
@@ -2151,10 +2175,10 @@ class ProductPushSync
                         $shouldCancel();
                     }
                     $res = $this->client->postNoRetry('products/'.$wooProductId.'/variations/batch', $payload, $batchTimeoutSec, 5);
-                    if (!$res->successful()) {
+                    if (! $res->successful()) {
                         $lastError = 'HTTP '.$res->status().': '.$res->body();
                     }
-                } catch (\Throwable $e) {
+                } catch (Throwable $e) {
                     $lastError = $e->getMessage();
                 }
 
@@ -2174,7 +2198,7 @@ class ProductPushSync
                 foreach ($vr['syncedMap'] as $localId => $wooVarId) {
                     try {
                         ProductVariant::whereKey((int) $localId)->update(['woocommerce_variation_id' => (int) $wooVarId]);
-                    } catch (\Throwable $e) {
+                    } catch (Throwable $e) {
                     }
                 }
 
@@ -2190,7 +2214,7 @@ class ProductPushSync
                     ]);
                 }
 
-                if (!empty($missing)) {
+                if (! empty($missing)) {
                     if ($shouldCancel) {
                         $shouldCancel();
                     }
@@ -2198,7 +2222,7 @@ class ProductPushSync
                 }
             }
 
-            if (!empty($missing)) {
+            if (! empty($missing)) {
                 $missingSkus = [];
                 foreach ($missing as $mv) {
                     $s = trim((string) ($mv['sku'] ?? ''));
@@ -2236,11 +2260,17 @@ class ProductPushSync
                 $localOptSet = [];
                 foreach ($localVariants as $lv) {
                     $lid = (int) ($lv['local_id'] ?? 0);
-                    if ($lid > 0) $localIdSet[(string) $lid] = true;
+                    if ($lid > 0) {
+                        $localIdSet[(string) $lid] = true;
+                    }
                     $s = trim((string) ($lv['sku'] ?? ''));
-                    if ($s !== '') $localSkuSet[mb_strtolower($s)] = true;
+                    if ($s !== '') {
+                        $localSkuSet[mb_strtolower($s)] = true;
+                    }
                     $o = trim((string) ($lv['option'] ?? ''));
-                    if ($o !== '') $localOptSet[mb_strtolower($o)] = true;
+                    if ($o !== '') {
+                        $localOptSet[mb_strtolower($o)] = true;
+                    }
                 }
 
                 $wooVars = $this->listWooVariations($wooProductId, $emit, $shouldCancel);
@@ -2249,15 +2279,18 @@ class ProductPushSync
 
                 foreach ($wooVars as $wv) {
                     $vid = (int) ($wv['id'] ?? 0);
-                    if ($vid <= 0) continue;
+                    if ($vid <= 0) {
+                        continue;
+                    }
 
                     $ext = trim((string) ($wv['external_variant_id'] ?? ''));
                     if ($ext !== '') {
                         // Meta-based deletion (strong)
-                        if (!isset($localIdSet[$ext])) {
+                        if (! isset($localIdSet[$ext])) {
                             $toDelete[] = $vid;
                             $staleLocalIds[$ext] = true;
                         }
+
                         continue;
                     }
 
@@ -2266,7 +2299,7 @@ class ProductPushSync
                 }
 
                 $toDelete = array_values(array_unique(array_map('intval', $toDelete)));
-                if (!empty($toDelete)) {
+                if (! empty($toDelete)) {
                     $batchTimeoutMs = (int) env('WOO_TIMEOUT_MS_BATCH', 30000);
                     $batchTimeoutSec = max(1, (int) ceil($batchTimeoutMs / 1000));
 
@@ -2285,11 +2318,11 @@ class ProductPushSync
                             'delete' => $toDelete,
                         ], $batchTimeoutSec, 5);
                         $batchOk = $resD->successful();
-                    } catch (\Throwable $e) {
+                    } catch (Throwable $e) {
                         $batchOk = false;
                     }
 
-                    if (!$batchOk) {
+                    if (! $batchOk) {
                         // Fallback to individual deletes
                         foreach ($toDelete as $vid) {
                             if ($shouldCancel) {
@@ -2299,7 +2332,7 @@ class ProductPushSync
                                 $this->client->deleteNoRetry('products/'.$wooProductId.'/variations/'.$vid, [
                                     'force' => 'true',
                                 ], 20, 5);
-                            } catch (\Throwable $e) {
+                            } catch (Throwable $e) {
                             }
                         }
                     }
@@ -2309,24 +2342,26 @@ class ProductPushSync
                         $ids = [];
                         foreach (array_keys($staleLocalIds) as $k) {
                             $id = (int) $k;
-                            if ($id > 0) $ids[] = $id;
+                            if ($id > 0) {
+                                $ids[] = $id;
+                            }
                         }
-                        if (!empty($ids)) {
+                        if (! empty($ids)) {
                             ProductVariant::whereIn('id', $ids)->update(['woocommerce_variation_id' => null]);
                         }
-                    } catch (\Throwable $e) {
+                    } catch (Throwable $e) {
                     }
 
                     // Re-verify after deletions (so the next runs are clean)
                     try {
                         $verify(true);
-                    } catch (\Throwable $e) {
+                    } catch (Throwable $e) {
                     }
                 }
-            } catch (\Throwable $e) {
+            } catch (Throwable $e) {
                 // Best-effort; do not fail product sync on deletion issues.
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             $this->log('variants.push', 'error', 'Variant sync failed for product', [
                 'product_id' => $product->id,
                 'error' => $e->getMessage(),
@@ -2344,7 +2379,7 @@ class ProductPushSync
     {
         $cache = $cache ?? [];
 
-        if (!$forceRefresh && isset($cache['bySku'], $cache['byExternal'], $cache['byOption'])) {
+        if (! $forceRefresh && isset($cache['bySku'], $cache['byExternal'], $cache['byOption'])) {
             $bySku = $cache['bySku'];
             $byExternal = $cache['byExternal'];
             $byOption = $cache['byOption'];
@@ -2386,7 +2421,7 @@ class ProductPushSync
                             20,
                             5
                         );
-                        if (!$res->successful()) {
+                        if (! $res->successful()) {
                             // Fallback: some stores block context=edit on GET.
                             $res2 = $this->client->getNoRetry(
                                 'products/'.$wooProductId.'/variations',
@@ -2415,7 +2450,7 @@ class ProductPushSync
                         }
 
                         $lastErr = 'HTTP '.$res->status().': '.$res->body();
-                    } catch (\Throwable $e) {
+                    } catch (Throwable $e) {
                         $res = null;
                         $lastErr = $e->getMessage();
 
@@ -2433,12 +2468,12 @@ class ProductPushSync
                     sleep(min(5, $attempt));
                 }
 
-                if (!$res || !$res->successful()) {
+                if (! $res || ! $res->successful()) {
                     throw new \RuntimeException('Failed verifying variations page '.$page.' (attempts '.$maxAttempts.'). Last error: '.($lastErr ?? 'n/a'));
                 }
 
                 $list = $res->json();
-                if (empty($list) || !is_array($list)) {
+                if (empty($list) || ! is_array($list)) {
                     break;
                 }
 
@@ -2457,7 +2492,7 @@ class ProductPushSync
                     $attrs = $v['attributes'] ?? [];
                     if (is_array($attrs)) {
                         foreach ($attrs as $a) {
-                            if (!is_array($a)) {
+                            if (! is_array($a)) {
                                 continue;
                             }
                             $opt = trim((string) ($a['option'] ?? ''));
@@ -2470,7 +2505,7 @@ class ProductPushSync
                     $meta = $v['meta_data'] ?? [];
                     if (is_array($meta)) {
                         foreach ($meta as $m) {
-                            if (!is_array($m)) {
+                            if (! is_array($m)) {
                                 continue;
                             }
                             if (($m['key'] ?? null) === self::WOO_META_EXTERNAL_VARIANT_ID) {
@@ -2508,10 +2543,10 @@ class ProductPushSync
             if ($sku !== '') {
                 $wooId = $bySku[mb_strtolower($sku)] ?? null;
             }
-            if (!$wooId) {
+            if (! $wooId) {
                 $wooId = $byExternal[(string) $localId] ?? null;
             }
-            if (!$wooId && $opt !== '') {
+            if (! $wooId && $opt !== '') {
                 $wooId = $byOption[mb_strtolower($opt)] ?? null;
             }
 

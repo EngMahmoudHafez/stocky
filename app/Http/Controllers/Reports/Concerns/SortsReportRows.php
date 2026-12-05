@@ -27,8 +27,10 @@ trait SortsReportRows
             } else {
                 $cmp = strcasecmp((string) $av, (string) $bv);
             }
+
             return $asc ? $cmp : -$cmp;
         });
+
         return $rows;
     }
 }

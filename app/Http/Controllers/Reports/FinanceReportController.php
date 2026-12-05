@@ -2,17 +2,13 @@
 
 namespace App\Http\Controllers\Reports;
 
-use Illuminate\Support\Facades\Schema;
+use App\Http\Controllers\BaseController;
 use App\Models\Account;
 use App\Models\Adjustment;
-use App\Models\AdjustmentDetail;
-use App\Models\Attendance;
-use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Client;
 use App\Models\Company;
 use App\Models\Deposit;
-use App\Models\Employee;
 use App\Models\Expense;
 use App\Models\PaymentMethod;
 use App\Models\PaymentOpeningBalance;
@@ -20,43 +16,25 @@ use App\Models\PaymentPurchase;
 use App\Models\PaymentPurchaseReturns;
 use App\Models\PaymentSale;
 use App\Models\PaymentSaleReturns;
-use App\Models\Product;
-use App\Models\product_warehouse;
-use App\Models\ProductWarehouseLocation;
-use App\Models\WarehouseLocation;
-use App\Models\ProductVariant;
 use App\Models\Provider;
 use App\Models\ProviderPaymentOpeningBalance;
 use App\Models\Purchase;
-use App\Models\PurchaseDetail;
 use App\Models\PurchaseReturn;
-use App\Models\PurchaseReturnDetails;
-use App\Models\Quotation;
-use App\Models\QuotationDetail;
 use App\Models\Role;
 use App\Models\Sale;
-use App\Models\SaleDetail;
 use App\Models\SaleReturn;
-use App\Models\SaleReturnDetails;
 use App\Models\ServiceJobPayment;
-use App\Models\Setting;
 use App\Models\Transfer;
-use App\Models\TransferDetail;
-use App\Models\Unit;
 use App\Models\User;
-use App\Models\ProductBatch;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
-use App\Models\Staff;
-use App\Http\Controllers\Reports\Concerns\SortsReportRows;
-use App\Traits\CalculatesCogsAndAverageCost;
+use App\Services\ProfitService;
 use App\utils\helpers;
-use ArPHP\I18N\Arabic;
 use Carbon\Carbon;
 use DB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Http\Controllers\BaseController;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Finance reports: profit and loss, analytics summary, expenses, deposits,
@@ -98,7 +76,7 @@ class FinanceReportController extends BaseController
         // -------------------- Profit (single definition, see ProfitService) --------------------
         // Warehouse-scoped, not per-seller: a P&L that drops other cashiers' sales
         // while subtracting the whole branch's expenses would be misleading.
-        $profit = app(\App\Services\ProfitService::class)->summary($start, $end, $warehouseId ?: null, array_map('intval', $warehouseIds));
+        $profit = app(ProfitService::class)->summary($start, $end, $warehouseId ?: null, array_map('intval', $warehouseIds));
 
         // -------------------- Aggregates --------------------
 
@@ -322,18 +300,18 @@ class FinanceReportController extends BaseController
         ]);
     }
 
-        // ----------------- Analytics Summary Report -----------------------\\
+    // ----------------- Analytics Summary Report -----------------------\\
 
     public function analyticsSummary(Request $request)
     {
         $this->authorizeForUser($request->user('api'), 'Reports_profit', Client::class);
 
         // Date range (default to last 30 days if not provided)
-        $start = $request->filled('from') 
-            ? Carbon::parse($request->from)->toDateString() 
+        $start = $request->filled('from')
+            ? Carbon::parse($request->from)->toDateString()
             : Carbon::now()->subDays(29)->toDateString();
-        $end = $request->filled('to') 
-            ? Carbon::parse($request->to)->toDateString() 
+        $end = $request->filled('to')
+            ? Carbon::parse($request->to)->toDateString()
             : Carbon::now()->toDateString();
 
         // Warehouses visible to user
@@ -351,16 +329,16 @@ class FinanceReportController extends BaseController
         $applyWarehouse = fn ($q) => $warehouseId
             ? $q->where('warehouse_id', $warehouseId)
             : $q->whereIn('warehouse_id', $warehouseIds);
-        
+
         // Helper for transfers (uses from_warehouse_id and to_warehouse_id)
         $applyTransferWarehouse = fn ($q) => $warehouseId
             ? $q->where(function ($query) use ($warehouseId) {
                 $query->where('from_warehouse_id', $warehouseId)
-                      ->orWhere('to_warehouse_id', $warehouseId);
+                    ->orWhere('to_warehouse_id', $warehouseId);
             })
             : $q->where(function ($query) use ($warehouseIds) {
                 $query->whereIn('from_warehouse_id', $warehouseIds)
-                      ->orWhereIn('to_warehouse_id', $warehouseIds);
+                    ->orWhereIn('to_warehouse_id', $warehouseIds);
             });
 
         // -------------------- Current Stock (live, as of "now") --------------------
@@ -399,7 +377,7 @@ class FinanceReportController extends BaseController
         // are positive; outflows (sales, purchase returns, adjustment "sub", transfer-out)
         // are negative. Caller subtracts this from end-of-range stock to rewind to start-of-range.
         $stockDeltaForRange = function ($rangeStart, $rangeEnd) use ($warehouseId, $warehouseIds) {
-            if (!$rangeStart || !$rangeEnd || strcmp($rangeStart, $rangeEnd) > 0) {
+            if (! $rangeStart || ! $rangeEnd || strcmp($rangeStart, $rangeEnd) > 0) {
                 return ['cost' => 0.0, 'price' => 0.0, 'adjustment_abs_cost' => 0.0];
             }
 
@@ -773,7 +751,7 @@ class FinanceReportController extends BaseController
 
     // ----------------- expenses_report -----------------------\\
 
-    public function expenses_report(request $request)
+    public function expenses_report(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'expenses_report', Expense::class);
@@ -915,7 +893,7 @@ class FinanceReportController extends BaseController
 
     // ----------------- deposits_report -----------------------\\
 
-    public function deposits_report(request $request)
+    public function deposits_report(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'deposits_report', Deposit::class);
@@ -1059,7 +1037,6 @@ class FinanceReportController extends BaseController
                 ->toArray();
         }
 
-
         $allPayments = collect();
 
         $onlyClientFilter = $request->filled('client_id') && ! $request->filled('provider_id');
@@ -1128,7 +1105,7 @@ class FinanceReportController extends BaseController
                 return [
                     'date' => $payment->date,
                     'Ref' => $payment->Ref,
-                    'Ref_Sale' => '(opening balance) ' . optional($payment->client)->name,
+                    'Ref_Sale' => '(opening balance) '.optional($payment->client)->name,
                     'sale_id' => null,
                     'client_name' => optional($payment->client)->name,
                     'payment_method' => optional($payment->payment_method)->name,
@@ -1168,7 +1145,7 @@ class FinanceReportController extends BaseController
                 return [
                     'date' => $payment->date,
                     'Ref' => $payment->Ref,
-                    'Ref_Sale' => '(sale return) ' . optional($payment->SaleReturn)->Ref,
+                    'Ref_Sale' => '(sale return) '.optional($payment->SaleReturn)->Ref,
                     'sale_id' => null,
                     'client_name' => optional(optional($payment->SaleReturn)->client)->name,
                     'payment_method' => optional($payment->payment_method)->name,
@@ -1246,7 +1223,7 @@ class FinanceReportController extends BaseController
                 return [
                     'date' => $payment->date,
                     'Ref' => $payment->Ref,
-                    'Ref_Sale' => '(opening balance) ' . optional($payment->provider)->name,
+                    'Ref_Sale' => '(opening balance) '.optional($payment->provider)->name,
                     'purchase_id' => null,
                     'client_name' => optional($payment->provider)->name,
                     'payment_method' => optional($payment->payment_method)->name,
@@ -1286,7 +1263,7 @@ class FinanceReportController extends BaseController
                 return [
                     'date' => $payment->date,
                     'Ref' => $payment->Ref,
-                    'Ref_Sale' => '(purchase return) ' . optional($payment->PurchaseReturn)->Ref,
+                    'Ref_Sale' => '(purchase return) '.optional($payment->PurchaseReturn)->Ref,
                     'purchase_id' => null,
                     'client_name' => optional(optional($payment->PurchaseReturn)->provider)->name,
                     'payment_method' => optional($payment->payment_method)->name,
@@ -1326,7 +1303,7 @@ class FinanceReportController extends BaseController
         $payment_methods = PaymentMethod::whereNull('deleted_at')->get(['id', 'name']);
 
         // Summary Totals By Payment Method
-       $paymentSummary = PaymentMethod::whereNull('deleted_at')->get()->map(function ($method) use ($from, $to, $is_all_warehouses, $warehouse_ids) {
+        $paymentSummary = PaymentMethod::whereNull('deleted_at')->get()->map(function ($method) use ($from, $to, $is_all_warehouses, $warehouse_ids) {
             $purchaseTotal = PaymentPurchase::whereNull('deleted_at')->where('payment_method_id', $method->id)
                 ->whereBetween('date', [$from, $to])
                 ->when(! $is_all_warehouses, function ($q) use ($warehouse_ids) {
@@ -1402,13 +1379,13 @@ class FinanceReportController extends BaseController
         $this->authorizeForUser($request->user('api'), 'cash_flow_report', PaymentSale::class);
 
         $from = $request->from;
-        $to   = $request->to;
+        $to = $request->to;
 
         $groupBy = $request->group_by === 'method' ? 'method' : 'account';
 
         // Requested filters
-        $warehouseId     = $request->warehouse_id ? (int) $request->warehouse_id : null;
-        $accountId       = $request->account_id ? (int) $request->account_id : null;
+        $warehouseId = $request->warehouse_id ? (int) $request->warehouse_id : null;
+        $accountId = $request->account_id ? (int) $request->account_id : null;
         $paymentMethodId = $request->payment_method_id ? (int) $request->payment_method_id : null;
 
         // Respect user visibility for own records if enabled
@@ -1731,12 +1708,12 @@ class FinanceReportController extends BaseController
         foreach ($groupTotals as $name => $io) {
             $net = (float) $io['inflow'] - (float) $io['outflow'];
             $rows[] = [
-                'group'   => $name,
-                'inflow'  => round((float) $io['inflow'], 2),
+                'group' => $name,
+                'inflow' => round((float) $io['inflow'], 2),
                 'outflow' => round((float) $io['outflow'], 2),
-                'net'     => round($net, 2),
+                'net' => round($net, 2),
             ];
-            $totalInflow  += (float) $io['inflow'];
+            $totalInflow += (float) $io['inflow'];
             $totalOutflow += (float) $io['outflow'];
         }
 
@@ -1845,14 +1822,14 @@ class FinanceReportController extends BaseController
         )))->sort()->values();
 
         $ts = $allDates->map(function ($d) use ($inflowByDate, $outflowByDate) {
-            $in  = (float) ($inflowByDate[$d] ?? 0);
+            $in = (float) ($inflowByDate[$d] ?? 0);
             $out = (float) ($outflowByDate[$d] ?? 0);
 
             return [
-                'd'       => $d,
-                'inflow'  => round($in, 2),
+                'd' => $d,
+                'inflow' => round($in, 2),
                 'outflow' => round($out, 2),
-                'net'     => round($in - $out, 2),
+                'net' => round($in - $out, 2),
             ];
         });
 
@@ -1870,15 +1847,15 @@ class FinanceReportController extends BaseController
         $accounts = Account::whereNull('deleted_at')->get(['id', 'account_name']);
 
         return response()->json([
-            'rows'          => $rows,
-            'total_inflow'  => round($totalInflow, 2),
+            'rows' => $rows,
+            'total_inflow' => round($totalInflow, 2),
             'total_outflow' => round($totalOutflow, 2),
             'net_cash_flow' => round($totalInflow - $totalOutflow, 2),
-            'group_by'      => $groupBy,
-            'timeseries'    => $ts,
-            'warehouses'    => $warehouses,
+            'group_by' => $groupBy,
+            'timeseries' => $ts,
+            'warehouses' => $warehouses,
             'payment_methods' => $payment_methods,
-            'accounts'      => $accounts,
+            'accounts' => $accounts,
         ]);
     }
 }

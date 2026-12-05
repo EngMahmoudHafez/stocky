@@ -2,49 +2,24 @@
 
 namespace App\Http\Controllers\Products;
 
-use App\Exports\StockExport;
-use App\Imports\OpeningStockRowsImport;
-use App\Imports\ProductImport;
-use App\Models\Brand;
-use App\Models\Adjustment;
-use App\Models\AdjustmentDetail;
-use App\Models\Category;
-use App\Services\CatalogAttributes;
-use App\Services\Inventory\DeleteGuard;
-use App\Services\Inventory\StockBatch;
-use App\Services\Inventory\WarehouseAccess;
-use App\Models\SubCategory;
+use App\Http\Controllers\BaseController;
 use App\Models\CombinedProduct;
-use App\Models\CountStock;
 use App\Models\Product;
-use App\Models\ProductImage;
-use App\Models\ProductPack;
 use App\Models\product_warehouse;
+use App\Models\ProductPack;
 use App\Models\ProductVariant;
+use App\Models\ProductWarehouseLocation;
 use App\Models\Setting;
 use App\Models\Unit;
 use App\Models\User;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
-use App\Models\WarehouseLocation;
-use App\Models\ProductWarehouseLocation;
-use App\Services\ProductGalleryService;
-use App\Support\CountStockFiles;
+use App\Services\Inventory\WarehouseAccess;
 use App\utils\helpers;
-use Carbon\Carbon;
 use DB;
-use Excel;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rule;
-use Illuminate\Validation\ValidationException;
-use Intervention\Image\ImageManagerStatic as Image;
-use App\Http\Controllers\BaseController;
 
 /**
  * Product lookups used by the document and POS forms: product detail, products
@@ -250,7 +225,7 @@ class ProductLookupController extends BaseController
 
     // ------------ Get products By Warehouse -----------------\\
 
-    public function Products_by_Warehouse(request $request, $id)
+    public function Products_by_Warehouse(Request $request, $id)
     {
         // Had no check at all: any signed-in user could list another branch's
         // stock (and pick its rows into a sale/transfer form).
@@ -836,7 +811,7 @@ class ProductLookupController extends BaseController
 
     // --------------  Product Quantity Alerts ---------------\\
 
-    public function Products_Alert(request $request)
+    public function Products_Alert(Request $request)
     {
         $this->authorizeForUser($request->user('api'), 'Stock_Alerts', Product::class);
 
@@ -909,7 +884,7 @@ class ProductLookupController extends BaseController
 
     // -------------- get_products_materiels ------------------\\
 
-    public function get_products_materiels(request $request)
+    public function get_products_materiels(Request $request)
     {
 
         $products = Product::where('products.deleted_at', '=', null)

@@ -2,61 +2,23 @@
 
 namespace App\Http\Controllers\Reports;
 
-use Illuminate\Support\Facades\Schema;
-use App\Models\Account;
-use App\Models\Adjustment;
-use App\Models\AdjustmentDetail;
-use App\Models\Attendance;
-use App\Models\Brand;
-use App\Models\Category;
-use App\Models\Client;
-use App\Models\Company;
-use App\Models\Deposit;
-use App\Models\Employee;
+use App\Http\Controllers\BaseController;
 use App\Models\Expense;
-use App\Models\PaymentMethod;
-use App\Models\PaymentOpeningBalance;
-use App\Models\PaymentPurchase;
-use App\Models\PaymentPurchaseReturns;
-use App\Models\PaymentSale;
-use App\Models\PaymentSaleReturns;
 use App\Models\Product;
 use App\Models\product_warehouse;
-use App\Models\ProductWarehouseLocation;
-use App\Models\WarehouseLocation;
-use App\Models\ProductVariant;
-use App\Models\Provider;
-use App\Models\ProviderPaymentOpeningBalance;
 use App\Models\Purchase;
-use App\Models\PurchaseDetail;
 use App\Models\PurchaseReturn;
-use App\Models\PurchaseReturnDetails;
 use App\Models\Quotation;
-use App\Models\QuotationDetail;
 use App\Models\Role;
 use App\Models\Sale;
-use App\Models\SaleDetail;
 use App\Models\SaleReturn;
-use App\Models\SaleReturnDetails;
-use App\Models\ServiceJobPayment;
-use App\Models\Setting;
-use App\Models\Transfer;
-use App\Models\TransferDetail;
-use App\Models\Unit;
 use App\Models\User;
-use App\Models\ProductBatch;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
-use App\Models\Staff;
-use App\Http\Controllers\Reports\Concerns\SortsReportRows;
-use App\Traits\CalculatesCogsAndAverageCost;
 use App\utils\helpers;
-use ArPHP\I18N\Arabic;
-use Carbon\Carbon;
 use DB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Http\Controllers\BaseController;
 
 /**
  * Warehouse reports: warehouse overview, internal locations, per-warehouse
@@ -232,7 +194,7 @@ class WarehouseReportController extends BaseController
 
     // -------------------- Get Sales By Warehouse -------------\\
 
-    public function Sales_Warehouse(request $request)
+    public function Sales_Warehouse(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'WarehouseStock', Product::class);
@@ -248,7 +210,7 @@ class WarehouseReportController extends BaseController
         // Backward compatibility: If record_view is null, fall back to role permission check
         $ShowRecord = $user->hasRecordView();
 
-         /**
+        /**
          * ✅ Add restriction by user's assigned warehouses (no other behavior changed)
          */
         $is_all_warehouses = $user->is_all_warehouses;
@@ -273,13 +235,13 @@ class WarehouseReportController extends BaseController
                 }
             })
         // ✅ user warehouse restriction
-        ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
-            $q->whereIn('warehouse_id', $allowedWarehouseIds);
-        })
+            ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
+                $q->whereIn('warehouse_id', $allowedWarehouseIds);
+            })
         // ✅ optional explicit warehouse filter (if provided & allowed)
-        ->when($warehouse_id, function ($q) use ($warehouse_id) {
-            $q->where('warehouse_id', $warehouse_id);
-        })
+            ->when($warehouse_id, function ($q) use ($warehouse_id) {
+                $q->where('warehouse_id', $warehouse_id);
+            })
         // Search With Multiple Param
             ->where(function ($query) use ($request) {
                 return $query->when($request->filled('search'), function ($query) use ($request) {
@@ -329,7 +291,7 @@ class WarehouseReportController extends BaseController
 
     // -------------------- Get Purchases By Warehouse -------------\\
 
-    public function Purchases_Warehouse(request $request)
+    public function Purchases_Warehouse(Request $request)
     {
         $this->authorizeForUser($request->user('api'), 'WarehouseStock', Product::class);
 
@@ -413,7 +375,7 @@ class WarehouseReportController extends BaseController
 
     // -------------------- Get Quotations By Warehouse -------------\\
 
-    public function Quotations_Warehouse(request $request)
+    public function Quotations_Warehouse(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'WarehouseStock', Product::class);
@@ -431,7 +393,7 @@ class WarehouseReportController extends BaseController
 
         /**
          * ✅ Add restriction by user's assigned warehouses (no other behavior changed)
-        */
+         */
         $is_all_warehouses = $user->is_all_warehouses;
 
         $allowedWarehouseIds = [];
@@ -455,13 +417,13 @@ class WarehouseReportController extends BaseController
                 }
             })
         // ✅ user warehouse restriction
-        ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
-            $q->whereIn('warehouse_id', $allowedWarehouseIds);
-        })
+            ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
+                $q->whereIn('warehouse_id', $allowedWarehouseIds);
+            })
         // ✅ optional explicit warehouse filter (if provided & allowed)
-        ->when($warehouse_id, function ($q) use ($warehouse_id) {
-            $q->where('warehouse_id', $warehouse_id);
-        })
+            ->when($warehouse_id, function ($q) use ($warehouse_id) {
+                $q->where('warehouse_id', $warehouse_id);
+            })
         // Search With Multiple Param
             ->where(function ($query) use ($request) {
                 return $query->when($request->filled('search'), function ($query) use ($request) {
@@ -504,7 +466,7 @@ class WarehouseReportController extends BaseController
 
     // -------------------- Get Returns Sale By Warehouse -------------\\
 
-    public function Returns_Sale_Warehouse(request $request)
+    public function Returns_Sale_Warehouse(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'WarehouseStock', Product::class);
@@ -523,7 +485,7 @@ class WarehouseReportController extends BaseController
 
         /**
          * ✅ Add restriction by user's assigned warehouses (no other behavior changed)
-        */
+         */
         $is_all_warehouses = $user->is_all_warehouses;
 
         $allowedWarehouseIds = [];
@@ -547,13 +509,13 @@ class WarehouseReportController extends BaseController
                 }
             })
         // ✅ user warehouse restriction
-        ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
-            $q->whereIn('warehouse_id', $allowedWarehouseIds);
-        })
+            ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
+                $q->whereIn('warehouse_id', $allowedWarehouseIds);
+            })
         // ✅ optional explicit warehouse filter (if provided & allowed)
-        ->when($warehouse_id, function ($q) use ($warehouse_id) {
-            $q->where('warehouse_id', $warehouse_id);
-        })
+            ->when($warehouse_id, function ($q) use ($warehouse_id) {
+                $q->where('warehouse_id', $warehouse_id);
+            })
         // Search With Multiple Param
             ->where(function ($query) use ($request) {
                 return $query->when($request->filled('search'), function ($query) use ($request) {
@@ -608,7 +570,6 @@ class WarehouseReportController extends BaseController
 
     // -------------------- Get Returns Purchase By Warehouse -------------\\
 
-
     public function Returns_Purchase_Warehouse(Request $request)
     {
         $this->authorizeForUser($request->user('api'), 'WarehouseStock', Product::class);
@@ -642,7 +603,6 @@ class WarehouseReportController extends BaseController
         if (! $is_all_warehouses && $warehouse_id && ! in_array($warehouse_id, $allowedWarehouseIds, true)) {
             $warehouse_id = null; // ignore invalid warehouse filter (prevents data leak)
         }
-
 
         $PurchaseReturn = PurchaseReturn::whereNull('deleted_at')
             ->with('purchase', 'provider', 'warehouse')
@@ -903,7 +863,7 @@ class WarehouseReportController extends BaseController
 
     // -------------- Count  Product Quantity Alerts ---------------\\
 
-    public function count_quantity_alert(request $request)
+    public function count_quantity_alert(Request $request)
     {
 
         $products_alerts = product_warehouse::join('products', 'product_warehouse.product_id', '=', 'products.id')

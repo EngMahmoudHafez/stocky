@@ -2,31 +2,13 @@
 
 namespace App\Services\WooCommerce;
 
-use App\Models\Brand as PosBrand;
-use App\Models\Category as PosCategory;
 use App\Models\Client as PosClient;
-use App\Models\Product;
-use App\Models\product_warehouse;
-use App\Models\ProductVariant;
-use App\Models\Sale;
-use App\Models\SaleDetail;
-use App\Models\PaymentSale;
-use App\Models\PaymentMethod;
-use App\Models\Account;
-use App\Models\Setting;
-use App\Models\Unit;
-use App\Models\Warehouse;
-use App\Models\WooCommerceLog;
-use App\Models\WooCommerceSetting;
+use App\Services\WooCommerce\Concerns\WooAddressing;
 use App\Services\WooCommerce\Concerns\WooSyncCore;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Throwable;
-use App\Services\WooCommerce\Concerns\WooAddressing;
-use App\Services\WooCommerce\Concerns\WooProductImages;
-use App\Services\WooCommerce\Concerns\WooBrandImages;
 
 /**
  * Customer sync: push / pull all or one customer, Woo customer lookup by email
@@ -37,8 +19,8 @@ use App\Services\WooCommerce\Concerns\WooBrandImages;
  */
 class CustomerSync
 {
-    use WooSyncCore;
     use WooAddressing;
+    use WooSyncCore;
 
     // ---------------------------------------------------------------------
     // Customer sync issue tracking (stored on clients table)
@@ -51,7 +33,7 @@ class CustomerSync
             $client->sync_issue_source = $source;
             $client->sync_issue_at = now();
             $client->save();
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             // Best-effort: do not break sync for issue tracking
         }
     }
@@ -70,7 +52,7 @@ class CustomerSync
             $client->sync_issue_source = null;
             $client->sync_issue_at = null;
             $client->save();
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             // Best-effort
         }
     }
@@ -192,7 +174,7 @@ class CustomerSync
                         $meta[] = ['key' => 'tax_number', 'value' => (string) $client->tax_number];
                         $meta[] = ['key' => 'vat_number', 'value' => (string) $client->tax_number];
                     }
-                    if (!empty($meta)) {
+                    if (! empty($meta)) {
                         $payload['meta_data'] = $meta;
                     }
 
@@ -206,6 +188,7 @@ class CustomerSync
                         $this->log('customers.push', 'info', 'Skipped client without email (requires manual link)', ['client_id' => $client->id]);
                         $this->setClientSyncIssue($client, 'missing_email', 'Stocky customer has no email. Add an email or manually link to a Woo customer.', 'push');
                         $processed++;
+
                         continue;
                     }
 
@@ -218,8 +201,12 @@ class CustomerSync
                             $emailOwnerId = $this->findWooCustomerIdByEmail($normalizedEmail);
                             if ($emailOwnerId === -1 || ($emailOwnerId > 0 && $emailOwnerId !== $wooId)) {
                                 unset($payload['email']);
-                                if (isset($payload['billing']) && is_array($payload['billing'])) unset($payload['billing']['email']);
-                                if (isset($payload['billing_address']) && is_array($payload['billing_address'])) unset($payload['billing_address']['email']);
+                                if (isset($payload['billing']) && is_array($payload['billing'])) {
+                                    unset($payload['billing']['email']);
+                                }
+                                if (isset($payload['billing_address']) && is_array($payload['billing_address'])) {
+                                    unset($payload['billing_address']['email']);
+                                }
                                 $this->log('customers.push', 'warning', 'Skipped email overwrite due to Woo email uniqueness conflict (woocommerce_id match)', [
                                     'client_id' => $client->id,
                                     'woocommerce_id' => $wooId,
@@ -235,8 +222,12 @@ class CustomerSync
                             }
                         } else {
                             unset($payload['email']);
-                            if (isset($payload['billing']) && is_array($payload['billing'])) unset($payload['billing']['email']);
-                            if (isset($payload['billing_address']) && is_array($payload['billing_address'])) unset($payload['billing_address']['email']);
+                            if (isset($payload['billing']) && is_array($payload['billing'])) {
+                                unset($payload['billing']['email']);
+                            }
+                            if (isset($payload['billing_address']) && is_array($payload['billing_address'])) {
+                                unset($payload['billing_address']['email']);
+                            }
                         }
 
                         $res = $this->client->putNoRetry('customers/'.$wooId, $payload, 20, 5);
@@ -258,11 +249,12 @@ class CustomerSync
                             $this->log('customers.push', 'info', 'Skipped client without email after Woo ID cleared (requires manual link)', ['client_id' => $client->id]);
                             $this->setClientSyncIssue($client, 'missing_email', 'Stocky customer has no email. Add an email or manually link to a Woo customer.', 'push');
                             $processed++;
+
                             continue;
                         }
 
                         $foundId = $this->findWooCustomerIdByEmail($normalizedEmail);
-                        
+
                         if ($foundId === -1) {
                             // Multiple Woo customers share same email → ambiguous, require manual link
                             $skipped++;
@@ -273,6 +265,7 @@ class CustomerSync
                             $hadIssue = true;
                             $this->setClientSyncIssue($client, 'ambiguous_email', 'Multiple WooCommerce customers match this email. Manual link required.', 'push');
                             $processed++;
+
                             continue;
                         } elseif ($foundId > 0) {
                             // If a Woo customer with that email exists → link it by saving woocommerce_id locally
@@ -298,12 +291,12 @@ class CustomerSync
                     if (! $res->successful()) {
                         $status = $res->status();
                         $body = $res->body();
-                        
+
                         // Check if error is due to duplicate email (enforce email uniqueness)
                         if ($status === 400 || $status === 422) {
                             $errorData = json_decode($body, true);
                             $errorMessage = is_array($errorData) ? ($errorData['message'] ?? $errorData['error'] ?? $body) : $body;
-                            
+
                             if (stripos($errorMessage, 'email') !== false && (stripos($errorMessage, 'already') !== false || stripos($errorMessage, 'exists') !== false || stripos($errorMessage, 'duplicate') !== false)) {
                                 // Email already exists in WooCommerce, try to find and update
                                 $foundId = $this->findWooCustomerIdByEmail($normalizedEmail);
@@ -315,6 +308,7 @@ class CustomerSync
                                         'email' => $email,
                                     ]);
                                     $processed++;
+
                                     continue;
                                 } elseif ($foundId > 0) {
                                     $client->woocommerce_id = $foundId;
@@ -323,7 +317,7 @@ class CustomerSync
                                     $wooId = $foundId;
                                     $res = $this->client->putNoRetry('customers/'.$wooId, $payload, 20, 5);
                                     $wasUpdate = true;
-                                    
+
                                     if ($res->successful()) {
                                         $body = $res->json();
                                         $data = is_array($body) ? ($body['customer'] ?? $body) : [];
@@ -336,13 +330,14 @@ class CustomerSync
                                             $wasUpdate ? $updated++ : $created++;
                                         }
                                         $processed++;
+
                                         continue;
                                     }
                                 }
                                 // $foundId === 0 means no match found, continue to error handling
                             }
                         }
-                        
+
                         $errors++;
                         $this->log('customers.push', 'error', 'Woo request failed', [
                             'status' => $status,
@@ -353,6 +348,7 @@ class CustomerSync
                         $hadIssue = true;
                         $this->setClientSyncIssue($client, 'woo_request_failed', 'WooCommerce request failed. Check logs / credentials and retry sync.', 'push');
                         $processed++;
+
                         continue;
                     }
 
@@ -366,7 +362,7 @@ class CustomerSync
                             $client->save();
                         }
                         $wasUpdate ? $updated++ : $created++;
-                        if (!$hadIssue) {
+                        if (! $hadIssue) {
                             $this->clearClientSyncIssue($client);
                         }
                     } else {
@@ -410,7 +406,7 @@ class CustomerSync
     public function pushSingleCustomer(int $customerId): array
     {
         $client = PosClient::whereNull('deleted_at')->find($customerId);
-        if (!$client) {
+        if (! $client) {
             return ['ok' => false, 'error' => 'Customer not found'];
         }
 
@@ -499,17 +495,18 @@ class CustomerSync
                 $meta[] = ['key' => 'tax_number', 'value' => (string) $client->tax_number];
                 $meta[] = ['key' => 'vat_number', 'value' => (string) $client->tax_number];
             }
-            if (!empty($meta)) {
+            if (! empty($meta)) {
                 $payload['meta_data'] = $meta;
             }
 
-            $wooId = !empty($client->woocommerce_id) ? (int) $client->woocommerce_id : null;
+            $wooId = ! empty($client->woocommerce_id) ? (int) $client->woocommerce_id : null;
             $wasUpdate = false;
             $hadIssue = false;
 
             // If email is empty and we don't have a Woo ID → can't match/create (manual link required)
             if ($email === '' && $wooId === null) {
                 $this->setClientSyncIssue($client, 'missing_email', 'Stocky customer has no email. Add an email or manually link to a Woo customer.', 'push');
+
                 return ['ok' => false, 'error' => 'Customer must have an email to sync (requires manual link)'];
             }
 
@@ -522,8 +519,12 @@ class CustomerSync
                     $emailOwnerId = $this->findWooCustomerIdByEmail($normalizedEmail);
                     if ($emailOwnerId === -1 || ($emailOwnerId > 0 && $emailOwnerId !== $wooId)) {
                         unset($payload['email']);
-                        if (isset($payload['billing']) && is_array($payload['billing'])) unset($payload['billing']['email']);
-                        if (isset($payload['billing_address']) && is_array($payload['billing_address'])) unset($payload['billing_address']['email']);
+                        if (isset($payload['billing']) && is_array($payload['billing'])) {
+                            unset($payload['billing']['email']);
+                        }
+                        if (isset($payload['billing_address']) && is_array($payload['billing_address'])) {
+                            unset($payload['billing_address']['email']);
+                        }
                         $this->log('customers.push', 'warning', 'Skipped email overwrite due to Woo email uniqueness conflict (woocommerce_id match)', [
                             'client_id' => $client->id,
                             'woocommerce_id' => $wooId,
@@ -539,8 +540,12 @@ class CustomerSync
                     }
                 } else {
                     unset($payload['email']);
-                    if (isset($payload['billing']) && is_array($payload['billing'])) unset($payload['billing']['email']);
-                    if (isset($payload['billing_address']) && is_array($payload['billing_address'])) unset($payload['billing_address']['email']);
+                    if (isset($payload['billing']) && is_array($payload['billing'])) {
+                        unset($payload['billing']['email']);
+                    }
+                    if (isset($payload['billing_address']) && is_array($payload['billing_address'])) {
+                        unset($payload['billing_address']['email']);
+                    }
                 }
 
                 $res = $this->client->putNoRetry('customers/'.$wooId, $payload, 20, 5);
@@ -559,14 +564,16 @@ class CustomerSync
                 // If woocommerce_id IS null → Match by email (normalize: trim + lowercase)
                 if ($email === '') {
                     $this->setClientSyncIssue($client, 'missing_email', 'Stocky customer has no email. Add an email or manually link to a Woo customer.', 'push');
+
                     return ['ok' => false, 'error' => 'Customer must have an email to sync (requires manual link)'];
                 }
 
                 $foundId = $this->findWooCustomerIdByEmail($normalizedEmail);
-                
+
                 if ($foundId === -1) {
                     // Multiple Woo customers share same email → ambiguous, require manual link
                     $this->setClientSyncIssue($client, 'ambiguous_email', 'Multiple WooCommerce customers match this email. Manual link required.', 'push');
+
                     return ['ok' => false, 'error' => 'Ambiguous email match: multiple WooCommerce customers found with this email. Please link manually.'];
                 } elseif ($foundId > 0) {
                     // If a Woo customer with that email exists → link it by saving woocommerce_id locally
@@ -582,15 +589,15 @@ class CustomerSync
                 }
             }
 
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 $status = $res->status();
                 $body = $res->body();
-                
+
                 // Check if error is due to duplicate email
                 if ($status === 400 || $status === 422) {
                     $errorData = json_decode($body, true);
                     $errorMessage = is_array($errorData) ? ($errorData['message'] ?? $errorData['error'] ?? $body) : $body;
-                    
+
                     if (stripos($errorMessage, 'email') !== false && (stripos($errorMessage, 'already') !== false || stripos($errorMessage, 'exists') !== false || stripos($errorMessage, 'duplicate') !== false)) {
                         // Email already exists, try to find and update
                         $foundId = $this->findWooCustomerIdByEmail($normalizedEmail);
@@ -602,7 +609,7 @@ class CustomerSync
                             $wooId = $foundId;
                             $res = $this->client->putNoRetry('customers/'.$wooId, $payload, 20, 5);
                             $wasUpdate = true;
-                            
+
                             if ($res->successful()) {
                                 $body = $res->json();
                                 $data = is_array($body) ? ($body['customer'] ?? $body) : [];
@@ -612,15 +619,17 @@ class CustomerSync
                                         $client->woocommerce_id = $remoteId;
                                         $client->save();
                                     }
+
                                     return ['ok' => true, 'created' => $wasUpdate ? 0 : 1, 'updated' => $wasUpdate ? 1 : 0];
                                 }
                             }
                         }
+
                         // $foundId === 0 means no match found
                         return ['ok' => false, 'error' => 'Email already exists in WooCommerce but could not be updated'];
                     }
                 }
-                
+
                 return ['ok' => false, 'error' => 'WooCommerce request failed', 'status' => $status, 'body' => $body];
             }
 
@@ -633,16 +642,19 @@ class CustomerSync
                     $client->woocommerce_id = $remoteId;
                     $client->save();
                 }
-                if (!$hadIssue) {
+                if (! $hadIssue) {
                     $this->clearClientSyncIssue($client);
                 }
+
                 return ['ok' => true, 'created' => $wasUpdate ? 0 : 1, 'updated' => $wasUpdate ? 1 : 0];
             }
 
             $this->setClientSyncIssue($client, 'woo_request_failed', 'WooCommerce response missing customer id. Retry sync.', 'push');
+
             return ['ok' => false, 'error' => 'Missing id in WooCommerce response'];
         } catch (Throwable $e) {
             $this->setClientSyncIssue($client, 'woo_request_failed', 'Unexpected error during sync. Retry sync.', 'push');
+
             return ['ok' => false, 'error' => $e->getMessage()];
         }
     }
@@ -679,7 +691,7 @@ class CustomerSync
                     'order' => 'asc',
                 ], 20, 5);
 
-                if (!$res->successful()) {
+                if (! $res->successful()) {
                     $this->log('customers.pull', 'error', 'Failed to fetch WooCommerce customers', [
                         'status' => $res->status(),
                         'body' => $res->body(),
@@ -691,7 +703,7 @@ class CustomerSync
                 $body = $res->json();
                 $customers = is_array($body) ? ($body['customers'] ?? $body) : [];
 
-                if (!is_array($customers) || empty($customers)) {
+                if (! is_array($customers) || empty($customers)) {
                     break;
                 }
 
@@ -702,6 +714,7 @@ class CustomerSync
                         $wooId = (int) ($wooCustomer['id'] ?? 0);
                         if ($wooId <= 0) {
                             $skipped++;
+
                             continue;
                         }
 
@@ -716,7 +729,7 @@ class CustomerSync
                         $lastName = trim((string) ($wooCustomer['last_name'] ?? ''));
                         $username = trim((string) ($wooCustomer['username'] ?? ''));
                         $wooName = trim((string) ($wooCustomer['name'] ?? ''));
-                        $name = $username !== '' ? $username : ($wooName !== '' ? $wooName : trim($firstName . ' ' . $lastName));
+                        $name = $username !== '' ? $username : ($wooName !== '' ? $wooName : trim($firstName.' '.$lastName));
                         if ($name === '') {
                             $name = $email;
                         }
@@ -769,14 +782,15 @@ class CustomerSync
                         $client = PosClient::where('woocommerce_id', $wooId)
                             ->whereNull('deleted_at')
                             ->first();
-                        
-                        if (!$client) {
+
+                        if (! $client) {
                             // If email is empty → don't auto-match by email; require manual link
                             if ($email === '') {
                                 $skipped++;
                                 $this->log('customers.pull', 'info', 'Skipped WooCommerce customer without email (requires manual link)', [
                                     'woocommerce_id' => $wooCustomer['id'] ?? null,
                                 ]);
+
                                 continue;
                             }
 
@@ -812,7 +826,7 @@ class CustomerSync
                                         ->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail])
                                         ->exists();
 
-                                    if (!$emailConflict) {
+                                    if (! $emailConflict) {
                                         $client->email = $email;
                                     } else {
                                         $this->log('customers.pull', 'warning', 'Skipped email overwrite due to uniqueness conflict (woocommerce_id match)', [
@@ -847,7 +861,7 @@ class CustomerSync
                             $client->save();
                             $updated++;
                             $wasUpdate = true;
-                            if (!$hadIssue) {
+                            if (! $hadIssue) {
                                 $this->clearClientSyncIssue($client);
                             }
                         } else {
@@ -872,6 +886,7 @@ class CustomerSync
                                     'error' => $validator->errors()->first('email'),
                                 ]);
                                 $processed++;
+
                                 continue;
                             }
 
@@ -898,7 +913,7 @@ class CustomerSync
                                 ]);
                                 $created++;
                                 $this->clearClientSyncIssue($client);
-                            } catch (\Illuminate\Database\QueryException $e) {
+                            } catch (QueryException $e) {
                                 // Handle database constraint violations
                                 if (str_contains($e->getMessage(), 'Duplicate entry') || str_contains($e->getMessage(), 'UNIQUE constraint')) {
                                     $errors++;
@@ -909,13 +924,14 @@ class CustomerSync
                                         'error' => $e->getMessage(),
                                     ]);
                                     $processed++;
+
                                     continue;
                                 }
                                 throw $e;
                             }
                         }
 
-                        $this->log('customers.pull', 'info', ($wasUpdate ? 'Updated' : 'Created') . ' customer from WooCommerce', [
+                        $this->log('customers.pull', 'info', ($wasUpdate ? 'Updated' : 'Created').' customer from WooCommerce', [
                             'client_id' => $client->id,
                             'woocommerce_id' => $wooId,
                             'email' => $email,
@@ -939,7 +955,7 @@ class CustomerSync
             }
 
         } catch (Throwable $e) {
-            $this->log('customers.pull', 'error', 'Fatal error during customers pull: ' . $e->getMessage(), [
+            $this->log('customers.pull', 'error', 'Fatal error during customers pull: '.$e->getMessage(), [
                 'processed' => $processed,
             ]);
         }
@@ -976,12 +992,12 @@ class CustomerSync
 
             $res = $this->client->getNoRetry('customers/'.$wooCustomerId, [], 20, 5);
 
-            if (!$res->successful()) {
+            if (! $res->successful()) {
                 return ['ok' => false, 'error' => 'Failed to fetch WooCommerce customer', 'status' => $res->status()];
             }
 
             $wooCustomer = $res->json();
-            if (!is_array($wooCustomer)) {
+            if (! is_array($wooCustomer)) {
                 return ['ok' => false, 'error' => 'Invalid response from WooCommerce'];
             }
 
@@ -998,7 +1014,7 @@ class CustomerSync
             $lastName = trim((string) ($wooCustomer['last_name'] ?? ''));
             $username = trim((string) ($wooCustomer['username'] ?? ''));
             $wooName = trim((string) ($wooCustomer['name'] ?? ''));
-            $name = $username !== '' ? $username : ($wooName !== '' ? $wooName : trim($firstName . ' ' . $lastName));
+            $name = $username !== '' ? $username : ($wooName !== '' ? $wooName : trim($firstName.' '.$lastName));
             if ($name === '') {
                 $name = $email;
             }
@@ -1045,7 +1061,7 @@ class CustomerSync
             $client = PosClient::where('woocommerce_id', $wooId)
                 ->whereNull('deleted_at')
                 ->first();
-            
+
             if ($client) {
                 // If woocommerce_id exists → USE AS PRIMARY KEY → UPDATE
                 $hadIssue = false;
@@ -1070,7 +1086,7 @@ class CustomerSync
                         ->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail])
                         ->exists();
 
-                    if (!$emailConflict) {
+                    if (! $emailConflict) {
                         $client->email = $email;
                     } else {
                         $this->log('customers.pull', 'warning', 'Skipped email overwrite due to uniqueness conflict (woocommerce_id match)', [
@@ -1086,12 +1102,13 @@ class CustomerSync
                     $this->setClientSyncIssue($client, 'missing_email', 'WooCommerce customer has no email. Email was not overwritten; other fields updated.', 'pull');
                 }
                 $client->save();
-                if (!$hadIssue) {
+                if (! $hadIssue) {
                     $this->clearClientSyncIssue($client);
                 }
+
                 return ['ok' => true, 'created' => 0, 'updated' => 1];
             }
-            
+
             // If email is empty and we didn't match by woocommerce_id → don't auto-match; require manual link
             if ($email === '') {
                 return ['ok' => false, 'error' => 'WooCommerce customer has no email (requires manual link)'];
@@ -1119,6 +1136,7 @@ class CustomerSync
                 }
                 $client->woocommerce_id = $wooId;
                 $client->save();
+
                 return ['ok' => true, 'created' => 0, 'updated' => 1];
             } else {
                 // If not found → CREATE → store that Woo ID in the new row
@@ -1135,7 +1153,7 @@ class CustomerSync
                 );
 
                 if ($validator->fails()) {
-                    return ['ok' => false, 'error' => 'Email already exists: ' . $validator->errors()->first('email')];
+                    return ['ok' => false, 'error' => 'Email already exists: '.$validator->errors()->first('email')];
                 }
 
                 $maxCode = PosClient::max('code') ?? 0;
@@ -1157,8 +1175,9 @@ class CustomerSync
                         'tax_number' => $taxPresent ? ($taxNumber !== '' ? $taxNumber : null) : null,
                         'woocommerce_id' => $wooId,
                     ]);
+
                     return ['ok' => true, 'created' => 1, 'updated' => 0];
-                } catch (\Illuminate\Database\QueryException $e) {
+                } catch (QueryException $e) {
                     // Handle database constraint violations
                     if (str_contains($e->getMessage(), 'Duplicate entry') || str_contains($e->getMessage(), 'UNIQUE constraint')) {
                         return ['ok' => false, 'error' => 'Email already exists in database'];
@@ -1208,11 +1227,17 @@ class CustomerSync
             $wanted = array_fill_keys($keys, true);
 
             foreach ($meta as $m) {
-                if (!is_array($m)) continue;
+                if (! is_array($m)) {
+                    continue;
+                }
                 $key = trim((string) ($m['key'] ?? ''));
-                if ($key === '') continue;
+                if ($key === '') {
+                    continue;
+                }
                 $keyLower = mb_strtolower($key);
-                if (!isset($wanted[$keyLower])) continue;
+                if (! isset($wanted[$keyLower])) {
+                    continue;
+                }
                 $present = true;
                 $val = trim((string) ($m['value'] ?? ''));
                 if ($val !== '') {
@@ -1281,7 +1306,7 @@ class CustomerSync
                     $remoteEmail = $this->normalizeEmail((string) ($remote['email'] ?? ''));
                     if ($remoteEmail === $normalizedEmail && ! empty($remote['id'])) {
                         $matches[] = (int) $remote['id'];
-                        
+
                         // Early exit: if more than one match found, return -1 immediately (ambiguous)
                         if (count($matches) > 1) {
                             return -1;
@@ -1329,8 +1354,8 @@ class CustomerSync
             } else {
                 return 0; // No match
             }
-        } catch (\Throwable $e) {
-            $this->log('customers.find_by_email', 'error', 'Error finding WooCommerce customer by email: ' . $e->getMessage(), [
+        } catch (Throwable $e) {
+            $this->log('customers.find_by_email', 'error', 'Error finding WooCommerce customer by email: '.$e->getMessage(), [
                 'email' => $email,
             ]);
         }
@@ -1383,7 +1408,7 @@ class CustomerSync
                     return (int) $remote['id'];
                 }
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
         }
 
         return null;

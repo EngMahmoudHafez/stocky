@@ -2,61 +2,25 @@
 
 namespace App\Http\Controllers\Reports;
 
-use Illuminate\Support\Facades\Schema;
-use App\Models\Account;
-use App\Models\Adjustment;
-use App\Models\AdjustmentDetail;
-use App\Models\Attendance;
+use App\Http\Controllers\BaseController;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Client;
-use App\Models\Company;
-use App\Models\Deposit;
-use App\Models\Employee;
-use App\Models\Expense;
-use App\Models\PaymentMethod;
-use App\Models\PaymentOpeningBalance;
-use App\Models\PaymentPurchase;
-use App\Models\PaymentPurchaseReturns;
-use App\Models\PaymentSale;
-use App\Models\PaymentSaleReturns;
 use App\Models\Product;
-use App\Models\product_warehouse;
-use App\Models\ProductWarehouseLocation;
-use App\Models\WarehouseLocation;
-use App\Models\ProductVariant;
-use App\Models\Provider;
-use App\Models\ProviderPaymentOpeningBalance;
 use App\Models\Purchase;
-use App\Models\PurchaseDetail;
 use App\Models\PurchaseReturn;
-use App\Models\PurchaseReturnDetails;
-use App\Models\Quotation;
-use App\Models\QuotationDetail;
 use App\Models\Role;
 use App\Models\Sale;
 use App\Models\SaleDetail;
 use App\Models\SaleReturn;
-use App\Models\SaleReturnDetails;
-use App\Models\ServiceJobPayment;
-use App\Models\Setting;
-use App\Models\Transfer;
-use App\Models\TransferDetail;
-use App\Models\Unit;
 use App\Models\User;
-use App\Models\ProductBatch;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
-use App\Models\Staff;
-use App\Http\Controllers\Reports\Concerns\SortsReportRows;
-use App\Traits\CalculatesCogsAndAverageCost;
 use App\utils\helpers;
-use ArPHP\I18N\Arabic;
 use Carbon\Carbon;
 use DB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Http\Controllers\BaseController;
 
 /**
  * Sales reports: last sales, sales report, warranty / guarantee, return ratio,
@@ -105,228 +69,228 @@ class SalesReportController extends BaseController
 
     // ------------- Show Report SALES -----------\\
 
-  public function Report_Sales(Request $request)
-{
-    $this->authorizeForUser($request->user('api'), 'Reports_sales', Sale::class);
+    public function Report_Sales(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'Reports_sales', Sale::class);
 
-    // How many items do you want to display.
-    $perPage = $request->limit;
-    $pageStart = \Request::get('page', 1);
-    // Start displaying items from this number;
-    $offSet = ($pageStart * $perPage) - $perPage;
-    $order = $request->SortField;
-    $dir = $request->SortType;
-    $helpers = new helpers;
+        // How many items do you want to display.
+        $perPage = $request->limit;
+        $pageStart = \Request::get('page', 1);
+        // Start displaying items from this number;
+        $offSet = ($pageStart * $perPage) - $perPage;
+        $order = $request->SortField;
+        $dir = $request->SortType;
+        $helpers = new helpers;
 
-    $user = Auth::user();
-    // New way: Check user's record_view field (user-level boolean)
-    // Backward compatibility: If record_view is null, fall back to role permission check
-    $ShowRecord = $user->hasRecordView();
+        $user = Auth::user();
+        // New way: Check user's record_view field (user-level boolean)
+        // Backward compatibility: If record_view is null, fall back to role permission check
+        $ShowRecord = $user->hasRecordView();
 
-    /**
-     * ✅ Add restriction by user's assigned warehouses (no other behavior changed)
-     */
-    $is_all_warehouses = $user->is_all_warehouses;
+        /**
+         * ✅ Add restriction by user's assigned warehouses (no other behavior changed)
+         */
+        $is_all_warehouses = $user->is_all_warehouses;
 
-    $allowedWarehouseIds = [];
-    if (! $is_all_warehouses) {
-        $allowedWarehouseIds = UserWarehouse::where('user_id', $user->id)
-            ->pluck('warehouse_id')
-            ->toArray();
-    }
+        $allowedWarehouseIds = [];
+        if (! $is_all_warehouses) {
+            $allowedWarehouseIds = UserWarehouse::where('user_id', $user->id)
+                ->pluck('warehouse_id')
+                ->toArray();
+        }
 
-    // Filter fields With Params to retrieve
-    $param = [
-        0 => 'like',
-        1 => 'like',
-        2 => '=',
-        3 => 'like',
-        4 => '=',
-        5 => '=',
-    ];
-    $columns = [
-        0 => 'Ref',
-        1 => 'statut',
-        2 => 'client_id',
-        3 => 'payment_statut',
-        4 => 'warehouse_id',
-        5 => 'warehouse_id',
-    ];
+        // Filter fields With Params to retrieve
+        $param = [
+            0 => 'like',
+            1 => 'like',
+            2 => '=',
+            3 => 'like',
+            4 => '=',
+            5 => '=',
+        ];
+        $columns = [
+            0 => 'Ref',
+            1 => 'statut',
+            2 => 'client_id',
+            3 => 'payment_statut',
+            4 => 'warehouse_id',
+            5 => 'warehouse_id',
+        ];
 
-    $data = [];
+        $data = [];
 
-    // Optional time filter (same as seller_report)
-    $start_time = $request->start_time;
-    $end_time = $request->end_time;
-    if (! empty($start_time) && strlen($start_time) === 5) {
-        $start_time .= ':00';
-    }
-    if (! empty($end_time) && strlen($end_time) === 5) {
-        $end_time .= ':59';
-    }
+        // Optional time filter (same as seller_report)
+        $start_time = $request->start_time;
+        $end_time = $request->end_time;
+        if (! empty($start_time) && strlen($start_time) === 5) {
+            $start_time .= ':00';
+        }
+        if (! empty($end_time) && strlen($end_time) === 5) {
+            $end_time .= ':59';
+        }
 
-    $startDateTime = null;
-    $endDateTime = null;
-    if ($request->filled('from')) {
-        $startDateTime = $request->from . ' ' . (! empty($start_time) ? $start_time : '00:00:00');
-    }
-    if ($request->filled('to')) {
-        $endDateTime = $request->to . ' ' . (! empty($end_time) ? $end_time : '23:59:59');
-    }
+        $startDateTime = null;
+        $endDateTime = null;
+        if ($request->filled('from')) {
+            $startDateTime = $request->from.' '.(! empty($start_time) ? $start_time : '00:00:00');
+        }
+        if ($request->filled('to')) {
+            $endDateTime = $request->to.' '.(! empty($end_time) ? $end_time : '23:59:59');
+        }
 
-    $Sales = Sale::select('sales.*')
-        ->with('facture.payment_method', 'client', 'warehouse', 'user')
-        ->join('clients', 'sales.client_id', '=', 'clients.id')
-        ->whereNull('sales.deleted_at')
-        // ✅ warehouse restriction
-        ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
-            $q->whereIn('sales.warehouse_id', $allowedWarehouseIds);
-        });
-
-    // Date range is OPTIONAL: the legacy page always sent from/to, the new SPA
-    // may send none (all time) or only one bound. BETWEEN NULL AND NULL matches
-    // nothing, so only filter with the bounds actually provided.
-    if ($startDateTime && $endDateTime) {
-        $Sales->whereBetween(
-            DB::raw("CONCAT(sales.date, ' ', COALESCE(sales.time, '12:00:00'))"),
-            [$startDateTime, $endDateTime]
-        );
-    } elseif ($startDateTime) {
-        $Sales->where('sales.date', '>=', $request->from);
-    } elseif ($endDateTime) {
-        $Sales->where('sales.date', '<=', $request->to);
-    }
-
-    //  Check If User Has Permission Show All Records
-    // (kept your existing helper usage)
-    $Sales = $helpers->Show_Records($Sales);
-
-    // Multiple Filter
-    $Filtred = $helpers->filter($Sales, $columns, $param, $request)
-        // Search With Multiple Param
-        ->where(function ($query) use ($request) {
-            return $query->when($request->filled('search'), function ($query) use ($request) {
-                return $query->where('Ref', 'LIKE', "%{$request->search}%")
-                    ->orWhere('statut', 'LIKE', "%{$request->search}%")
-                    ->orWhere('GrandTotal', $request->search)
-                    ->orWhere('payment_statut', 'like', "%{$request->search}%")
-                    ->orWhere('shipping_status', 'like', "%{$request->search}%")
-                    ->orWhere(function ($query) use ($request) {
-                        return $query->whereHas('client', function ($q) use ($request) {
-                            $q->where('name', 'LIKE', "%{$request->search}%");
-                        });
-                    })
-                    ->orWhere(function ($query) use ($request) {
-                        return $query->whereHas('user', function ($q) use ($request) {
-                            $q->where('username', 'LIKE', "%{$request->search}%");
-                        });
-                    })
-                    ->orWhere(function ($query) use ($request) {
-                        return $query->whereHas('warehouse', function ($q) use ($request) {
-                            $q->where('name', 'LIKE', "%{$request->search}%");
-                        });
-                    });
+        $Sales = Sale::select('sales.*')
+            ->with('facture.payment_method', 'client', 'warehouse', 'user')
+            ->join('clients', 'sales.client_id', '=', 'clients.id')
+            ->whereNull('sales.deleted_at')
+            // ✅ warehouse restriction
+            ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
+                $q->whereIn('sales.warehouse_id', $allowedWarehouseIds);
             });
-        });
 
-    $totalRows = $Filtred->count();
-    if ($perPage == '-1') {
-        $perPage = $totalRows;
-    }
+        // Date range is OPTIONAL: the legacy page always sent from/to, the new SPA
+        // may send none (all time) or only one bound. BETWEEN NULL AND NULL matches
+        // nothing, so only filter with the bounds actually provided.
+        if ($startDateTime && $endDateTime) {
+            $Sales->whereBetween(
+                DB::raw("CONCAT(sales.date, ' ', COALESCE(sales.time, '12:00:00'))"),
+                [$startDateTime, $endDateTime]
+            );
+        } elseif ($startDateTime) {
+            $Sales->where('sales.date', '>=', $request->from);
+        } elseif ($endDateTime) {
+            $Sales->where('sales.date', '<=', $request->to);
+        }
 
-    // Summary over the WHOLE filtered set (not just the page on screen).
-    $sumGrandTotal = (clone $Filtred)->sum('sales.GrandTotal');
-    $sumPaid = (clone $Filtred)->sum('sales.paid_amount');
-    $summary = [
-        'count' => $totalRows,
-        'total' => $sumGrandTotal,
-        'paid' => $sumPaid,
-        'due' => $sumGrandTotal - $sumPaid,
-    ];
+        //  Check If User Has Permission Show All Records
+        // (kept your existing helper usage)
+        $Sales = $helpers->Show_Records($Sales);
 
-    // Daily trend over the whole filtered set. Work on the BASE query builder
-    // (joins + wheres, no model hydration/eager loads) with the select reset,
-    // so the aggregate doesn't collide with `sales.*`.
-    $tsQuery = (clone $Filtred)->getQuery();
-    $tsQuery->columns = null;
-    $timeseries = $tsQuery
-        ->selectRaw('sales.date as d, ROUND(SUM(sales.GrandTotal), 2) as amount, ROUND(SUM(sales.paid_amount), 2) as paid')
-        ->groupBy('sales.date')
-        ->orderBy('sales.date')
-        ->get();
+        // Multiple Filter
+        $Filtred = $helpers->filter($Sales, $columns, $param, $request)
+            // Search With Multiple Param
+            ->where(function ($query) use ($request) {
+                return $query->when($request->filled('search'), function ($query) use ($request) {
+                    return $query->where('Ref', 'LIKE', "%{$request->search}%")
+                        ->orWhere('statut', 'LIKE', "%{$request->search}%")
+                        ->orWhere('GrandTotal', $request->search)
+                        ->orWhere('payment_statut', 'like', "%{$request->search}%")
+                        ->orWhere('shipping_status', 'like', "%{$request->search}%")
+                        ->orWhere(function ($query) use ($request) {
+                            return $query->whereHas('client', function ($q) use ($request) {
+                                $q->where('name', 'LIKE', "%{$request->search}%");
+                            });
+                        })
+                        ->orWhere(function ($query) use ($request) {
+                            return $query->whereHas('user', function ($q) use ($request) {
+                                $q->where('username', 'LIKE', "%{$request->search}%");
+                            });
+                        })
+                        ->orWhere(function ($query) use ($request) {
+                            return $query->whereHas('warehouse', function ($q) use ($request) {
+                                $q->where('name', 'LIKE', "%{$request->search}%");
+                            });
+                        });
+                });
+            });
 
-    // Paid / partial / unpaid mix (count + amounts) for the breakdown donut.
-    $pbQuery = (clone $Filtred)->getQuery();
-    $pbQuery->columns = null;
-    $payment_breakdown = $pbQuery
-        ->selectRaw('sales.payment_statut as status, COUNT(*) as count, ROUND(SUM(sales.GrandTotal), 2) as amount')
-        ->groupBy('sales.payment_statut')
-        ->get();
+        $totalRows = $Filtred->count();
+        if ($perPage == '-1') {
+            $perPage = $totalRows;
+        }
 
-    // `due` is not a column (GrandTotal - paid_amount); order by the expression.
-    $Sales = $Filtred->offset($offSet)
-        ->limit($perPage)
-        ->when($order === 'due', function ($q) use ($dir) {
-            $q->orderByRaw('(sales.GrandTotal - sales.paid_amount) ' . ($dir ?: 'desc'));
-        }, function ($q) use ($order, $dir) {
-            $q->orderBy('sales.' . ($order ?: 'id'), $dir ?: 'desc');
-        })
-        ->get();
+        // Summary over the WHOLE filtered set (not just the page on screen).
+        $sumGrandTotal = (clone $Filtred)->sum('sales.GrandTotal');
+        $sumPaid = (clone $Filtred)->sum('sales.paid_amount');
+        $summary = [
+            'count' => $totalRows,
+            'total' => $sumGrandTotal,
+            'paid' => $sumPaid,
+            'due' => $sumGrandTotal - $sumPaid,
+        ];
 
-    foreach ($Sales as $Sale) {
+        // Daily trend over the whole filtered set. Work on the BASE query builder
+        // (joins + wheres, no model hydration/eager loads) with the select reset,
+        // so the aggregate doesn't collide with `sales.*`.
+        $tsQuery = (clone $Filtred)->getQuery();
+        $tsQuery->columns = null;
+        $timeseries = $tsQuery
+            ->selectRaw('sales.date as d, ROUND(SUM(sales.GrandTotal), 2) as amount, ROUND(SUM(sales.paid_amount), 2) as paid')
+            ->groupBy('sales.date')
+            ->orderBy('sales.date')
+            ->get();
 
-        $item['id'] = $Sale['id'];
-        $item['date'] = $Sale['date'];
-        $item['time'] = $Sale['time'] ?? null;
-        $item['Ref'] = $Sale['Ref'];
-        $item['statut'] = $Sale['statut'];
-        $item['discount'] = $Sale['discount'];
-        $item['shipping'] = $Sale['shipping'];
-        $item['warehouse_name'] = $Sale['warehouse']['name'];
-        $item['client_name'] = $Sale['client']['name'];
-        $item['client_email'] = $Sale['client']['email'];
-        $item['client_tele'] = $Sale['client']['phone'];
-        $item['client_code'] = $Sale['client']['code'];
-        $item['client_adr'] = $Sale['client']['adresse'];
-        $item['GrandTotal'] = $Sale['GrandTotal'];
-        $item['paid_amount'] = $Sale['paid_amount'];
-        $item['due'] = $Sale['GrandTotal'] - $Sale['paid_amount'];
-        $item['payment_status'] = $Sale['payment_statut'];
-        $item['payment_methods'] = $Sale['facture']
-            ->map(function ($payment) {
-                return optional($payment->payment_method)->name;
+        // Paid / partial / unpaid mix (count + amounts) for the breakdown donut.
+        $pbQuery = (clone $Filtred)->getQuery();
+        $pbQuery->columns = null;
+        $payment_breakdown = $pbQuery
+            ->selectRaw('sales.payment_statut as status, COUNT(*) as count, ROUND(SUM(sales.GrandTotal), 2) as amount')
+            ->groupBy('sales.payment_statut')
+            ->get();
+
+        // `due` is not a column (GrandTotal - paid_amount); order by the expression.
+        $Sales = $Filtred->offset($offSet)
+            ->limit($perPage)
+            ->when($order === 'due', function ($q) use ($dir) {
+                $q->orderByRaw('(sales.GrandTotal - sales.paid_amount) '.($dir ?: 'desc'));
+            }, function ($q) use ($order, $dir) {
+                $q->orderBy('sales.'.($order ?: 'id'), $dir ?: 'desc');
             })
-            ->filter()
-            ->unique()
-            ->implode(', ');
-        $item['user_name'] = optional($Sale['user'])->username ?? '---';
+            ->get();
 
-        $data[] = $item;
+        foreach ($Sales as $Sale) {
+
+            $item['id'] = $Sale['id'];
+            $item['date'] = $Sale['date'];
+            $item['time'] = $Sale['time'] ?? null;
+            $item['Ref'] = $Sale['Ref'];
+            $item['statut'] = $Sale['statut'];
+            $item['discount'] = $Sale['discount'];
+            $item['shipping'] = $Sale['shipping'];
+            $item['warehouse_name'] = $Sale['warehouse']['name'];
+            $item['client_name'] = $Sale['client']['name'];
+            $item['client_email'] = $Sale['client']['email'];
+            $item['client_tele'] = $Sale['client']['phone'];
+            $item['client_code'] = $Sale['client']['code'];
+            $item['client_adr'] = $Sale['client']['adresse'];
+            $item['GrandTotal'] = $Sale['GrandTotal'];
+            $item['paid_amount'] = $Sale['paid_amount'];
+            $item['due'] = $Sale['GrandTotal'] - $Sale['paid_amount'];
+            $item['payment_status'] = $Sale['payment_statut'];
+            $item['payment_methods'] = $Sale['facture']
+                ->map(function ($payment) {
+                    return optional($payment->payment_method)->name;
+                })
+                ->filter()
+                ->unique()
+                ->implode(', ');
+            $item['user_name'] = optional($Sale['user'])->username ?? '---';
+
+            $data[] = $item;
+        }
+
+        $customers = Client::whereNull('deleted_at')->get(['id', 'name']);
+        $sellers = User::whereNull('deleted_at')->get(['id', 'username']);
+
+        // get warehouses assigned to user (your existing logic, unchanged)
+        $user_auth = auth()->user();
+        if ($user_auth->is_all_warehouses) {
+            $warehouses = Warehouse::whereNull('deleted_at')->get(['id', 'name']);
+        } else {
+            $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)->pluck('warehouse_id')->toArray();
+            $warehouses = Warehouse::whereNull('deleted_at')->whereIn('id', $warehouses_id)->get(['id', 'name']);
+        }
+
+        return response()->json([
+            'totalRows' => $totalRows,
+            'sales' => $data,
+            'summary' => $summary,
+            'timeseries' => $timeseries,
+            'payment_breakdown' => $payment_breakdown,
+            'sellers' => $sellers,
+            'customers' => $customers,
+            'warehouses' => $warehouses,
+        ]);
     }
-
-    $customers = client::whereNull('deleted_at')->get(['id', 'name']);
-    $sellers = User::whereNull('deleted_at')->get(['id', 'username']);
-
-    // get warehouses assigned to user (your existing logic, unchanged)
-    $user_auth = auth()->user();
-    if ($user_auth->is_all_warehouses) {
-        $warehouses = Warehouse::whereNull('deleted_at')->get(['id', 'name']);
-    } else {
-        $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)->pluck('warehouse_id')->toArray();
-        $warehouses = Warehouse::whereNull('deleted_at')->whereIn('id', $warehouses_id)->get(['id', 'name']);
-    }
-
-    return response()->json([
-        'totalRows' => $totalRows,
-        'sales' => $data,
-        'summary' => $summary,
-        'timeseries' => $timeseries,
-        'payment_breakdown' => $payment_breakdown,
-        'sellers' => $sellers,
-        'customers' => $customers,
-        'warehouses' => $warehouses,
-    ]);
-}
 
     /**
      * Warranty / Guarantee Report: sold items with warranty_date and guarantee_date.
@@ -360,7 +324,7 @@ class SalesReportController extends BaseController
         }
 
         $baseQuery = SaleDetail::query()
-            ->whereHas('sale', function ($q) use ($request, $helpers, $from, $to) {
+            ->whereHas('sale', function ($q) use ($helpers, $from, $to) {
                 $q->whereNull('sales.deleted_at')
                     ->whereBetween('sales.date', [$from, $to]);
                 $helpers->Show_Records($q);
@@ -617,7 +581,7 @@ class SalesReportController extends BaseController
 
     // -------------------- report_top_products -------------\\
 
-    public function report_top_products(request $request)
+    public function report_top_products(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'Top_products', Product::class);
@@ -719,408 +683,408 @@ class SalesReportController extends BaseController
     }
 
     public function sales_by_category_report(Request $request)
-{
-    $this->authorizeForUser($request->user('api'), 'report_sales_by_category', Sale::class);
+    {
+        $this->authorizeForUser($request->user('api'), 'report_sales_by_category', Sale::class);
 
-    // Normalize date filter to Y-m-d (avoid timezone/invalid input issues)
-    $today = Carbon::today();
-    $from = $request->filled('from')
-        ? Carbon::parse($request->from)->toDateString()
-        : $today->copy()->subDays(29)->toDateString();
-    $to = $request->filled('to')
-        ? Carbon::parse($request->to)->toDateString()
-        : $today->toDateString();
-    if ($from > $to) {
-        $from = $to;
-    }
+        // Normalize date filter to Y-m-d (avoid timezone/invalid input issues)
+        $today = Carbon::today();
+        $from = $request->filled('from')
+            ? Carbon::parse($request->from)->toDateString()
+            : $today->copy()->subDays(29)->toDateString();
+        $to = $request->filled('to')
+            ? Carbon::parse($request->to)->toDateString()
+            : $today->toDateString();
+        if ($from > $to) {
+            $from = $to;
+        }
 
-    $perPage = $request->limit;
-    $pageStart = \Request::get('page', 1);
-    $offSet = ($pageStart * $perPage) - $perPage;
-    $order = $request->SortField ?? 'category_name';
-    $dir = $request->SortType ?? 'asc';
+        $perPage = $request->limit;
+        $pageStart = \Request::get('page', 1);
+        $offSet = ($pageStart * $perPage) - $perPage;
+        $order = $request->SortField ?? 'category_name';
+        $dir = $request->SortType ?? 'asc';
 
-    $data = [];
+        $data = [];
 
-    // ✅ Apply view_records + assigned warehouses restriction (no other behavior changed)
-    $user = Auth::user();
-    $view_records = $user->hasRecordView();
-    $is_all_warehouses = (bool) $user->is_all_warehouses;
+        // ✅ Apply view_records + assigned warehouses restriction (no other behavior changed)
+        $user = Auth::user();
+        $view_records = $user->hasRecordView();
+        $is_all_warehouses = (bool) $user->is_all_warehouses;
 
-    $allowedWarehouseIds = [];
-    if (! $is_all_warehouses) {
-        $allowedWarehouseIds = UserWarehouse::where('user_id', $user->id)
-            ->pluck('warehouse_id')
-            ->toArray();
-    }
+        $allowedWarehouseIds = [];
+        if (! $is_all_warehouses) {
+            $allowedWarehouseIds = UserWarehouse::where('user_id', $user->id)
+                ->pluck('warehouse_id')
+                ->toArray();
+        }
 
-    $salesQuery = Category::leftJoin('products', 'categories.id', '=', 'products.category_id')
-        ->leftJoin('sale_details', 'products.id', '=', 'sale_details.product_id')
-        ->leftJoin('sales', 'sale_details.sale_id', '=', 'sales.id')
+        $salesQuery = Category::leftJoin('products', 'categories.id', '=', 'products.category_id')
+            ->leftJoin('sale_details', 'products.id', '=', 'sale_details.product_id')
+            ->leftJoin('sales', 'sale_details.sale_id', '=', 'sales.id')
 
-        // ✅ Restrict by record_view (if user cannot view all records)
-        ->when(! $view_records, function ($q) use ($user) {
-            $q->where('sales.user_id', $user->id);
-        })
-
-        // ✅ Restrict by assigned warehouses (if user is not all warehouses)
-        ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
-            $q->whereIn('sales.warehouse_id', $allowedWarehouseIds);
-        })
-
-        // ✅ Keep original behavior: include categories without sales
-        ->where(function ($query) use ($from, $to) {
-            $query->where(function ($qq) use ($from, $to) {
-                $qq->whereNull('sales.deleted_at')
-                    ->whereBetween('sales.date', [$from, $to]);
+            // ✅ Restrict by record_view (if user cannot view all records)
+            ->when(! $view_records, function ($q) use ($user) {
+                $q->where('sales.user_id', $user->id);
             })
-            ->orWhereNull('sales.date'); // categories without sales
-        })
 
-        ->when($request->filled('search'), function ($query) use ($request) {
-            $query->where('categories.name', 'like', "%{$request->search}%");
-        })
-        ->select(
-            'categories.id as id',
-            'categories.name as category_name',
-            DB::raw('COALESCE(SUM(sale_details.total), 0) as total_sales'),
-            DB::raw('COALESCE(SUM(sale_details.quantity), 0) as items_sold'),
-            DB::raw('COUNT(DISTINCT sales.id) as orders'),
-            DB::raw('COUNT(DISTINCT CASE WHEN sale_details.id IS NOT NULL THEN products.id END) as products_sold')
-        )
-        ->groupBy('categories.id', 'categories.name');
-
-    // Full result set (already fetched for the row count) → summary + donut data
-    // over ALL categories, not just the page on screen.
-    $allRows = $salesQuery->get();
-    $totalRows = $allRows->count();
-
-    $withSales = $allRows->filter(function ($r) {
-        return $r->total_sales > 0;
-    })->sortByDesc('total_sales')->values();
-    $top = $withSales->first();
-    $summary = [
-        'total_sales' => round($allRows->sum('total_sales'), 2),
-        'items_sold' => round($allRows->sum('items_sold'), 2),
-        'groups_with_sales' => $withSales->count(),
-        'groups_total' => $totalRows,
-        'top_name' => $top ? $top->category_name : null,
-        'top_total' => $top ? round($top->total_sales, 2) : 0,
-    ];
-
-    $topGroups = $withSales->take(7)->map(function ($r) {
-        return ['name' => $r->category_name, 'value' => round($r->total_sales, 2)];
-    })->values()->all();
-    $otherSum = $withSales->slice(7)->sum('total_sales');
-    if ($otherSum > 0) {
-        $topGroups[] = ['name' => 'Other', 'value' => round($otherSum, 2)];
-    }
-
-    // Daily trend for the period, same restrictions/search as the table.
-    $timeseries = DB::table('sale_details')
-        ->join('sales', 'sale_details.sale_id', '=', 'sales.id')
-        ->join('products', 'sale_details.product_id', '=', 'products.id')
-        ->join('categories', 'products.category_id', '=', 'categories.id')
-        ->whereNull('sales.deleted_at')
-        ->whereBetween('sales.date', [$from, $to])
-        ->when(! $view_records, function ($q) use ($user) {
-            $q->where('sales.user_id', $user->id);
-        })
-        ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
-            $q->whereIn('sales.warehouse_id', $allowedWarehouseIds);
-        })
-        ->when($request->filled('search'), function ($q) use ($request) {
-            $q->where('categories.name', 'like', "%{$request->search}%");
-        })
-        ->groupBy('sales.date')
-        ->orderBy('sales.date')
-        ->selectRaw('sales.date as d, ROUND(SUM(sale_details.total), 2) as amount')
-        ->get();
-
-    if ($perPage == '-1') {
-        $perPage = $totalRows;
-    }
-
-    $sales = $salesQuery
-        ->offset($offSet)
-        ->limit($perPage)
-        ->orderBy($order, $dir)
-        ->get();
-
-    foreach ($sales as $sale) {
-        $data[] = [
-            'id' => $sale->id,
-            'category_name' => $sale->category_name,
-            'total_sales' => round($sale->total_sales, 2),
-            'items_sold' => round($sale->items_sold, 2),
-            'orders' => (int) $sale->orders,
-            'products_sold' => (int) $sale->products_sold,
-        ];
-    }
-
-    $helpers = new helpers;
-    $currency = $helpers->Get_Currency_Code();
-
-    return response()->json([
-        'reports' => $data,
-        'totalRows' => $totalRows,
-        'summary' => $summary,
-        'top_groups' => $topGroups,
-        'timeseries' => $timeseries,
-        'currency' => $currency,
-    ]);
-}
-
-public function sales_by_brand_report(Request $request)
-{
-    $this->authorizeForUser($request->user('api'), 'report_sales_by_brand', Sale::class);
-
-    // Normalize date filter to Y-m-d (avoid timezone/invalid input issues)
-    $today = Carbon::today();
-    $from = $request->filled('from')
-        ? Carbon::parse($request->from)->toDateString()
-        : $today->copy()->subDays(29)->toDateString();
-    $to = $request->filled('to')
-        ? Carbon::parse($request->to)->toDateString()
-        : $today->toDateString();
-    if ($from > $to) {
-        $from = $to;
-    }
-
-    $perPage = $request->limit;
-    $pageStart = \Request::get('page', 1);
-    $offSet = ($pageStart * $perPage) - $perPage;
-    $order = $request->SortField ?? 'brand_name';
-    $dir = $request->SortType ?? 'asc';
-
-    $data = [];
-
-    // ✅ Apply view_records + assigned warehouses restriction (no other behavior changed)
-    $user = Auth::user();
-    $view_records = $user->hasRecordView();
-    $is_all_warehouses = (bool) $user->is_all_warehouses;
-
-    $allowedWarehouseIds = [];
-    if (! $is_all_warehouses) {
-        $allowedWarehouseIds = UserWarehouse::where('user_id', $user->id)
-            ->pluck('warehouse_id')
-            ->toArray();
-    }
-
-    $salesQuery = Brand::leftJoin('products', 'brands.id', '=', 'products.brand_id')
-        ->leftJoin('sale_details', 'products.id', '=', 'sale_details.product_id')
-        ->leftJoin('sales', 'sale_details.sale_id', '=', 'sales.id')
-
-        // ✅ Restrict by record_view (if user cannot view all records)
-        ->when(! $view_records, function ($q) use ($user) {
-            $q->where('sales.user_id', $user->id);
-        })
-
-        // ✅ Restrict by assigned warehouses (if user is not all warehouses)
-        ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
-            $q->whereIn('sales.warehouse_id', $allowedWarehouseIds);
-        })
-
-        // ✅ Keep original behavior: include brands without sales
-        ->where(function ($query) use ($from, $to) {
-            $query->where(function ($qq) use ($from, $to) {
-                $qq->whereNull('sales.deleted_at')
-                    ->whereBetween('sales.date', [$from, $to]);
+            // ✅ Restrict by assigned warehouses (if user is not all warehouses)
+            ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
+                $q->whereIn('sales.warehouse_id', $allowedWarehouseIds);
             })
-            ->orWhereNull('sales.date'); // brands without sales
-        })
 
-        ->when($request->filled('search'), function ($query) use ($request) {
-            $query->where('brands.name', 'like', "%{$request->search}%");
-        })
-        ->select(
-            'brands.id as id',
-            'brands.name as brand_name',
-            DB::raw('COALESCE(SUM(sale_details.total), 0) as total_sales'),
-            DB::raw('COALESCE(SUM(sale_details.quantity), 0) as items_sold'),
-            DB::raw('COUNT(DISTINCT sales.id) as orders'),
-            DB::raw('COUNT(DISTINCT CASE WHEN sale_details.id IS NOT NULL THEN products.id END) as products_sold')
-        )
-        ->groupBy('brands.id', 'brands.name');
+            // ✅ Keep original behavior: include categories without sales
+            ->where(function ($query) use ($from, $to) {
+                $query->where(function ($qq) use ($from, $to) {
+                    $qq->whereNull('sales.deleted_at')
+                        ->whereBetween('sales.date', [$from, $to]);
+                })
+                    ->orWhereNull('sales.date'); // categories without sales
+            })
 
-    // Full result set (already fetched for the row count) → summary + donut data
-    // over ALL brands, not just the page on screen.
-    $allRows = $salesQuery->get();
-    $totalRows = $allRows->count();
+            ->when($request->filled('search'), function ($query) use ($request) {
+                $query->where('categories.name', 'like', "%{$request->search}%");
+            })
+            ->select(
+                'categories.id as id',
+                'categories.name as category_name',
+                DB::raw('COALESCE(SUM(sale_details.total), 0) as total_sales'),
+                DB::raw('COALESCE(SUM(sale_details.quantity), 0) as items_sold'),
+                DB::raw('COUNT(DISTINCT sales.id) as orders'),
+                DB::raw('COUNT(DISTINCT CASE WHEN sale_details.id IS NOT NULL THEN products.id END) as products_sold')
+            )
+            ->groupBy('categories.id', 'categories.name');
 
-    $withSales = $allRows->filter(function ($r) {
-        return $r->total_sales > 0;
-    })->sortByDesc('total_sales')->values();
-    $top = $withSales->first();
-    $summary = [
-        'total_sales' => round($allRows->sum('total_sales'), 2),
-        'items_sold' => round($allRows->sum('items_sold'), 2),
-        'groups_with_sales' => $withSales->count(),
-        'groups_total' => $totalRows,
-        'top_name' => $top ? $top->brand_name : null,
-        'top_total' => $top ? round($top->total_sales, 2) : 0,
-    ];
+        // Full result set (already fetched for the row count) → summary + donut data
+        // over ALL categories, not just the page on screen.
+        $allRows = $salesQuery->get();
+        $totalRows = $allRows->count();
 
-    $topGroups = $withSales->take(7)->map(function ($r) {
-        return ['name' => $r->brand_name, 'value' => round($r->total_sales, 2)];
-    })->values()->all();
-    $otherSum = $withSales->slice(7)->sum('total_sales');
-    if ($otherSum > 0) {
-        $topGroups[] = ['name' => 'Other', 'value' => round($otherSum, 2)];
-    }
-
-    // Daily trend for the period, same restrictions/search as the table.
-    $timeseries = DB::table('sale_details')
-        ->join('sales', 'sale_details.sale_id', '=', 'sales.id')
-        ->join('products', 'sale_details.product_id', '=', 'products.id')
-        ->join('brands', 'products.brand_id', '=', 'brands.id')
-        ->whereNull('sales.deleted_at')
-        ->whereBetween('sales.date', [$from, $to])
-        ->when(! $view_records, function ($q) use ($user) {
-            $q->where('sales.user_id', $user->id);
-        })
-        ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
-            $q->whereIn('sales.warehouse_id', $allowedWarehouseIds);
-        })
-        ->when($request->filled('search'), function ($q) use ($request) {
-            $q->where('brands.name', 'like', "%{$request->search}%");
-        })
-        ->groupBy('sales.date')
-        ->orderBy('sales.date')
-        ->selectRaw('sales.date as d, ROUND(SUM(sale_details.total), 2) as amount')
-        ->get();
-
-    if ($perPage == '-1') {
-        $perPage = $totalRows;
-    }
-
-    $sales = $salesQuery
-        ->offset($offSet)
-        ->limit($perPage)
-        ->orderBy($order, $dir)
-        ->get();
-
-    foreach ($sales as $sale) {
-        $data[] = [
-            'id' => $sale->id,
-            'brand_name' => $sale->brand_name,
-            'total_sales' => round($sale->total_sales, 2),
-            'items_sold' => round($sale->items_sold, 2),
-            'orders' => (int) $sale->orders,
-            'products_sold' => (int) $sale->products_sold,
+        $withSales = $allRows->filter(function ($r) {
+            return $r->total_sales > 0;
+        })->sortByDesc('total_sales')->values();
+        $top = $withSales->first();
+        $summary = [
+            'total_sales' => round($allRows->sum('total_sales'), 2),
+            'items_sold' => round($allRows->sum('items_sold'), 2),
+            'groups_with_sales' => $withSales->count(),
+            'groups_total' => $totalRows,
+            'top_name' => $top ? $top->category_name : null,
+            'top_total' => $top ? round($top->total_sales, 2) : 0,
         ];
+
+        $topGroups = $withSales->take(7)->map(function ($r) {
+            return ['name' => $r->category_name, 'value' => round($r->total_sales, 2)];
+        })->values()->all();
+        $otherSum = $withSales->slice(7)->sum('total_sales');
+        if ($otherSum > 0) {
+            $topGroups[] = ['name' => 'Other', 'value' => round($otherSum, 2)];
+        }
+
+        // Daily trend for the period, same restrictions/search as the table.
+        $timeseries = DB::table('sale_details')
+            ->join('sales', 'sale_details.sale_id', '=', 'sales.id')
+            ->join('products', 'sale_details.product_id', '=', 'products.id')
+            ->join('categories', 'products.category_id', '=', 'categories.id')
+            ->whereNull('sales.deleted_at')
+            ->whereBetween('sales.date', [$from, $to])
+            ->when(! $view_records, function ($q) use ($user) {
+                $q->where('sales.user_id', $user->id);
+            })
+            ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
+                $q->whereIn('sales.warehouse_id', $allowedWarehouseIds);
+            })
+            ->when($request->filled('search'), function ($q) use ($request) {
+                $q->where('categories.name', 'like', "%{$request->search}%");
+            })
+            ->groupBy('sales.date')
+            ->orderBy('sales.date')
+            ->selectRaw('sales.date as d, ROUND(SUM(sale_details.total), 2) as amount')
+            ->get();
+
+        if ($perPage == '-1') {
+            $perPage = $totalRows;
+        }
+
+        $sales = $salesQuery
+            ->offset($offSet)
+            ->limit($perPage)
+            ->orderBy($order, $dir)
+            ->get();
+
+        foreach ($sales as $sale) {
+            $data[] = [
+                'id' => $sale->id,
+                'category_name' => $sale->category_name,
+                'total_sales' => round($sale->total_sales, 2),
+                'items_sold' => round($sale->items_sold, 2),
+                'orders' => (int) $sale->orders,
+                'products_sold' => (int) $sale->products_sold,
+            ];
+        }
+
+        $helpers = new helpers;
+        $currency = $helpers->Get_Currency_Code();
+
+        return response()->json([
+            'reports' => $data,
+            'totalRows' => $totalRows,
+            'summary' => $summary,
+            'top_groups' => $topGroups,
+            'timeseries' => $timeseries,
+            'currency' => $currency,
+        ]);
     }
 
-    $helpers = new helpers;
-    $currency = $helpers->Get_Currency_Code();
+    public function sales_by_brand_report(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'report_sales_by_brand', Sale::class);
 
-    return response()->json([
-        'reports' => $data,
-        'totalRows' => $totalRows,
-        'summary' => $summary,
-        'top_groups' => $topGroups,
-        'timeseries' => $timeseries,
-        'currency' => $currency,
-    ]);
-}
+        // Normalize date filter to Y-m-d (avoid timezone/invalid input issues)
+        $today = Carbon::today();
+        $from = $request->filled('from')
+            ? Carbon::parse($request->from)->toDateString()
+            : $today->copy()->subDays(29)->toDateString();
+        $to = $request->filled('to')
+            ? Carbon::parse($request->to)->toDateString()
+            : $today->toDateString();
+        if ($from > $to) {
+            $from = $to;
+        }
 
-public function draftInvoices(Request $request)
-{
-    $this->authorizeForUser($request->user('api'), 'draft_invoices_report', Sale::class);
+        $perPage = $request->limit;
+        $pageStart = \Request::get('page', 1);
+        $offSet = ($pageStart * $perPage) - $perPage;
+        $order = $request->SortField ?? 'brand_name';
+        $dir = $request->SortType ?? 'asc';
 
-    // ✅ Restrict by record_view + assigned warehouses (NO other behavior changed)
-    $user = Auth::user();
-    $view_records = $user->hasRecordView(); // you requested this
+        $data = [];
 
-    $is_all_warehouses = (bool) $user->is_all_warehouses;
-    $allowedWarehouseIds = [];
-    if (! $is_all_warehouses) {
-        $allowedWarehouseIds = UserWarehouse::where('user_id', $user->id)
-            ->pluck('warehouse_id')
-            ->toArray();
+        // ✅ Apply view_records + assigned warehouses restriction (no other behavior changed)
+        $user = Auth::user();
+        $view_records = $user->hasRecordView();
+        $is_all_warehouses = (bool) $user->is_all_warehouses;
+
+        $allowedWarehouseIds = [];
+        if (! $is_all_warehouses) {
+            $allowedWarehouseIds = UserWarehouse::where('user_id', $user->id)
+                ->pluck('warehouse_id')
+                ->toArray();
+        }
+
+        $salesQuery = Brand::leftJoin('products', 'brands.id', '=', 'products.brand_id')
+            ->leftJoin('sale_details', 'products.id', '=', 'sale_details.product_id')
+            ->leftJoin('sales', 'sale_details.sale_id', '=', 'sales.id')
+
+            // ✅ Restrict by record_view (if user cannot view all records)
+            ->when(! $view_records, function ($q) use ($user) {
+                $q->where('sales.user_id', $user->id);
+            })
+
+            // ✅ Restrict by assigned warehouses (if user is not all warehouses)
+            ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
+                $q->whereIn('sales.warehouse_id', $allowedWarehouseIds);
+            })
+
+            // ✅ Keep original behavior: include brands without sales
+            ->where(function ($query) use ($from, $to) {
+                $query->where(function ($qq) use ($from, $to) {
+                    $qq->whereNull('sales.deleted_at')
+                        ->whereBetween('sales.date', [$from, $to]);
+                })
+                    ->orWhereNull('sales.date'); // brands without sales
+            })
+
+            ->when($request->filled('search'), function ($query) use ($request) {
+                $query->where('brands.name', 'like', "%{$request->search}%");
+            })
+            ->select(
+                'brands.id as id',
+                'brands.name as brand_name',
+                DB::raw('COALESCE(SUM(sale_details.total), 0) as total_sales'),
+                DB::raw('COALESCE(SUM(sale_details.quantity), 0) as items_sold'),
+                DB::raw('COUNT(DISTINCT sales.id) as orders'),
+                DB::raw('COUNT(DISTINCT CASE WHEN sale_details.id IS NOT NULL THEN products.id END) as products_sold')
+            )
+            ->groupBy('brands.id', 'brands.name');
+
+        // Full result set (already fetched for the row count) → summary + donut data
+        // over ALL brands, not just the page on screen.
+        $allRows = $salesQuery->get();
+        $totalRows = $allRows->count();
+
+        $withSales = $allRows->filter(function ($r) {
+            return $r->total_sales > 0;
+        })->sortByDesc('total_sales')->values();
+        $top = $withSales->first();
+        $summary = [
+            'total_sales' => round($allRows->sum('total_sales'), 2),
+            'items_sold' => round($allRows->sum('items_sold'), 2),
+            'groups_with_sales' => $withSales->count(),
+            'groups_total' => $totalRows,
+            'top_name' => $top ? $top->brand_name : null,
+            'top_total' => $top ? round($top->total_sales, 2) : 0,
+        ];
+
+        $topGroups = $withSales->take(7)->map(function ($r) {
+            return ['name' => $r->brand_name, 'value' => round($r->total_sales, 2)];
+        })->values()->all();
+        $otherSum = $withSales->slice(7)->sum('total_sales');
+        if ($otherSum > 0) {
+            $topGroups[] = ['name' => 'Other', 'value' => round($otherSum, 2)];
+        }
+
+        // Daily trend for the period, same restrictions/search as the table.
+        $timeseries = DB::table('sale_details')
+            ->join('sales', 'sale_details.sale_id', '=', 'sales.id')
+            ->join('products', 'sale_details.product_id', '=', 'products.id')
+            ->join('brands', 'products.brand_id', '=', 'brands.id')
+            ->whereNull('sales.deleted_at')
+            ->whereBetween('sales.date', [$from, $to])
+            ->when(! $view_records, function ($q) use ($user) {
+                $q->where('sales.user_id', $user->id);
+            })
+            ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
+                $q->whereIn('sales.warehouse_id', $allowedWarehouseIds);
+            })
+            ->when($request->filled('search'), function ($q) use ($request) {
+                $q->where('brands.name', 'like', "%{$request->search}%");
+            })
+            ->groupBy('sales.date')
+            ->orderBy('sales.date')
+            ->selectRaw('sales.date as d, ROUND(SUM(sale_details.total), 2) as amount')
+            ->get();
+
+        if ($perPage == '-1') {
+            $perPage = $totalRows;
+        }
+
+        $sales = $salesQuery
+            ->offset($offSet)
+            ->limit($perPage)
+            ->orderBy($order, $dir)
+            ->get();
+
+        foreach ($sales as $sale) {
+            $data[] = [
+                'id' => $sale->id,
+                'brand_name' => $sale->brand_name,
+                'total_sales' => round($sale->total_sales, 2),
+                'items_sold' => round($sale->items_sold, 2),
+                'orders' => (int) $sale->orders,
+                'products_sold' => (int) $sale->products_sold,
+            ];
+        }
+
+        $helpers = new helpers;
+        $currency = $helpers->Get_Currency_Code();
+
+        return response()->json([
+            'reports' => $data,
+            'totalRows' => $totalRows,
+            'summary' => $summary,
+            'top_groups' => $topGroups,
+            'timeseries' => $timeseries,
+            'currency' => $currency,
+        ]);
     }
 
-    // Paging/sort
-    $perPage = (int) ($request->limit ?? 10);
-    $pageStart = (int) ($request->page ?? 1);
-    $offSet = ($pageStart * $perPage) - $perPage;
+    public function draftInvoices(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'draft_invoices_report', Sale::class);
 
-    $order = $request->get('SortField', 'age_days');
-    $dir = strtolower($request->get('SortType', 'desc')) === 'asc' ? 'asc' : 'desc';
+        // ✅ Restrict by record_view + assigned warehouses (NO other behavior changed)
+        $user = Auth::user();
+        $view_records = $user->hasRecordView(); // you requested this
 
-    // Date range
-    $start = $request->filled('from')
-        ? Carbon::parse($request->get('from'))->startOfDay()
-        : now()->subDays(29)->startOfDay();
+        $is_all_warehouses = (bool) $user->is_all_warehouses;
+        $allowedWarehouseIds = [];
+        if (! $is_all_warehouses) {
+            $allowedWarehouseIds = UserWarehouse::where('user_id', $user->id)
+                ->pluck('warehouse_id')
+                ->toArray();
+        }
 
-    $end = $request->filled('to')
-        ? Carbon::parse($request->get('to'))->endOfDay()
-        : now()->endOfDay();
+        // Paging/sort
+        $perPage = (int) ($request->limit ?? 10);
+        $pageStart = (int) ($request->page ?? 1);
+        $offSet = ($pageStart * $perPage) - $perPage;
 
-    // Filters
-    $warehouseId = $request->integer('warehouse_id') ?: null;
-    $search = trim((string) $request->get('search', ''));
+        $order = $request->get('SortField', 'age_days');
+        $dir = strtolower($request->get('SortType', 'desc')) === 'asc' ? 'asc' : 'desc';
 
-    // ✅ If restricted: ignore warehouse filter if not allowed
-    if (! $is_all_warehouses && $warehouseId && ! in_array($warehouseId, $allowedWarehouseIds, true)) {
-        $warehouseId = null;
-    }
+        // Date range
+        $start = $request->filled('from')
+            ? Carbon::parse($request->get('from'))->startOfDay()
+            : now()->subDays(29)->startOfDay();
 
-    // Date expression (prefer d.date; fallback to created_at)
-    $dtExpr  = "COALESCE(CONCAT(d.date,' 00:00:00'), d.created_at)";
-    $ageExpr = 'DATEDIFF(CURDATE(), COALESCE(d.date, DATE(d.created_at)))';
+        $end = $request->filled('to')
+            ? Carbon::parse($request->get('to'))->endOfDay()
+            : now()->endOfDay();
 
-    $base = DB::table('draft_sales as d')
-        ->leftJoin('clients as c', 'c.id', '=', 'd.client_id')
-        ->leftJoin('warehouses as w', 'w.id', '=', 'd.warehouse_id')
-        ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
-        ->whereNull('d.deleted_at')
-        ->whereBetween(DB::raw($dtExpr), [$start, $end])
+        // Filters
+        $warehouseId = $request->integer('warehouse_id') ?: null;
+        $search = trim((string) $request->get('search', ''));
 
-        // ✅ Restrict by record_view (if user cannot view all records)
-        ->when(! $view_records, function ($q) use ($user) {
-            $q->where('d.user_id', $user->id);
-        })
+        // ✅ If restricted: ignore warehouse filter if not allowed
+        if (! $is_all_warehouses && $warehouseId && ! in_array($warehouseId, $allowedWarehouseIds, true)) {
+            $warehouseId = null;
+        }
 
-        // ✅ Restrict by assigned warehouses
-        ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
-            $q->whereIn('d.warehouse_id', $allowedWarehouseIds);
-        })
+        // Date expression (prefer d.date; fallback to created_at)
+        $dtExpr = "COALESCE(CONCAT(d.date,' 00:00:00'), d.created_at)";
+        $ageExpr = 'DATEDIFF(CURDATE(), COALESCE(d.date, DATE(d.created_at)))';
 
-        // existing warehouse filter (kept)
-        ->when($warehouseId, fn ($q) => $q->where('d.warehouse_id', $warehouseId))
+        $base = DB::table('draft_sales as d')
+            ->leftJoin('clients as c', 'c.id', '=', 'd.client_id')
+            ->leftJoin('warehouses as w', 'w.id', '=', 'd.warehouse_id')
+            ->leftJoin('users as u', 'u.id', '=', 'd.user_id')
+            ->whereNull('d.deleted_at')
+            ->whereBetween(DB::raw($dtExpr), [$start, $end])
 
-        // existing search (kept)
-        ->when($search !== '', function ($q) use ($search) {
-            $q->where(function ($qq) use ($search) {
-                $qq->where('d.Ref', 'LIKE', "%{$search}%")
-                    ->orWhere('c.name', 'LIKE', "%{$search}%")
-                    ->orWhere('c.code', 'LIKE', "%{$search}%")
-                    ->orWhere('w.name', 'LIKE', "%{$search}%")
-                    ->orWhere('u.username', 'LIKE', "%{$search}%");
+            // ✅ Restrict by record_view (if user cannot view all records)
+            ->when(! $view_records, function ($q) use ($user) {
+                $q->where('d.user_id', $user->id);
+            })
+
+            // ✅ Restrict by assigned warehouses
+            ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
+                $q->whereIn('d.warehouse_id', $allowedWarehouseIds);
+            })
+
+            // existing warehouse filter (kept)
+            ->when($warehouseId, fn ($q) => $q->where('d.warehouse_id', $warehouseId))
+
+            // existing search (kept)
+            ->when($search !== '', function ($q) use ($search) {
+                $q->where(function ($qq) use ($search) {
+                    $qq->where('d.Ref', 'LIKE', "%{$search}%")
+                        ->orWhere('c.name', 'LIKE', "%{$search}%")
+                        ->orWhere('c.code', 'LIKE', "%{$search}%")
+                        ->orWhere('w.name', 'LIKE', "%{$search}%")
+                        ->orWhere('u.username', 'LIKE', "%{$search}%");
+                });
             });
-        });
 
-    $totalRows = (clone $base)->count();
+        $totalRows = (clone $base)->count();
 
-    // ---- Whole-set aggregates (pending banner + charts) -------------------
-    $summaryRow = (clone $base)->selectRaw("
+        // ---- Whole-set aggregates (pending banner + charts) -------------------
+        $summaryRow = (clone $base)->selectRaw("
         COUNT(*) as drafts,
         ROUND(COALESCE(SUM(d.GrandTotal), 0), 2) as value,
         ROUND(COALESCE(AVG({$ageExpr}), 0)) as avg_age,
         COALESCE(MAX({$ageExpr}), 0) as oldest,
         SUM(CASE WHEN {$ageExpr} >= 30 THEN 1 ELSE 0 END) as stale
     ")->first();
-    $summary = [
-        'drafts' => (int) ($summaryRow->drafts ?? 0),
-        'value' => (float) ($summaryRow->value ?? 0),
-        'avg_age' => (int) ($summaryRow->avg_age ?? 0),
-        'oldest' => (int) ($summaryRow->oldest ?? 0),
-        'stale' => (int) ($summaryRow->stale ?? 0),
-    ];
+        $summary = [
+            'drafts' => (int) ($summaryRow->drafts ?? 0),
+            'value' => (float) ($summaryRow->value ?? 0),
+            'avg_age' => (int) ($summaryRow->avg_age ?? 0),
+            'oldest' => (int) ($summaryRow->oldest ?? 0),
+            'stale' => (int) ($summaryRow->stale ?? 0),
+        ];
 
-    // Value + count per age bucket (how stale is the pending pipeline).
-    $bucketRow = (clone $base)->selectRaw("
+        // Value + count per age bucket (how stale is the pending pipeline).
+        $bucketRow = (clone $base)->selectRaw("
         ROUND(SUM(CASE WHEN {$ageExpr} <= 7 THEN d.GrandTotal ELSE 0 END), 2) as v7,
         ROUND(SUM(CASE WHEN {$ageExpr} BETWEEN 8 AND 14 THEN d.GrandTotal ELSE 0 END), 2) as v14,
         ROUND(SUM(CASE WHEN {$ageExpr} BETWEEN 15 AND 30 THEN d.GrandTotal ELSE 0 END), 2) as v30,
@@ -1132,109 +1096,109 @@ public function draftInvoices(Request $request)
         SUM(CASE WHEN {$ageExpr} BETWEEN 31 AND 90 THEN 1 ELSE 0 END) as c90,
         SUM(CASE WHEN {$ageExpr} > 90 THEN 1 ELSE 0 END) as cmax
     ")->first();
-    $age_buckets = [
-        ['key' => 'd0_7', 'value' => (float) ($bucketRow->v7 ?? 0), 'count' => (int) ($bucketRow->c7 ?? 0)],
-        ['key' => 'd8_14', 'value' => (float) ($bucketRow->v14 ?? 0), 'count' => (int) ($bucketRow->c14 ?? 0)],
-        ['key' => 'd15_30', 'value' => (float) ($bucketRow->v30 ?? 0), 'count' => (int) ($bucketRow->c30 ?? 0)],
-        ['key' => 'd31_90', 'value' => (float) ($bucketRow->v90 ?? 0), 'count' => (int) ($bucketRow->c90 ?? 0)],
-        ['key' => 'gt90', 'value' => (float) ($bucketRow->vmax ?? 0), 'count' => (int) ($bucketRow->cmax ?? 0)],
-    ];
-
-    // Who leaves drafts behind.
-    $by_user = (clone $base)
-        ->selectRaw("COALESCE(u.username, '---') as name, COUNT(*) as count, ROUND(COALESCE(SUM(d.GrandTotal), 0), 2) as value")
-        ->groupBy('d.user_id', 'u.username')
-        ->orderByDesc('value')
-        ->limit(8)
-        ->get();
-    // ------------------------------------------------------------------------
-
-    $select = [
-        'd.id', 'd.Ref', 'd.date', 'd.created_at', 'd.GrandTotal', 'd.TaxNet', 'd.tax_rate', 'd.discount', 'd.shipping',
-        'c.name as client_name', 'w.name as warehouse_name', 'u.username as user_name',
-        DB::raw("$ageExpr as age_days"),
-    ];
-
-    $rowsQ = (clone $base)->select($select);
-
-    $sortableComputed = [
-        'age_days' => $ageExpr,
-        'client' => 'c.name',
-        'warehouse' => 'w.name',
-        'user' => 'u.username',
-        'created_at' => 'd.created_at',
-        'date' => 'd.date',
-        'Ref' => 'd.Ref',
-        'GrandTotal' => 'd.GrandTotal',
-        'TaxNet' => 'd.TaxNet',
-        'discount' => 'd.discount',
-        'shipping' => 'd.shipping',
-    ];
-
-    if (isset($sortableComputed[$order])) {
-        $rowsQ->orderByRaw($sortableComputed[$order].' '.($dir === 'asc' ? 'ASC' : 'DESC'));
-    } else {
-        $rowsQ->orderByRaw($ageExpr.' DESC');
-    }
-
-    if ($perPage !== -1) {
-        $rowsQ->offset($offSet)->limit($perPage);
-    }
-
-    $rows = $rowsQ->get();
-
-    $data = $rows->map(function ($r) {
-        $when = $r->date ?: $r->created_at;
-        $dateFormatted = $when ? Carbon::parse($when)->format('Y-m-d') : null;
-
-        return [
-            'id' => (int) $r->id,
-            'Ref' => $r->Ref,
-            'date' => $dateFormatted,
-            'client' => $r->client_name,
-            'warehouse' => $r->warehouse_name,
-            'user' => $r->user_name,
-            'GrandTotal' => (float) $r->GrandTotal,
-            'TaxNet' => (float) $r->TaxNet,
-            'tax_rate' => (float) $r->tax_rate,
-            'discount' => (float) $r->discount,
-            'shipping' => (float) $r->shipping,
-            'age_days' => (int) $r->age_days,
-            'status' => 'Draft',
+        $age_buckets = [
+            ['key' => 'd0_7', 'value' => (float) ($bucketRow->v7 ?? 0), 'count' => (int) ($bucketRow->c7 ?? 0)],
+            ['key' => 'd8_14', 'value' => (float) ($bucketRow->v14 ?? 0), 'count' => (int) ($bucketRow->c14 ?? 0)],
+            ['key' => 'd15_30', 'value' => (float) ($bucketRow->v30 ?? 0), 'count' => (int) ($bucketRow->c30 ?? 0)],
+            ['key' => 'd31_90', 'value' => (float) ($bucketRow->v90 ?? 0), 'count' => (int) ($bucketRow->c90 ?? 0)],
+            ['key' => 'gt90', 'value' => (float) ($bucketRow->vmax ?? 0), 'count' => (int) ($bucketRow->cmax ?? 0)],
         ];
-    })->all();
 
-    // ✅ Warehouses dropdown: only assigned warehouses (or all if allowed)
-    if ($is_all_warehouses) {
-        $warehouses = \App\Models\Warehouse::whereNull('deleted_at')
-            ->orderBy('name')
-            ->get(['id', 'name']);
-    } else {
-        $warehouses = \App\Models\Warehouse::whereNull('deleted_at')
-            ->whereIn('id', $allowedWarehouseIds)
-            ->orderBy('name')
-            ->get(['id', 'name']);
+        // Who leaves drafts behind.
+        $by_user = (clone $base)
+            ->selectRaw("COALESCE(u.username, '---') as name, COUNT(*) as count, ROUND(COALESCE(SUM(d.GrandTotal), 0), 2) as value")
+            ->groupBy('d.user_id', 'u.username')
+            ->orderByDesc('value')
+            ->limit(8)
+            ->get();
+        // ------------------------------------------------------------------------
+
+        $select = [
+            'd.id', 'd.Ref', 'd.date', 'd.created_at', 'd.GrandTotal', 'd.TaxNet', 'd.tax_rate', 'd.discount', 'd.shipping',
+            'c.name as client_name', 'w.name as warehouse_name', 'u.username as user_name',
+            DB::raw("$ageExpr as age_days"),
+        ];
+
+        $rowsQ = (clone $base)->select($select);
+
+        $sortableComputed = [
+            'age_days' => $ageExpr,
+            'client' => 'c.name',
+            'warehouse' => 'w.name',
+            'user' => 'u.username',
+            'created_at' => 'd.created_at',
+            'date' => 'd.date',
+            'Ref' => 'd.Ref',
+            'GrandTotal' => 'd.GrandTotal',
+            'TaxNet' => 'd.TaxNet',
+            'discount' => 'd.discount',
+            'shipping' => 'd.shipping',
+        ];
+
+        if (isset($sortableComputed[$order])) {
+            $rowsQ->orderByRaw($sortableComputed[$order].' '.($dir === 'asc' ? 'ASC' : 'DESC'));
+        } else {
+            $rowsQ->orderByRaw($ageExpr.' DESC');
+        }
+
+        if ($perPage !== -1) {
+            $rowsQ->offset($offSet)->limit($perPage);
+        }
+
+        $rows = $rowsQ->get();
+
+        $data = $rows->map(function ($r) {
+            $when = $r->date ?: $r->created_at;
+            $dateFormatted = $when ? Carbon::parse($when)->format('Y-m-d') : null;
+
+            return [
+                'id' => (int) $r->id,
+                'Ref' => $r->Ref,
+                'date' => $dateFormatted,
+                'client' => $r->client_name,
+                'warehouse' => $r->warehouse_name,
+                'user' => $r->user_name,
+                'GrandTotal' => (float) $r->GrandTotal,
+                'TaxNet' => (float) $r->TaxNet,
+                'tax_rate' => (float) $r->tax_rate,
+                'discount' => (float) $r->discount,
+                'shipping' => (float) $r->shipping,
+                'age_days' => (int) $r->age_days,
+                'status' => 'Draft',
+            ];
+        })->all();
+
+        // ✅ Warehouses dropdown: only assigned warehouses (or all if allowed)
+        if ($is_all_warehouses) {
+            $warehouses = Warehouse::whereNull('deleted_at')
+                ->orderBy('name')
+                ->get(['id', 'name']);
+        } else {
+            $warehouses = Warehouse::whereNull('deleted_at')
+                ->whereIn('id', $allowedWarehouseIds)
+                ->orderBy('name')
+                ->get(['id', 'name']);
+        }
+
+        return response()->json([
+            'report' => $data,
+            'totalRows' => $totalRows,
+            'summary' => $summary,
+            'age_buckets' => $age_buckets,
+            'by_user' => $by_user,
+            'warehouses' => $warehouses,
+        ]);
+
     }
-
-    return response()->json([
-        'report' => $data,
-        'totalRows' => $totalRows,
-        'summary' => $summary,
-        'age_buckets' => $age_buckets,
-        'by_user' => $by_user,
-        'warehouses' => $warehouses,
-    ]);
-
-}
 
     public function discountSummary(Request $request)
     {
-        $this->authorizeForUser($request->user('api'), 'discount_summary_report', \App\Models\Sale::class);
+        $this->authorizeForUser($request->user('api'), 'discount_summary_report', Sale::class);
 
         // Date range (default last 30 days)
-        $start = $request->filled('from') ? \Carbon\Carbon::parse($request->get('from'))->startOfDay()
+        $start = $request->filled('from') ? Carbon::parse($request->get('from'))->startOfDay()
                                         : now()->subDays(29)->startOfDay();
-        $end = $request->filled('to') ? \Carbon\Carbon::parse($request->get('to'))->endOfDay()
+        $end = $request->filled('to') ? Carbon::parse($request->get('to'))->endOfDay()
                                         : now()->endOfDay();
 
         $search = trim((string) $request->get('search', ''));
@@ -1398,7 +1362,7 @@ public function draftInvoices(Request $request)
             ->map(function ($r) {
                 return [
                     'sale_id' => (int) $r->sale_id,
-                    'date_time' => \Carbon\Carbon::parse($r->dt)->format('Y-m-d H:i'),
+                    'date_time' => Carbon::parse($r->dt)->format('Y-m-d H:i'),
                     'user_name' => $r->user_name,
                     'total_discount' => (float) $r->total_discount,
                     // expose components: line, manual header, points header
@@ -1418,11 +1382,11 @@ public function draftInvoices(Request $request)
 
     public function taxSummary(Request $request)
     {
-        $this->authorizeForUser($request->user('api'), 'tax_summary_report', \App\Models\Sale::class);
+        $this->authorizeForUser($request->user('api'), 'tax_summary_report', Sale::class);
 
-        $start = $request->filled('from') ? \Carbon\Carbon::parse($request->get('from'))->startOfDay()
+        $start = $request->filled('from') ? Carbon::parse($request->get('from'))->startOfDay()
                                         : now()->subDays(29)->startOfDay();
-        $end = $request->filled('to') ? \Carbon\Carbon::parse($request->get('to'))->endOfDay()
+        $end = $request->filled('to') ? Carbon::parse($request->get('to'))->endOfDay()
                                         : now()->endOfDay();
 
         $search = trim((string) $request->get('search', ''));
@@ -1520,7 +1484,7 @@ public function draftInvoices(Request $request)
             ->map(function ($r) {
                 return [
                     'sale_id' => (int) $r->sale_id,
-                    'date_time' => \Carbon\Carbon::parse($r->dt)->format('Y-m-d H:i'),
+                    'date_time' => Carbon::parse($r->dt)->format('Y-m-d H:i'),
                     'user_name' => $r->user_name,
                     'taxable_base' => (float) $r->taxable_base,
                     'tax_collected' => (float) $r->tax_collected,

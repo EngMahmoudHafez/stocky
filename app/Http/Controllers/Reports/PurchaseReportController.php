@@ -2,61 +2,22 @@
 
 namespace App\Http\Controllers\Reports;
 
-use Illuminate\Support\Facades\Schema;
-use App\Models\Account;
-use App\Models\Adjustment;
-use App\Models\AdjustmentDetail;
-use App\Models\Attendance;
-use App\Models\Brand;
-use App\Models\Category;
-use App\Models\Client;
-use App\Models\Company;
-use App\Models\Deposit;
-use App\Models\Employee;
-use App\Models\Expense;
-use App\Models\PaymentMethod;
-use App\Models\PaymentOpeningBalance;
-use App\Models\PaymentPurchase;
-use App\Models\PaymentPurchaseReturns;
-use App\Models\PaymentSale;
-use App\Models\PaymentSaleReturns;
-use App\Models\Product;
-use App\Models\product_warehouse;
-use App\Models\ProductWarehouseLocation;
-use App\Models\WarehouseLocation;
-use App\Models\ProductVariant;
+use App\Http\Controllers\BaseController;
+use App\Http\Controllers\Reports\Concerns\SortsReportRows;
 use App\Models\Provider;
-use App\Models\ProviderPaymentOpeningBalance;
 use App\Models\Purchase;
-use App\Models\PurchaseDetail;
 use App\Models\PurchaseReturn;
-use App\Models\PurchaseReturnDetails;
-use App\Models\Quotation;
-use App\Models\QuotationDetail;
 use App\Models\Role;
-use App\Models\Sale;
-use App\Models\SaleDetail;
-use App\Models\SaleReturn;
-use App\Models\SaleReturnDetails;
-use App\Models\ServiceJobPayment;
 use App\Models\Setting;
-use App\Models\Transfer;
-use App\Models\TransferDetail;
-use App\Models\Unit;
 use App\Models\User;
-use App\Models\ProductBatch;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
-use App\Models\Staff;
-use App\Http\Controllers\Reports\Concerns\SortsReportRows;
-use App\Traits\CalculatesCogsAndAverageCost;
 use App\utils\helpers;
 use ArPHP\I18N\Arabic;
 use Carbon\Carbon;
 use DB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Http\Controllers\BaseController;
 
 /**
  * Purchase and supplier reports: purchases report, supplier list and detail,
@@ -71,7 +32,7 @@ class PurchaseReportController extends BaseController
 
     // ----------------- Provider Report By ID-----------------------\\
 
-    public function Provider_Report_detail(request $request, $id)
+    public function Provider_Report_detail(Request $request, $id)
     {
 
         $this->authorizeForUser($request->user('api'), 'Reports_suppliers', Provider::class);
@@ -105,192 +66,192 @@ class PurchaseReportController extends BaseController
 
     // ------------- Show Report Purchases ----------\\
 
-   public function Report_Purchases(Request $request)
-{
-    $this->authorizeForUser($request->user('api'), 'ReportPurchases', Purchase::class);
+    public function Report_Purchases(Request $request)
+    {
+        $this->authorizeForUser($request->user('api'), 'ReportPurchases', Purchase::class);
 
-    // Normalize date filter to Y-m-d (avoid timezone/invalid input issues)
-    $today = Carbon::today();
-    $from = $request->filled('from')
-        ? Carbon::parse($request->from)->toDateString()
-        : $today->copy()->subDays(29)->toDateString();
-    $to = $request->filled('to')
-        ? Carbon::parse($request->to)->toDateString()
-        : $today->toDateString();
-    if ($from > $to) {
-        $from = $to;
-    }
+        // Normalize date filter to Y-m-d (avoid timezone/invalid input issues)
+        $today = Carbon::today();
+        $from = $request->filled('from')
+            ? Carbon::parse($request->from)->toDateString()
+            : $today->copy()->subDays(29)->toDateString();
+        $to = $request->filled('to')
+            ? Carbon::parse($request->to)->toDateString()
+            : $today->toDateString();
+        if ($from > $to) {
+            $from = $to;
+        }
 
-    // How many items do you want to display.
-    $perPage = $request->limit;
-    $pageStart = \Request::get('page', 1);
-    // Start displaying items from this number;
-    $offSet = ($pageStart * $perPage) - $perPage;
-    $order = $request->SortField;
-    $dir = $request->SortType;
-    $helpers = new helpers;
+        // How many items do you want to display.
+        $perPage = $request->limit;
+        $pageStart = \Request::get('page', 1);
+        // Start displaying items from this number;
+        $offSet = ($pageStart * $perPage) - $perPage;
+        $order = $request->SortField;
+        $dir = $request->SortType;
+        $helpers = new helpers;
 
-    $user = Auth::user();
-    // New way: Check user's record_view field (user-level boolean)
-    // Backward compatibility: If record_view is null, fall back to role permission check
-    $ShowRecord = $user->hasRecordView();
+        $user = Auth::user();
+        // New way: Check user's record_view field (user-level boolean)
+        // Backward compatibility: If record_view is null, fall back to role permission check
+        $ShowRecord = $user->hasRecordView();
 
-    /**
-     * ✅ Add restriction by user's assigned warehouses (no other behavior changed)
-     */
-    $is_all_warehouses = $user->is_all_warehouses;
+        /**
+         * ✅ Add restriction by user's assigned warehouses (no other behavior changed)
+         */
+        $is_all_warehouses = $user->is_all_warehouses;
 
-    $allowedWarehouseIds = [];
-    if (! $is_all_warehouses) {
-        $allowedWarehouseIds = UserWarehouse::where('user_id', $user->id)
-            ->pluck('warehouse_id')
-            ->toArray();
-    }
+        $allowedWarehouseIds = [];
+        if (! $is_all_warehouses) {
+            $allowedWarehouseIds = UserWarehouse::where('user_id', $user->id)
+                ->pluck('warehouse_id')
+                ->toArray();
+        }
 
-    // Filter fields With Params to retrieve
-    $param = [
-        0 => 'like',
-        1 => 'like',
-        2 => '=',
-        3 => 'like',
-        4 => '=',
-    ];
-    $columns = [
-        0 => 'Ref',
-        1 => 'statut',
-        2 => 'provider_id',
-        3 => 'payment_statut',
-        4 => 'warehouse_id',
-    ];
-    $data = [];
-    $total = 0;
+        // Filter fields With Params to retrieve
+        $param = [
+            0 => 'like',
+            1 => 'like',
+            2 => '=',
+            3 => 'like',
+            4 => '=',
+        ];
+        $columns = [
+            0 => 'Ref',
+            1 => 'statut',
+            2 => 'provider_id',
+            3 => 'payment_statut',
+            4 => 'warehouse_id',
+        ];
+        $data = [];
+        $total = 0;
 
-    $Purchases = Purchase::select('purchases.*')
-        ->with('facture', 'provider', 'warehouse', 'user')
-        ->join('providers', 'purchases.provider_id', '=', 'providers.id')
-        ->whereNull('purchases.deleted_at')
-        ->whereBetween('purchases.date', [$from, $to])
-        // ✅ warehouse restriction
-        ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
-            $q->whereIn('purchases.warehouse_id', $allowedWarehouseIds);
-        });
-
-    //  Check If User Has Permission Show All Records
-    // (kept your existing helper usage)
-    $Purchases = $helpers->Show_Records($Purchases);
-
-    // Multiple Filter
-    $Filtred = $helpers->filter($Purchases, $columns, $param, $request)
-        // Search With Multiple Param
-        ->where(function ($query) use ($request) {
-            return $query->when($request->filled('search'), function ($query) use ($request) {
-                return $query->where('Ref', 'LIKE', "%{$request->search}%")
-                    ->orWhere('statut', 'LIKE', "%{$request->search}%")
-                    ->orWhere('GrandTotal', $request->search)
-                    ->orWhere('payment_statut', 'like', "$request->search")
-                    ->orWhere(function ($query) use ($request) {
-                        return $query->whereHas('provider', function ($q) use ($request) {
-                            $q->where('name', 'LIKE', "%{$request->search}%");
-                        });
-                    })
-                    ->orWhere(function ($query) use ($request) {
-                        return $query->whereHas('warehouse', function ($q) use ($request) {
-                            $q->where('name', 'LIKE', "%{$request->search}%");
-                        });
-                    });
+        $Purchases = Purchase::select('purchases.*')
+            ->with('facture', 'provider', 'warehouse', 'user')
+            ->join('providers', 'purchases.provider_id', '=', 'providers.id')
+            ->whereNull('purchases.deleted_at')
+            ->whereBetween('purchases.date', [$from, $to])
+            // ✅ warehouse restriction
+            ->when(! $is_all_warehouses, function ($q) use ($allowedWarehouseIds) {
+                $q->whereIn('purchases.warehouse_id', $allowedWarehouseIds);
             });
-        });
 
-    $totalRows = $Filtred->count();
-    if ($perPage == '-1') {
-        $perPage = $totalRows;
+        //  Check If User Has Permission Show All Records
+        // (kept your existing helper usage)
+        $Purchases = $helpers->Show_Records($Purchases);
+
+        // Multiple Filter
+        $Filtred = $helpers->filter($Purchases, $columns, $param, $request)
+            // Search With Multiple Param
+            ->where(function ($query) use ($request) {
+                return $query->when($request->filled('search'), function ($query) use ($request) {
+                    return $query->where('Ref', 'LIKE', "%{$request->search}%")
+                        ->orWhere('statut', 'LIKE', "%{$request->search}%")
+                        ->orWhere('GrandTotal', $request->search)
+                        ->orWhere('payment_statut', 'like', "$request->search")
+                        ->orWhere(function ($query) use ($request) {
+                            return $query->whereHas('provider', function ($q) use ($request) {
+                                $q->where('name', 'LIKE', "%{$request->search}%");
+                            });
+                        })
+                        ->orWhere(function ($query) use ($request) {
+                            return $query->whereHas('warehouse', function ($q) use ($request) {
+                                $q->where('name', 'LIKE', "%{$request->search}%");
+                            });
+                        });
+                });
+            });
+
+        $totalRows = $Filtred->count();
+        if ($perPage == '-1') {
+            $perPage = $totalRows;
+        }
+
+        // Summary over the WHOLE filtered set (not just the page on screen).
+        $sumGrandTotal = (clone $Filtred)->sum('purchases.GrandTotal');
+        $sumPaid = (clone $Filtred)->sum('purchases.paid_amount');
+        $summary = [
+            'count' => $totalRows,
+            'total' => $sumGrandTotal,
+            'paid' => $sumPaid,
+            'due' => $sumGrandTotal - $sumPaid,
+        ];
+
+        // Daily trend + payment-status mix, on the base query builder (select
+        // reset so the aggregates don't collide with `purchases.*`).
+        $tsQuery = (clone $Filtred)->getQuery();
+        $tsQuery->columns = null;
+        $timeseries = $tsQuery
+            ->selectRaw('purchases.date as d, ROUND(SUM(purchases.GrandTotal), 2) as amount, ROUND(SUM(purchases.paid_amount), 2) as paid')
+            ->groupBy('purchases.date')
+            ->orderBy('purchases.date')
+            ->get();
+
+        $pbQuery = (clone $Filtred)->getQuery();
+        $pbQuery->columns = null;
+        $payment_breakdown = $pbQuery
+            ->selectRaw('purchases.payment_statut as status, COUNT(*) as count, ROUND(SUM(purchases.GrandTotal), 2) as amount')
+            ->groupBy('purchases.payment_statut')
+            ->get();
+
+        // `due` is not a column (GrandTotal - paid_amount); order by the expression.
+        $Purchases = $Filtred->offset($offSet)
+            ->limit($perPage)
+            ->when($order === 'due', function ($q) use ($dir) {
+                $q->orderByRaw('(purchases.GrandTotal - purchases.paid_amount) '.($dir ?: 'desc'));
+            }, function ($q) use ($order, $dir) {
+                $q->orderBy('purchases.'.($order ?: 'id'), $dir ?: 'desc');
+            })
+            ->get();
+
+        foreach ($Purchases as $Purchase) {
+
+            $item['id'] = $Purchase->id;
+            $item['date'] = $Purchase->date;
+            $item['Ref'] = $Purchase->Ref;
+            $item['warehouse_name'] = $Purchase['warehouse']->name;
+            $item['discount'] = $Purchase->discount;
+            $item['shipping'] = $Purchase->shipping;
+            $item['statut'] = $Purchase->statut;
+            $item['provider_name'] = $Purchase['provider']->name;
+            $item['provider_email'] = $Purchase['provider']->email;
+            $item['provider_tele'] = $Purchase['provider']->phone;
+            $item['provider_code'] = $Purchase['provider']->code;
+            $item['provider_adr'] = $Purchase['provider']->adresse;
+            $item['GrandTotal'] = $Purchase['GrandTotal'];
+            $item['paid_amount'] = $Purchase['paid_amount'];
+            $item['due'] = $Purchase['GrandTotal'] - $Purchase['paid_amount'];
+            $item['payment_status'] = $Purchase['payment_statut'];
+            $item['user_name'] = optional($Purchase['user'])->username ?? '---';
+
+            $data[] = $item;
+        }
+
+        $suppliers = Provider::whereNull('deleted_at')->get(['id', 'name']);
+
+        // get warehouses assigned to user (your existing logic, unchanged)
+        $user_auth = auth()->user();
+        if ($user_auth->is_all_warehouses) {
+            $warehouses = Warehouse::whereNull('deleted_at')->get(['id', 'name']);
+        } else {
+            $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)->pluck('warehouse_id')->toArray();
+            $warehouses = Warehouse::whereNull('deleted_at')->whereIn('id', $warehouses_id)->get(['id', 'name']);
+        }
+
+        return response()->json([
+            'totalRows' => $totalRows,
+            'purchases' => $data,
+            'summary' => $summary,
+            'timeseries' => $timeseries,
+            'payment_breakdown' => $payment_breakdown,
+            'suppliers' => $suppliers,
+            'warehouses' => $warehouses,
+        ]);
     }
-
-    // Summary over the WHOLE filtered set (not just the page on screen).
-    $sumGrandTotal = (clone $Filtred)->sum('purchases.GrandTotal');
-    $sumPaid = (clone $Filtred)->sum('purchases.paid_amount');
-    $summary = [
-        'count' => $totalRows,
-        'total' => $sumGrandTotal,
-        'paid' => $sumPaid,
-        'due' => $sumGrandTotal - $sumPaid,
-    ];
-
-    // Daily trend + payment-status mix, on the base query builder (select
-    // reset so the aggregates don't collide with `purchases.*`).
-    $tsQuery = (clone $Filtred)->getQuery();
-    $tsQuery->columns = null;
-    $timeseries = $tsQuery
-        ->selectRaw('purchases.date as d, ROUND(SUM(purchases.GrandTotal), 2) as amount, ROUND(SUM(purchases.paid_amount), 2) as paid')
-        ->groupBy('purchases.date')
-        ->orderBy('purchases.date')
-        ->get();
-
-    $pbQuery = (clone $Filtred)->getQuery();
-    $pbQuery->columns = null;
-    $payment_breakdown = $pbQuery
-        ->selectRaw('purchases.payment_statut as status, COUNT(*) as count, ROUND(SUM(purchases.GrandTotal), 2) as amount')
-        ->groupBy('purchases.payment_statut')
-        ->get();
-
-    // `due` is not a column (GrandTotal - paid_amount); order by the expression.
-    $Purchases = $Filtred->offset($offSet)
-        ->limit($perPage)
-        ->when($order === 'due', function ($q) use ($dir) {
-            $q->orderByRaw('(purchases.GrandTotal - purchases.paid_amount) ' . ($dir ?: 'desc'));
-        }, function ($q) use ($order, $dir) {
-            $q->orderBy('purchases.' . ($order ?: 'id'), $dir ?: 'desc');
-        })
-        ->get();
-
-    foreach ($Purchases as $Purchase) {
-
-        $item['id'] = $Purchase->id;
-        $item['date'] = $Purchase->date;
-        $item['Ref'] = $Purchase->Ref;
-        $item['warehouse_name'] = $Purchase['warehouse']->name;
-        $item['discount'] = $Purchase->discount;
-        $item['shipping'] = $Purchase->shipping;
-        $item['statut'] = $Purchase->statut;
-        $item['provider_name'] = $Purchase['provider']->name;
-        $item['provider_email'] = $Purchase['provider']->email;
-        $item['provider_tele'] = $Purchase['provider']->phone;
-        $item['provider_code'] = $Purchase['provider']->code;
-        $item['provider_adr'] = $Purchase['provider']->adresse;
-        $item['GrandTotal'] = $Purchase['GrandTotal'];
-        $item['paid_amount'] = $Purchase['paid_amount'];
-        $item['due'] = $Purchase['GrandTotal'] - $Purchase['paid_amount'];
-        $item['payment_status'] = $Purchase['payment_statut'];
-        $item['user_name'] = optional($Purchase['user'])->username ?? '---';
-
-        $data[] = $item;
-    }
-
-    $suppliers = provider::whereNull('deleted_at')->get(['id', 'name']);
-
-    // get warehouses assigned to user (your existing logic, unchanged)
-    $user_auth = auth()->user();
-    if ($user_auth->is_all_warehouses) {
-        $warehouses = Warehouse::whereNull('deleted_at')->get(['id', 'name']);
-    } else {
-        $warehouses_id = UserWarehouse::where('user_id', $user_auth->id)->pluck('warehouse_id')->toArray();
-        $warehouses = Warehouse::whereNull('deleted_at')->whereIn('id', $warehouses_id)->get(['id', 'name']);
-    }
-
-    return response()->json([
-        'totalRows' => $totalRows,
-        'purchases' => $data,
-        'summary' => $summary,
-        'timeseries' => $timeseries,
-        'payment_breakdown' => $payment_breakdown,
-        'suppliers' => $suppliers,
-        'warehouses' => $warehouses,
-    ]);
-}
 
     // ----------------- Providers Report -----------------------\\
 
-    public function Providers_Report(request $request)
+    public function Providers_Report(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'Reports_suppliers', Provider::class);
@@ -369,7 +330,7 @@ class PurchaseReportController extends BaseController
         }
 
         // Sort the built page for a computed column (total_purchase, due, …).
-        if (!in_array($order, $realCols, true)) {
+        if (! in_array($order, $realCols, true)) {
             $data = $this->sortRowsByKey($data, $order, $dir);
         }
 
@@ -408,7 +369,7 @@ class PurchaseReportController extends BaseController
 
     // -------------------- Get Purchases By Provider -------------\\
 
-    public function Purchases_Provider(request $request)
+    public function Purchases_Provider(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'Reports_suppliers', Provider::class);
@@ -483,7 +444,7 @@ class PurchaseReportController extends BaseController
 
     // -------------------- Get Payments By Provider -------------\\
 
-    public function Payments_Provider(request $request)
+    public function Payments_Provider(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'Reports_suppliers', Provider::class);
@@ -565,7 +526,7 @@ class PurchaseReportController extends BaseController
 
     // -------------------- Get Returns By Providers -------------\\
 
-    public function Returns_Provider(request $request)
+    public function Returns_Provider(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'Reports_suppliers', Provider::class);
@@ -821,20 +782,20 @@ class PurchaseReportController extends BaseController
 
         // Charts: Top 10 by value & qty
         $topByValue = (clone $base)->orderBy('value_sum', 'desc')->limit(10)->get();
-        $topByQty = (clone $base)->orderBy('qty_sum','desc')->limit(10)->get();
+        $topByQty = (clone $base)->orderBy('qty_sum', 'desc')->limit(10)->get();
 
         // Table (pagination + sorting)
         $perPage = max(1, (int) ($request->get('limit', 10)));
         $page = max(1, (int) ($request->get('page', 1)));
         $offset = ($page - 1) * $perPage;
-        $sortField = $request->get('SortField','value_sum');
-        $sortType = strtolower($request->get('SortType','desc')) === 'asc' ? 'asc' : 'desc';
+        $sortField = $request->get('SortField', 'value_sum');
+        $sortType = strtolower($request->get('SortType', 'desc')) === 'asc' ? 'asc' : 'desc';
         $sortable = ['supplier', 'orders_count', 'qty_sum', 'value_sum', 'avg_value'];
 
         $tableTotal = (clone $base)->count();
 
         $rows = (clone $base)
-            ->orderBy(in_array($sortField,$sortable,true) ? $sortField : 'value_sum', $sortType)
+            ->orderBy(in_array($sortField, $sortable, true) ? $sortField : 'value_sum', $sortType)
             ->offset($offset)->limit($perPage)
             ->get()
             ->map(function ($r) {

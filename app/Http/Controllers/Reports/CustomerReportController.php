@@ -2,61 +2,23 @@
 
 namespace App\Http\Controllers\Reports;
 
-use Illuminate\Support\Facades\Schema;
-use App\Models\Account;
-use App\Models\Adjustment;
-use App\Models\AdjustmentDetail;
-use App\Models\Attendance;
-use App\Models\Brand;
-use App\Models\Category;
+use App\Http\Controllers\BaseController;
+use App\Http\Controllers\Reports\Concerns\SortsReportRows;
 use App\Models\Client;
-use App\Models\Company;
-use App\Models\Deposit;
-use App\Models\Employee;
-use App\Models\Expense;
-use App\Models\PaymentMethod;
-use App\Models\PaymentOpeningBalance;
-use App\Models\PaymentPurchase;
-use App\Models\PaymentPurchaseReturns;
-use App\Models\PaymentSale;
-use App\Models\PaymentSaleReturns;
-use App\Models\Product;
-use App\Models\product_warehouse;
-use App\Models\ProductWarehouseLocation;
-use App\Models\WarehouseLocation;
-use App\Models\ProductVariant;
-use App\Models\Provider;
-use App\Models\ProviderPaymentOpeningBalance;
-use App\Models\Purchase;
-use App\Models\PurchaseDetail;
-use App\Models\PurchaseReturn;
-use App\Models\PurchaseReturnDetails;
 use App\Models\Quotation;
-use App\Models\QuotationDetail;
 use App\Models\Role;
 use App\Models\Sale;
-use App\Models\SaleDetail;
 use App\Models\SaleReturn;
-use App\Models\SaleReturnDetails;
-use App\Models\ServiceJobPayment;
 use App\Models\Setting;
-use App\Models\Transfer;
-use App\Models\TransferDetail;
-use App\Models\Unit;
 use App\Models\User;
-use App\Models\ProductBatch;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
-use App\Models\Staff;
-use App\Http\Controllers\Reports\Concerns\SortsReportRows;
-use App\Traits\CalculatesCogsAndAverageCost;
 use App\utils\helpers;
 use ArPHP\I18N\Arabic;
 use Carbon\Carbon;
 use DB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Http\Controllers\BaseController;
 
 /**
  * Customer reports: customer list and detail, per-customer sales / payments /
@@ -71,7 +33,7 @@ class CustomerReportController extends BaseController
 
     // ----------------- Customers Report -----------------------\\
 
-    public function Client_Report(request $request)
+    public function Client_Report(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'Reports_customers', Client::class);
@@ -123,6 +85,7 @@ class CustomerReportController extends BaseController
                         ->orWhere('c.phone', 'LIKE', "%{$s}%");
                 });
             }
+
             return $q;
         };
 
@@ -205,7 +168,7 @@ class CustomerReportController extends BaseController
         }
 
         // Sort the built page for a computed column (total_sales, due, …).
-        if (!in_array($order, $realCols, true)) {
+        if (! in_array($order, $realCols, true)) {
             $data = $this->sortRowsByKey($data, $order, $dir);
         }
 
@@ -221,7 +184,7 @@ class CustomerReportController extends BaseController
 
     // ----------------- Customers Report By ID-----------------------\\
 
-    public function Client_Report_detail(request $request, $id)
+    public function Client_Report_detail(Request $request, $id)
     {
 
         $this->authorizeForUser($request->user('api'), 'Reports_customers', Client::class);
@@ -252,7 +215,7 @@ class CustomerReportController extends BaseController
 
     // -------------------- Get Sales By Clients -------------\\
 
-    public function Sales_Client(request $request)
+    public function Sales_Client(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'Reports_customers', Client::class);
@@ -328,7 +291,7 @@ class CustomerReportController extends BaseController
 
     // -------------------- Get Payments By Clients -------------\\
 
-    public function Payments_Client(request $request)
+    public function Payments_Client(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'Reports_customers', Client::class);
@@ -409,7 +372,7 @@ class CustomerReportController extends BaseController
 
     // -------------------- Get Quotations By Clients -------------\\
 
-    public function Quotations_Client(request $request)
+    public function Quotations_Client(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'Reports_customers', Client::class);
@@ -481,7 +444,7 @@ class CustomerReportController extends BaseController
 
     // -------------------- Get Returns By Client -------------\\
 
-    public function Returns_Client(request $request)
+    public function Returns_Client(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'Reports_customers', Client::class);
@@ -562,7 +525,7 @@ class CustomerReportController extends BaseController
 
     // -------------------- report_top_customers -------------\\
 
-    public function report_top_customers(request $request)
+    public function report_top_customers(Request $request)
     {
 
         $this->authorizeForUser($request->user('api'), 'Top_customers', Client::class);
@@ -883,13 +846,13 @@ class CustomerReportController extends BaseController
     {
         // Permission (create a permission key for this report if needed)
         try {
-            $this->authorizeForUser($request->user('api'), 'customer_loyalty_points_report', \App\Models\Sale::class);
+            $this->authorizeForUser($request->user('api'), 'customer_loyalty_points_report', Sale::class);
         } catch (\Throwable $e) { /* fallback allow if no policy */
         }
 
         // Date range
-        $start = $request->filled('from') ? \Carbon\Carbon::parse($request->get('from'))->startOfDay() : now()->subDays(29)->startOfDay();
-        $end = $request->filled('to') ? \Carbon\Carbon::parse($request->get('to'))->endOfDay() : now()->endOfDay();
+        $start = $request->filled('from') ? Carbon::parse($request->get('from'))->startOfDay() : now()->subDays(29)->startOfDay();
+        $end = $request->filled('to') ? Carbon::parse($request->get('to'))->endOfDay() : now()->endOfDay();
 
         $search = trim((string) $request->get('search', ''));
         $perPage = max(1, (int) ($request->get('limit', 10)));
@@ -910,11 +873,11 @@ class CustomerReportController extends BaseController
         // Base completed sales in range — a factory so the aggregate queries
         // below (timeseries, leaderboard) reuse the exact same filters.
         $makeBase = function () use ($dateExpr, $between, $search) {
-            $q = \DB::table('sales as s')
+            $q = DB::table('sales as s')
                 ->join('clients as c', 'c.id', '=', 's.client_id')
                 ->whereNull('s.deleted_at')
                 ->where('s.statut', 'completed')
-                ->whereBetween(\DB::raw($dateExpr), $between);
+                ->whereBetween(DB::raw($dateExpr), $between);
             if ($search !== '') {
                 $q->where(function ($qq) use ($search) {
                     $qq->where('c.name', 'LIKE', "%{$search}%")
@@ -922,6 +885,7 @@ class CustomerReportController extends BaseController
                         ->orWhere('c.phone', 'LIKE', "%{$search}%");
                 });
             }
+
             return $q;
         };
 
@@ -934,7 +898,7 @@ class CustomerReportController extends BaseController
             ->selectRaw('COALESCE(MAX(c.points),0) as current_points');
 
         // total rows
-        $totalRows = \DB::query()->fromSub($select, 'x')->count();
+        $totalRows = DB::query()->fromSub($select, 'x')->count();
 
         // page rows
         $rows = (clone $select)
@@ -952,7 +916,7 @@ class CustomerReportController extends BaseController
             });
 
         // overall totals in the same range
-        $totals = (array) (\DB::query()->fromSub($select, 't')
+        $totals = (array) (DB::query()->fromSub($select, 't')
             ->selectRaw('COALESCE(SUM(earned_points),0) as earned_total')
             ->selectRaw('COALESCE(SUM(redeemed_points),0) as redeemed_total')
             ->selectRaw('COALESCE(SUM(current_points),0) as balance_total')

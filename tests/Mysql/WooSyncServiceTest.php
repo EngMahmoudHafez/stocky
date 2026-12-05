@@ -75,15 +75,30 @@ class WooSyncServiceTest extends FinanceTestCase
                 {
                     public function __construct(private int $status, private $body) {}
 
-                    public function successful(): bool { return $this->status >= 200 && $this->status < 300; }
+                    public function successful(): bool
+                    {
+                        return $this->status >= 200 && $this->status < 300;
+                    }
 
-                    public function failed(): bool { return ! $this->successful(); }
+                    public function failed(): bool
+                    {
+                        return ! $this->successful();
+                    }
 
-                    public function status(): int { return $this->status; }
+                    public function status(): int
+                    {
+                        return $this->status;
+                    }
 
-                    public function body(): string { return json_encode($this->body); }
+                    public function body(): string
+                    {
+                        return json_encode($this->body);
+                    }
 
-                    public function json() { return $this->body; }
+                    public function json()
+                    {
+                        return $this->body;
+                    }
 
                     public function header(string $name): ?string
                     {
@@ -94,31 +109,67 @@ class WooSyncServiceTest extends FinanceTestCase
                         };
                     }
 
-                    public function headers(): array { return []; }
+                    public function headers(): array
+                    {
+                        return [];
+                    }
 
-                    public function error(): ?string { return null; }
+                    public function error(): ?string
+                    {
+                        return null;
+                    }
 
-                    public function errno(): int { return 0; }
+                    public function errno(): int
+                    {
+                        return 0;
+                    }
 
-                    public function durationMs(): int { return 1; }
+                    public function durationMs(): int
+                    {
+                        return 1;
+                    }
                 };
             }
 
-            public function get(string $endpoint, array $query = []) { return $this->answer('GET', $endpoint, $query); }
+            public function get(string $endpoint, array $query = [])
+            {
+                return $this->answer('GET', $endpoint, $query);
+            }
 
-            public function post(string $endpoint, array $data = []) { return $this->answer('POST', $endpoint, $data); }
+            public function post(string $endpoint, array $data = [])
+            {
+                return $this->answer('POST', $endpoint, $data);
+            }
 
-            public function put(string $endpoint, array $data = []) { return $this->answer('PUT', $endpoint, $data); }
+            public function put(string $endpoint, array $data = [])
+            {
+                return $this->answer('PUT', $endpoint, $data);
+            }
 
-            public function delete(string $endpoint, array $query = []) { return $this->answer('DELETE', $endpoint, $query); }
+            public function delete(string $endpoint, array $query = [])
+            {
+                return $this->answer('DELETE', $endpoint, $query);
+            }
 
-            public function getNoRetry(string $endpoint, array $query = [], int $timeoutSeconds = 20, int $connectTimeoutSeconds = 5) { return $this->answer('GET', $endpoint, $query); }
+            public function getNoRetry(string $endpoint, array $query = [], int $timeoutSeconds = 20, int $connectTimeoutSeconds = 5)
+            {
+                return $this->answer('GET', $endpoint, $query);
+            }
 
-            public function postNoRetry(string $endpoint, array $data = [], int $timeoutSeconds = 20, int $connectTimeoutSeconds = 5) { return $this->answer('POST', $endpoint, $data); }
+            public function postNoRetry(string $endpoint, array $data = [], int $timeoutSeconds = 20, int $connectTimeoutSeconds = 5)
+            {
+                return $this->answer('POST', $endpoint, $data);
+            }
 
-            public function putNoRetry(string $endpoint, array $data = [], int $timeoutSeconds = 20, int $connectTimeoutSeconds = 5) { return $this->answer('PUT', $endpoint, $data); }
+            public function putNoRetry(string $endpoint, array $data = [], int $timeoutSeconds = 20, int $connectTimeoutSeconds = 5)
+            {
+                return $this->answer('PUT', $endpoint, $data);
+            }
 
-            public function deleteNoRetry(string $endpoint, array $query = [], int $timeoutSeconds = 20, int $connectTimeoutSeconds = 5) { return $this->answer('DELETE', $endpoint, $query); }
+            public function deleteNoRetry(string $endpoint, array $query = [], int $timeoutSeconds = 20, int $connectTimeoutSeconds = 5)
+            {
+                return $this->answer('DELETE', $endpoint, $query);
+            }
         };
     }
 

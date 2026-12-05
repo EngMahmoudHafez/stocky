@@ -2,31 +2,14 @@
 
 namespace App\Http\Controllers\Reports;
 
-use Illuminate\Support\Facades\Schema;
-use App\Models\Account;
+use App\Http\Controllers\BaseController;
+use App\Http\Controllers\Reports\Concerns\SortsReportRows;
 use App\Models\Adjustment;
 use App\Models\AdjustmentDetail;
-use App\Models\Attendance;
-use App\Models\Brand;
-use App\Models\Category;
 use App\Models\Client;
-use App\Models\Company;
-use App\Models\Deposit;
-use App\Models\Employee;
-use App\Models\Expense;
-use App\Models\PaymentMethod;
-use App\Models\PaymentOpeningBalance;
-use App\Models\PaymentPurchase;
-use App\Models\PaymentPurchaseReturns;
-use App\Models\PaymentSale;
-use App\Models\PaymentSaleReturns;
 use App\Models\Product;
-use App\Models\product_warehouse;
-use App\Models\ProductWarehouseLocation;
-use App\Models\WarehouseLocation;
 use App\Models\ProductVariant;
 use App\Models\Provider;
-use App\Models\ProviderPaymentOpeningBalance;
 use App\Models\Purchase;
 use App\Models\PurchaseDetail;
 use App\Models\PurchaseReturn;
@@ -38,25 +21,18 @@ use App\Models\Sale;
 use App\Models\SaleDetail;
 use App\Models\SaleReturn;
 use App\Models\SaleReturnDetails;
-use App\Models\ServiceJobPayment;
-use App\Models\Setting;
 use App\Models\Transfer;
 use App\Models\TransferDetail;
 use App\Models\Unit;
 use App\Models\User;
-use App\Models\ProductBatch;
 use App\Models\UserWarehouse;
 use App\Models\Warehouse;
-use App\Models\Staff;
-use App\Http\Controllers\Reports\Concerns\SortsReportRows;
-use App\Traits\CalculatesCogsAndAverageCost;
+use App\Services\CatalogAttributes;
 use App\utils\helpers;
-use ArPHP\I18N\Arabic;
 use Carbon\Carbon;
 use DB;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Http\Controllers\BaseController;
 
 /**
  * Product reports: per-product documents (sales, quotations, purchases, returns,
@@ -182,7 +158,7 @@ class ProductReportController extends BaseController
                 $productsVariants = ProductVariant::where('product_id', $detail->product_id)
                     ->where('id', $detail->product_variant_id)->first();
 
-                $product_name = '[' . $productsVariants->name . ']' . $detail['product']['name'];
+                $product_name = '['.$productsVariants->name.']'.$detail['product']['name'];
             } else {
                 $product_name = $detail['product']['name'];
             }
@@ -193,7 +169,7 @@ class ProductReportController extends BaseController
             $item['client_name'] = $detail['sale']['client']->name;
             $item['unit_sale'] = $unit ? $unit->ShortName : '';
             $item['warehouse_name'] = $detail['sale']['warehouse']->name;
-            $item['quantity'] = $detail->quantity . ' ' . $item['unit_sale'];
+            $item['quantity'] = $detail->quantity.' '.$item['unit_sale'];
             $item['total'] = $detail->total;
             $item['product_name'] = $product_name;
 
@@ -319,7 +295,7 @@ class ProductReportController extends BaseController
                 $productsVariants = ProductVariant::where('product_id', $detail->product_id)
                     ->where('id', $detail->product_variant_id)->first();
 
-                $product_name = '[' . $productsVariants->name . ']' . $detail['product']['name'];
+                $product_name = '['.$productsVariants->name.']'.$detail['product']['name'];
             } else {
                 $product_name = $detail['product']['name'];
             }
@@ -330,7 +306,7 @@ class ProductReportController extends BaseController
             $item['client_name'] = $detail['quotation']['client']->name;
             $item['warehouse_name'] = $detail['quotation']['warehouse']->name;
             $item['unit_sale'] = $unit ? $unit->ShortName : '';
-            $item['quantity'] = $detail->quantity . ' ' . $item['unit_sale'];
+            $item['quantity'] = $detail->quantity.' '.$item['unit_sale'];
             $item['total'] = $detail->total;
             $item['product_name'] = $product_name;
 
@@ -345,7 +321,6 @@ class ProductReportController extends BaseController
 
     // -------------------- Get purchases By product -------------\\
 
- 
     public function get_purchases_by_product(Request $request)
     {
         $this->authorizeForUser($request->user('api'), 'stock_report', Product::class);
@@ -453,7 +428,7 @@ class ProductReportController extends BaseController
                 $productsVariants = ProductVariant::where('product_id', $detail->product_id)
                     ->where('id', $detail->product_variant_id)->first();
 
-                $product_name = '[' . $productsVariants->name . ']' . $detail['product']['name'];
+                $product_name = '['.$productsVariants->name.']'.$detail['product']['name'];
             } else {
                 $product_name = $detail['product']['name'];
             }
@@ -463,7 +438,7 @@ class ProductReportController extends BaseController
             $item['purchase_id'] = $detail['purchase']->id;
             $item['provider_name'] = $detail['purchase']['provider']->name;
             $item['warehouse_name'] = $detail['purchase']['warehouse']->name;
-            $item['quantity'] = $detail->quantity . ' ' . $unit->ShortName;
+            $item['quantity'] = $detail->quantity.' '.$unit->ShortName;
             $item['total'] = $detail->total;
             $item['product_name'] = $product_name;
             $item['unit_purchase'] = $unit->ShortName;
@@ -513,11 +488,11 @@ class ProductReportController extends BaseController
         }
 
         $purchase_return_details_data = PurchaseReturnDetails::with(
-                'product',
-                'PurchaseReturn',
-                'PurchaseReturn.provider',
-                'PurchaseReturn.warehouse'
-            )
+            'product',
+            'PurchaseReturn',
+            'PurchaseReturn.provider',
+            'PurchaseReturn.warehouse'
+        )
             ->where(function ($query) use ($ShowRecord) {
                 if (! $ShowRecord) {
                     $query->whereHas('PurchaseReturn', function ($q) {
@@ -593,7 +568,7 @@ class ProductReportController extends BaseController
                 $productsVariants = ProductVariant::where('product_id', $detail->product_id)
                     ->where('id', $detail->product_variant_id)->first();
 
-                $product_name = '[' . $productsVariants->name . ']' . $detail['product']['name'];
+                $product_name = '['.$productsVariants->name.']'.$detail['product']['name'];
             } else {
                 $product_name = $detail['product']['name'];
             }
@@ -603,7 +578,7 @@ class ProductReportController extends BaseController
             $item['return_purchase_id'] = $detail['PurchaseReturn']->id;
             $item['provider_name'] = $detail['PurchaseReturn']['provider']->name;
             $item['warehouse_name'] = $detail['PurchaseReturn']['warehouse']->name;
-            $item['quantity'] = $detail->quantity . ' ' . $unit->ShortName;
+            $item['quantity'] = $detail->quantity.' '.$unit->ShortName;
             $item['total'] = $detail->total;
             $item['product_name'] = $product_name;
             $item['unit_purchase'] = $unit->ShortName;
@@ -618,7 +593,6 @@ class ProductReportController extends BaseController
     }
 
     // -------------------- Get sales return By product -------------\\
-
 
     public function get_sales_return_by_product(Request $request)
     {
@@ -654,11 +628,11 @@ class ProductReportController extends BaseController
         }
 
         $Sale_Return_details_data = SaleReturnDetails::with(
-                'product',
-                'SaleReturn',
-                'SaleReturn.client',
-                'SaleReturn.warehouse'
-            )
+            'product',
+            'SaleReturn',
+            'SaleReturn.client',
+            'SaleReturn.warehouse'
+        )
             ->where(function ($query) use ($ShowRecord) {
                 if (! $ShowRecord) {
                     $query->whereHas('SaleReturn', function ($q) {
@@ -738,7 +712,7 @@ class ProductReportController extends BaseController
                 $productsVariants = ProductVariant::where('product_id', $detail->product_id)
                     ->where('id', $detail->product_variant_id)->first();
 
-                $product_name = '[' . $productsVariants->name . ']' . $detail['product']['name'];
+                $product_name = '['.$productsVariants->name.']'.$detail['product']['name'];
             } else {
                 $product_name = $detail['product']['name'];
             }
@@ -749,7 +723,7 @@ class ProductReportController extends BaseController
             $item['client_name'] = $detail['SaleReturn']['client']->name;
             $item['warehouse_name'] = $detail['SaleReturn']['warehouse']->name;
             $item['unit_sale'] = $unit ? $unit->ShortName : '';
-            $item['quantity'] = $detail->quantity . ' ' . $item['unit_sale'];
+            $item['quantity'] = $detail->quantity.' '.$item['unit_sale'];
             $item['total'] = $detail->total;
             $item['product_name'] = $product_name;
 
@@ -763,7 +737,6 @@ class ProductReportController extends BaseController
     }
 
     // -------------------- Get transfers By product -------------\\
-
 
     public function get_transfer_by_product(Request $request)
     {
@@ -813,7 +786,7 @@ class ProductReportController extends BaseController
                     $query->whereHas('transfer', function ($q) use ($allowedWarehouseIds) {
                         $q->where(function ($qq) use ($allowedWarehouseIds) {
                             $qq->whereIn('from_warehouse_id', $allowedWarehouseIds)
-                            ->orWhereIn('to_warehouse_id', $allowedWarehouseIds);
+                                ->orWhereIn('to_warehouse_id', $allowedWarehouseIds);
                         });
                     });
                 }
@@ -822,7 +795,7 @@ class ProductReportController extends BaseController
                     $query->whereHas('transfer', function ($q) use ($warehouse_id) {
                         $q->where(function ($qq) use ($warehouse_id) {
                             $qq->where('from_warehouse_id', $warehouse_id)
-                            ->orWhere('to_warehouse_id', $warehouse_id);
+                                ->orWhere('to_warehouse_id', $warehouse_id);
                         });
                     });
                 }
@@ -872,7 +845,7 @@ class ProductReportController extends BaseController
                     ->where('id', $detail->product_variant_id)
                     ->first();
 
-                $product_name = '[' . $productsVariants->name . ']' . $detail['product']['name'];
+                $product_name = '['.$productsVariants->name.']'.$detail['product']['name'];
             } else {
                 $product_name = $detail['product']['name'];
             }
@@ -988,7 +961,7 @@ class ProductReportController extends BaseController
                     ->where('id', $detail->product_variant_id)
                     ->first();
 
-                $product_name = '[' . $productsVariants->name . ']' . $detail['product']['name'];
+                $product_name = '['.$productsVariants->name.']'.$detail['product']['name'];
             } else {
                 $product_name = $detail['product']['name'];
             }
@@ -1009,7 +982,7 @@ class ProductReportController extends BaseController
 
     // -------------------- product_report -------------\\
 
-    public function product_report(request $request)
+    public function product_report(Request $request)
     {
         $this->authorizeForUser($request->user('api'), 'product_report', Product::class);
 
@@ -1390,7 +1363,7 @@ class ProductReportController extends BaseController
                 $productsVariants = ProductVariant::where('product_id', $detail->product_id)
                     ->where('id', $detail->product_variant_id)->first();
 
-                $product_name = '[' . $productsVariants->name . ']' . $detail['product']['name'];
+                $product_name = '['.$productsVariants->name.']'.$detail['product']['name'];
             } else {
                 $product_name = $detail['product']['name'];
             }
@@ -1402,14 +1375,14 @@ class ProductReportController extends BaseController
             $item['client_name'] = $detail['sale']['client']->name;
             $item['warehouse_name'] = $detail['sale']['warehouse']->name;
             $item['unit_sale'] = $unit ? $unit->ShortName : '';
-            $item['quantity'] = $detail->quantity . ' ' . $item['unit_sale'];
+            $item['quantity'] = $detail->quantity.' '.$item['unit_sale'];
             $item['total'] = $detail->total;
             $item['product_name'] = $product_name;
 
             $data[] = $item;
         }
 
-        $customers = client::where('deleted_at', '=', null)->get(['id', 'name']);
+        $customers = Client::where('deleted_at', '=', null)->get(['id', 'name']);
         $users = User::get(['id', 'username']);
 
         // get warehouses assigned to user (your existing logic unchanged)
@@ -1561,7 +1534,7 @@ class ProductReportController extends BaseController
                 });
             });
 
-        \App\Services\CatalogAttributes::filterSales($sale_details_Filtred, \App\Services\CatalogAttributes::filters($request));
+        CatalogAttributes::filterSales($sale_details_Filtred, CatalogAttributes::filters($request));
         $totalRows = $sale_details_Filtred->count();
         if ($perPage == '-1') {
             $perPage = $totalRows;
@@ -1589,7 +1562,7 @@ class ProductReportController extends BaseController
                 $unit = null;
             }
 
-            $product_name = $detail->variant ? '[' . $detail->variant->name . '] ' . $detail->product->name : $detail->product->name;
+            $product_name = $detail->variant ? '['.$detail->variant->name.'] '.$detail->product->name : $detail->product->name;
             $item['id'] = $detail->id;
             $item['color'] = $detail->variant?->color;
             $item['size'] = $detail->variant?->size;
@@ -1617,17 +1590,17 @@ class ProductReportController extends BaseController
             $warehouses = Warehouse::where('deleted_at', '=', null)->whereIn('id', $warehouses_id)->get(['id', 'name']);
         }
 
-        $customers = client::where('deleted_at', '=', null)->get(['id', 'name']);
+        $customers = Client::where('deleted_at', '=', null)->get(['id', 'name']);
 
         // Sort the built page for a derived column (Ref/product_name).
-        if (!in_array($order, $realCols, true)) {
+        if (! in_array($order, $realCols, true)) {
             $data = $this->sortRowsByKey($data, $order, $dir);
         }
 
         return response()->json([
             'totalRows' => $totalRows,
             'sales' => $data,
-            'catalog_options' => \App\Services\CatalogAttributes::options(),
+            'catalog_options' => CatalogAttributes::options(),
             'customers' => $customers,
             'warehouses' => $warehouses,
         ]);
@@ -1796,7 +1769,7 @@ class ProductReportController extends BaseController
                 $productsVariants = ProductVariant::where('product_id', $detail->product_id)
                     ->where('id', $detail->product_variant_id)->first();
 
-                $product_name = '[' . $productsVariants->name . ']' . $detail['product']['name'];
+                $product_name = '['.$productsVariants->name.']'.$detail['product']['name'];
             } else {
                 $product_name = $detail['product']['name'];
             }
@@ -1826,7 +1799,7 @@ class ProductReportController extends BaseController
 
         // Sort the built page for a derived column (date/Ref/product_name). Y-m-d
         // dates and text sort as strings; numeric columns compare numerically.
-        if (!in_array($order, $realCols, true)) {
+        if (! in_array($order, $realCols, true)) {
             $data = $this->sortRowsByKey($data, $order, $dir);
         }
 
