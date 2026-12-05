@@ -12,8 +12,8 @@ use RuntimeException;
 
 /**
  * Data for the Playwright smoke tests (tests/e2e). Runs on top of the Iraqi
- * demo seed: gives the demo cashier a known test password and a cash drawer
- * with an open shift, so a cash sale can go through from the POS.
+ * demo seed: gives the demo cashier and manager known test passwords, and the
+ * cashier a cash drawer with an open shift, so a cash sale can go through from the POS.
  *
  * Refuses to run unless the database name ends in "_e2e", so it can never
  * touch a real or development database.
@@ -22,8 +22,12 @@ class E2eSeeder extends Seeder
 {
     public const CASHIER_EMAIL = 'cashier@iraqi.example';
 
-    // Test-only password for the throwaway e2e database.
+    public const MANAGER_EMAIL = 'manager@iraqi.example';
+
+    // Test-only passwords for the throwaway e2e database.
     public const CASHIER_PASSWORD = 'e2e-cashier-only';
+
+    public const MANAGER_PASSWORD = 'e2e-manager-only';
 
     public function run(): void
     {
@@ -38,6 +42,8 @@ class E2eSeeder extends Seeder
 
         $cashier = User::where('email', self::CASHIER_EMAIL)->firstOrFail();
         $cashier->forceFill(['password' => Hash::make(self::CASHIER_PASSWORD)])->save();
+        User::where('email', self::MANAGER_EMAIL)->firstOrFail()
+            ->forceFill(['password' => Hash::make(self::MANAGER_PASSWORD)])->save();
 
         $warehouseId = (int) DB::table('user_warehouse')->where('user_id', $cashier->id)->value('warehouse_id');
 

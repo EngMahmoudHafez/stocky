@@ -2,6 +2,7 @@ import { expect } from '@playwright/test';
 
 // Matches database/seeders/E2eSeeder.php (test-only account on the e2e DB).
 export const CASHIER = { email: 'cashier@iraqi.example', password: 'e2e-cashier-only' };
+export const MANAGER = { email: 'manager@iraqi.example', password: 'e2e-manager-only' };
 export const BRANCH = /فرع الزرقا/;
 export const SKU = 'IQ-JKT-CHR-M';
 
@@ -14,16 +15,18 @@ export async function login(page, user = CASHIER) {
 }
 
 /** Signs in as the cashier, opens the POS and picks the cashier's branch. */
-export async function openPos(page) {
-    await login(page);
+export async function openPos(page, user = CASHIER) {
+    await login(page, user);
     await page.goto('/next/pos');
     await expect(page.locator('.pos-shell-search-input')).toBeVisible();
+    // A cashier with no default branch gets the branch picker open on load;
+    // otherwise open it from the header and switch to the test branch.
     const picker = page.getByRole('button', { name: BRANCH });
-    if (await picker.isVisible().catch(() => false)) await picker.click();
-    else {
-        await page.getByText('اختر الفرع أو المخزن').click();
-        await page.getByRole('button', { name: BRANCH }).click();
+    await page.waitForTimeout(300);
+    if (!(await picker.isVisible().catch(() => false))) {
+        await page.locator('.pos-wh-trigger').first().click();
     }
+    await picker.click();
     await expect(page.locator('.pos-shell-product-card').first()).toBeVisible();
 }
 

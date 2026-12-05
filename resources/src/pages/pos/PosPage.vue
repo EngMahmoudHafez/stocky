@@ -4270,6 +4270,10 @@ export default {
 
     // Check if Quick Add Customer is enabled (handles both boolean and integer values)
     isQuickAddCustomerEnabled() {
+      // The server refuses POST /clients without Customers_add, so a cashier
+      // without it got a button (and F8) that could only fail.
+      const perms = this.currentUserPermissions || [];
+      if (!perms.includes('Customers_add')) return false;
       const value = this.pos_settings.quick_add_customer;
       // Handle both boolean and integer (0/1) values
       if (typeof value === 'number') {
