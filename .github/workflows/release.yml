@@ -1,0 +1,98 @@
+name: release
+
+# Builds a ready-to-upload copy of the app once the tests pass on main:
+#   1. a ZIP artifact (PHP code + vendor without dev packages + built public/js)
+#      for hosts updated by uploading files;
+#   2. the `deploy` branch (code + built public/js, no vendor) for hosts updated with
+#      `git pull`. Each commit there has the previous deploy commit as parent,
+#      so `git pull` on the server is always a fast-forward.
+# Neither needs Node on the server; the ZIP also needs no Composer (vendor is
+# inside). scripts/deploy.sh applies either one.
+
+on:
+  workflow_run:
+    workflows: [tests]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  bundle:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, intl, gd, zip, bcmath, exif, fileinfo, pdo_mysql
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Composer install (no dev packages)
+        run: composer install --no-dev --no-interaction --no-progress --prefer-dist --optimize-autoloader
+
+      - run: npm ci
+
+      - name: Build front end
+        run: npm run build
+
+      - name: Write release stamp
+        run: |
+          SHORT=$(git rev-parse --short HEAD)
+          echo "SHORT=$SHORT" >> "$GITHUB_ENV"
+          printf '%s\n%s\n' "$(git rev-parse HEAD)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > RELEASE
+
+      - name: Make ZIP
+        run: |
+          # Leaves out everything that belongs to the server or to development:
+          # .env, storage contents, Passport keys, tests, node_modules, sources
+          # of the front end (already built into public/js).
+          zip -qr "eleraky-${SHORT}.zip" . \
+            -x '.git/*' 'node_modules/*' 'tests/*' '.github/*' '.claude/*' \
+               '.env' '.env.*.local' 'storage/*.key' 'storage/logs/*' \
+               'storage/framework/cache/*' 'storage/framework/sessions/*' 'storage/framework/views/*' \
+               'storage/app/*' 'bootstrap/cache/*.php' 'public/storage' 'public/hot' \
+               'test-results/*' 'playwright-report/*' 'resources/src/*'
+          ls -lh "eleraky-${SHORT}.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eleraky-${{ env.SHORT }}
+          path: eleraky-${{ env.SHORT }}.zip
+          retention-days: 30
+
+      - name: Update the deploy branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          SRC=$(git rev-parse HEAD)
+          # Built files are committed here even if main ignores them.
+          git add -A -f public/js RELEASE
+          TREE=$(git write-tree)
+          if git fetch --quiet origin deploy 2>/dev/null; then
+            PARENT=$(git rev-parse FETCH_HEAD)
+            if [ "$(git rev-parse "$PARENT^{tree}")" = "$TREE" ]; then
+              echo "deploy branch already has this build"; exit 0
+            fi
+            COMMIT=$(git commit-tree "$TREE" -p "$PARENT" -m "deploy: build of ${SRC}")
+          else
+            COMMIT=$(git commit-tree "$TREE" -m "deploy: build of ${SRC}")
+          fi
+          git push origin "${COMMIT}:refs/heads/deploy"
+          echo "deploy -> ${COMMIT} (source ${SRC})"
