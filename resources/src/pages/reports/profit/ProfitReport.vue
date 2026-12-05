@@ -155,7 +155,7 @@ const kpiTiles = computed(() => {
       color: '#10b981', tint: 'rgba(16, 185, 129, 0.12)',
       style: { color: n('profit') >= 0 ? '#10b981' : '#f43f5e' },
     },
-    { label: t('Margin'), value: `${n('margin')}%`, icon: PercentageOutlined, color: '#6d28d9', tint: 'rgba(109, 40, 217, 0.12)' },
+    { label: t('Margin'), value: `${n('margin')}%`, icon: PercentageOutlined, color: '#214d35', tint: 'rgba(33, 77, 53, 0.12)' },
   ];
 });
 

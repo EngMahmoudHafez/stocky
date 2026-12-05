@@ -116,7 +116,7 @@ const statusCards = computed(() => {
   const n = s => Number(statusCounts.value[s]) || 0;
   const total = Object.values(statusCounts.value).reduce((sum, v) => sum + (Number(v) || 0), 0);
   return [
-    { label: t('Total'), value: total, color: '#6d28d9', tint: 'rgba(109, 40, 217, 0.12)', icon: CarOutlined },
+    { label: t('Total'), value: total, color: '#214d35', tint: 'rgba(33, 77, 53, 0.12)', icon: CarOutlined },
     { label: t('Ordered'), value: n('ordered'), color: '#faad14', tint: 'rgba(250, 173, 20, 0.14)', icon: ClockCircleOutlined },
     { label: t('Packed'), value: n('packed'), color: '#1677ff', tint: 'rgba(22, 119, 255, 0.12)', icon: InboxOutlined },
     { label: t('Shipped'), value: n('shipped'), color: '#722ed1', tint: 'rgba(114, 46, 209, 0.12)', icon: RocketOutlined },

@@ -98,8 +98,8 @@
         }
         .boot-loader__spinner {
           width: 40px; height: 40px;
-          border: 3px solid rgba(109, 40, 217, 0.15);
-          border-top-color: #6d28d9; border-radius: 50%;
+          border: 3px solid rgba(33, 77, 53, 0.15);
+          border-top-color: #214d35; border-radius: 50%;
           animation: boot-spin 0.8s linear infinite;
         }
         @keyframes boot-spin { to { transform: rotate(360deg); } }

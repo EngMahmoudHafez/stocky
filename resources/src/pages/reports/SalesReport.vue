@@ -154,7 +154,7 @@ const kpiTiles = computed(() => {
   const n = k => Number(s[k]) || 0;
   return [
     { key: 'count', label: t('Sales'), value: n('count'), icon: ShoppingCartOutlined, color: '#1677ff', tint: 'rgba(22, 119, 255, 0.12)' },
-    { key: 'total', label: t('Total'), value: money(n('total')), icon: DollarOutlined, color: '#6d28d9', tint: 'rgba(109, 40, 217, 0.12)' },
+    { key: 'total', label: t('Total'), value: money(n('total')), icon: DollarOutlined, color: '#214d35', tint: 'rgba(33, 77, 53, 0.12)' },
     { key: 'paid', label: t('Paid'), value: money(n('paid')), icon: CheckCircleOutlined, color: '#22c55e', tint: 'rgba(34, 197, 94, 0.12)' },
     { key: 'due', label: t('Due'), value: money(n('due')), icon: ClockCircleOutlined, color: '#f43f5e', tint: 'rgba(244, 63, 94, 0.12)' },
   ];

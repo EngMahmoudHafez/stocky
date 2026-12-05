@@ -840,12 +840,12 @@ onMounted(() => {
   transition: border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
 }
 .stat:hover {
-  border-color: rgba(109, 40, 217, 0.5);
+  border-color: rgba(33, 77, 53, 0.5);
   transform: translateY(-1px);
 }
 .stat.active {
-  border-color: #6d28d9;
-  box-shadow: 0 0 0 1px #6d28d9 inset;
+  border-color: #214d35;
+  box-shadow: 0 0 0 1px #214d35 inset;
 }
 .stat--static {
   cursor: default;
@@ -865,8 +865,8 @@ onMounted(() => {
   font-size: 18px;
 }
 .stat-ic--brand {
-  color: #6d28d9;
-  background: rgba(109, 40, 217, 0.12);
+  color: #214d35;
+  background: rgba(33, 77, 53, 0.12);
 }
 .stat-ic--info {
   color: #0891b2;
@@ -936,8 +936,8 @@ onMounted(() => {
   background: rgba(128, 128, 128, 0.12);
 }
 .rail-item.active {
-  background: rgba(109, 40, 217, 0.12);
-  color: #6d28d9;
+  background: rgba(33, 77, 53, 0.12);
+  color: #214d35;
   font-weight: 500;
 }
 .rail-count {
@@ -1030,7 +1030,7 @@ onMounted(() => {
   margin-bottom: 12px;
   padding: 10px 12px;
   border-radius: 12px;
-  background: rgba(109, 40, 217, 0.09);
+  background: rgba(33, 77, 53, 0.09);
 }
 .bulk-count {
   font-weight: 500;
@@ -1057,13 +1057,13 @@ onMounted(() => {
   transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
 }
 .doc:hover {
-  border-color: rgba(109, 40, 217, 0.55);
+  border-color: rgba(33, 77, 53, 0.55);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
   transform: translateY(-2px);
 }
 .doc.selected {
-  border-color: #6d28d9;
-  box-shadow: 0 0 0 1px #6d28d9 inset;
+  border-color: #214d35;
+  box-shadow: 0 0 0 1px #214d35 inset;
 }
 .doc-head {
   display: flex;
@@ -1234,7 +1234,7 @@ onMounted(() => {
   max-width: 320px;
 }
 .cell-doc:hover .cell-title {
-  color: #6d28d9;
+  color: #214d35;
 }
 
 @media (max-width: 767px) {

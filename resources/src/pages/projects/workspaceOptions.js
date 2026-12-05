@@ -54,7 +54,7 @@ export function labelOf(list, value) {
 /** Progress bar colour: green when done, amber mid-way, grey at the start. */
 export function progressColor(percent) {
     if (percent >= 100) return '#16a34a';
-    if (percent >= 50) return '#6d28d9';
+    if (percent >= 50) return '#214d35';
     if (percent > 0) return '#faad14';
     return '#d9d9d9';
 }

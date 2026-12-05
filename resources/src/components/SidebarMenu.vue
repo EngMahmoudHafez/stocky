@@ -711,8 +711,8 @@ watch(openKeys, (nv, ov) => {
 .sidebar-menu.ant-menu-dark :deep(.ant-menu-sub.ant-menu-inline) { background: rgba(0, 0, 0, 0.22); }
 .sidebar-menu :deep(.ant-menu-sub.ant-menu-inline)::before { content: ''; position: absolute; top: 2px; bottom: 2px; inset-inline-start: 18px; width: 2px; border-radius: 2px; background: rgba(0, 0, 0, 0.1); pointer-events: none; }
 .sidebar-menu :deep(.ant-menu-sub.ant-menu-inline .ant-menu-item), .sidebar-menu :deep(.ant-menu-sub.ant-menu-inline .ant-menu-submenu-title) { position: relative; }
-.sidebar-menu :deep(.ant-menu-sub.ant-menu-inline .ant-menu-item:hover)::after { content: ''; position: absolute; top: 7px; bottom: 7px; inset-inline-start: 18px; width: 2px; border-radius: 2px; background: var(--sb-primary, #6d28d9); opacity: 0.45; pointer-events: none; }
-.sidebar-menu :deep(.ant-menu-sub.ant-menu-inline .ant-menu-item-selected)::after { content: ''; position: absolute; top: 5px; bottom: 5px; inset-inline-start: 18px; width: 3px; border-radius: 2px; background: var(--sb-primary, #6d28d9); opacity: 1; pointer-events: none; }
+.sidebar-menu :deep(.ant-menu-sub.ant-menu-inline .ant-menu-item:hover)::after { content: ''; position: absolute; top: 7px; bottom: 7px; inset-inline-start: 18px; width: 2px; border-radius: 2px; background: var(--sb-primary, #214d35); opacity: 0.45; pointer-events: none; }
+.sidebar-menu :deep(.ant-menu-sub.ant-menu-inline .ant-menu-item-selected)::after { content: ''; position: absolute; top: 5px; bottom: 5px; inset-inline-start: 18px; width: 3px; border-radius: 2px; background: var(--sb-primary, #214d35); opacity: 1; pointer-events: none; }
 .sidebar-menu.ant-menu-dark :deep(.ant-menu-sub.ant-menu-inline)::before { background: rgba(255, 255, 255, 0.14); }
 .sidebar-menu :deep(.ant-menu-sub.ant-menu-inline .ant-menu-sub.ant-menu-inline) { margin-inline-start: 14px; border-inline-start: 2px solid rgba(0, 0, 0, 0.12); background: transparent; }
 .sidebar-menu.ant-menu-dark :deep(.ant-menu-sub.ant-menu-inline .ant-menu-sub.ant-menu-inline) { border-inline-start-color: rgba(255, 255, 255, 0.16); background: transparent; }

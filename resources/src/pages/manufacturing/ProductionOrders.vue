@@ -88,7 +88,7 @@
           <a-space :size="0">
             <a-tooltip title="Open">
               <a-button type="text" size="small" @click="$router.push(`/mrp/production-orders/${record.id}`)">
-                <template #icon><EyeOutlined style="color: #6d28d9" /></template>
+                <template #icon><EyeOutlined style="color: #214d35" /></template>
               </a-button>
             </a-tooltip>
             <a-tooltip v-if="canRelease(record)" title="Release">
@@ -291,7 +291,7 @@ onMounted(async () => {
   color: #dc2626;
 }
 .link {
-  color: #6d28d9;
+  color: #214d35;
   cursor: pointer;
   font-weight: 500;
 }

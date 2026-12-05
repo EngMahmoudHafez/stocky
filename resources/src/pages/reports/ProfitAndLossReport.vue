@@ -396,7 +396,7 @@ const infoRows = computed(() => [
 /* --------------------------------- tiles ---------------------------------- */
 const docTiles = computed(() => [
   { label: t('Sales'), count: infos.value.sales_count, sum: infos.value.sales_sum, icon: ShoppingCartOutlined, color: '#1677ff', bg: 'rgba(22, 119, 255, 0.12)' },
-  { label: t('Purchases'), count: infos.value.purchases_count, sum: infos.value.purchases_sum, icon: ShoppingOutlined, color: '#6d28d9', bg: 'rgba(109, 40, 217, 0.12)' },
+  { label: t('Purchases'), count: infos.value.purchases_count, sum: infos.value.purchases_sum, icon: ShoppingOutlined, color: '#214d35', bg: 'rgba(33, 77, 53, 0.12)' },
   { label: t('SalesReturn'), count: infos.value.returns_sales_count, sum: infos.value.returns_sales_sum, icon: RollbackOutlined, color: '#d48806', bg: 'rgba(212, 136, 6, 0.14)' },
   { label: t('PurchasesReturn'), count: infos.value.returns_purchases_count, sum: infos.value.returns_purchases_sum, icon: UndoOutlined, color: '#eb2f96', bg: 'rgba(235, 47, 150, 0.12)' },
   // Repair work is counted on delivery, when its parts leave stock.
@@ -412,11 +412,11 @@ const flowTiles = computed(() => [
   { label: t('OpeningBalanceReceived'), value: infos.value.paiement_client_opening, icon: WalletOutlined, color: '#52c41a', bg: 'rgba(82, 196, 26, 0.14)', valueColor: '#52c41a' },
   { label: t('OpeningBalancePaid'), value: infos.value.paiement_provider_opening, icon: CreditCardOutlined, color: '#ff4d4f', bg: 'rgba(255, 77, 79, 0.12)', valueColor: '#ff4d4f' },
   { label: t('Expenses'), value: infos.value.expenses_sum, icon: FallOutlined, color: '#ff4d4f', bg: 'rgba(255, 77, 79, 0.12)', valueColor: '#ff4d4f' },
-  { label: `${t('Service_Jobs')} – ${t('Product_Cost')}`, value: infos.value.service_parts_cost, icon: InboxOutlined, color: '#6d28d9', bg: 'rgba(109, 40, 217, 0.12)' },
+  { label: `${t('Service_Jobs')} – ${t('Product_Cost')}`, value: infos.value.service_parts_cost, icon: InboxOutlined, color: '#214d35', bg: 'rgba(33, 77, 53, 0.12)' },
   { label: `${t('Service_Jobs')} – ${t('ProfitNet')}`, value: infos.value.service_profit, icon: ToolOutlined, color: '#13c2c2', bg: 'rgba(19, 194, 194, 0.12)', valueColor: Number(infos.value.service_profit) >= 0 ? '#52c41a' : '#ff4d4f' },
   {
     label: t('PaiementsNet'), value: infos.value.paiement_net, icon: FundOutlined, wide: true,
-    color: '#6d28d9', bg: 'rgba(109, 40, 217, 0.12)',
+    color: '#214d35', bg: 'rgba(33, 77, 53, 0.12)',
     valueColor: Number(infos.value.paiement_net) >= 0 ? '#52c41a' : '#ff4d4f',
   },
 ]);
@@ -638,8 +638,8 @@ onMounted(load);
   box-shadow: 0 10px 28px rgba(220, 38, 38, 0.28);
 }
 .hero-custom {
-  background: linear-gradient(135deg, #4c1d95, #6d28d9);
-  box-shadow: 0 10px 28px rgba(109, 40, 217, 0.3);
+  background: linear-gradient(135deg, #4c1d95, #214d35);
+  box-shadow: 0 10px 28px rgba(33, 77, 53, 0.3);
 }
 .hero-icon {
   width: 56px;
@@ -693,7 +693,7 @@ onMounted(load);
   transition: opacity 0.2s;
 }
 .comp-row:hover {
-  background: rgba(109, 40, 217, 0.06);
+  background: rgba(33, 77, 53, 0.06);
 }
 .comp-row--off {
   opacity: 0.45;
@@ -721,7 +721,7 @@ onMounted(load);
   font-variant-numeric: tabular-nums;
 }
 .builder-panel {
-  border: 1px dashed rgba(109, 40, 217, 0.4);
+  border: 1px dashed rgba(33, 77, 53, 0.4);
   border-radius: 10px;
   padding: 14px 16px;
   height: 100%;
@@ -834,7 +834,7 @@ onMounted(load);
   height: 100%;
 }
 .stat-card--accent {
-  border: 1px solid rgba(109, 40, 217, 0.35);
+  border: 1px solid rgba(33, 77, 53, 0.35);
 }
 .stat-inner {
   display: flex;

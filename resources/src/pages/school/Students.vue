@@ -233,8 +233,8 @@ onMounted(async () => {
 }
 .cell-avatar {
   flex: none;
-  background: rgba(109, 40, 217, 0.15);
-  color: #6d28d9;
+  background: rgba(33, 77, 53, 0.15);
+  color: #214d35;
   font-size: 13px;
 }
 .cell-name {
@@ -252,7 +252,7 @@ onMounted(async () => {
   opacity: 0.55;
 }
 .cell-s:hover .cell-name {
-  color: #6d28d9;
+  color: #214d35;
 }
 @media (max-width: 767px) {
   .tb-item,

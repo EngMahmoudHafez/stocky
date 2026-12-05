@@ -167,7 +167,7 @@ const kpiTiles = computed(() => {
   return [
     { label: t('Total_Deposits'), value: money(n('total')), icon: BankOutlined, color: '#10b981', tint: 'rgba(16, 185, 129, 0.12)' },
     { label: t('Entries'), value: n('count'), icon: FileTextOutlined, color: '#1677ff', tint: 'rgba(22, 119, 255, 0.12)' },
-    { label: t('Categories_Count'), value: n('categories'), icon: TagsOutlined, color: '#6d28d9', tint: 'rgba(109, 40, 217, 0.12)' },
+    { label: t('Categories_Count'), value: n('categories'), icon: TagsOutlined, color: '#214d35', tint: 'rgba(33, 77, 53, 0.12)' },
     { label: t('Avg_Per_Day'), value: money(n('avg_per_day')), icon: CalendarOutlined, color: '#13c2c2', tint: 'rgba(19, 194, 194, 0.12)' },
   ];
 });

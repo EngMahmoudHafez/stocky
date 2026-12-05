@@ -106,7 +106,7 @@
                 </div>
                 <a-progress
                   :percent="w.rate" size="small"
-                  :stroke-color="w.rate >= 90 ? '#ff4d4f' : w.rate >= 70 ? '#faad14' : '#6d28d9'"
+                  :stroke-color="w.rate >= 90 ? '#ff4d4f' : w.rate >= 70 ? '#faad14' : '#214d35'"
                 />
               </div>
             </div>
@@ -146,7 +146,7 @@
                 <span class="dept-name">{{ d.name }}</span>
                 <a-progress
                   :percent="deptPercent(d.visits)" :show-info="false" size="small"
-                  stroke-color="#6d28d9" class="dept-bar"
+                  stroke-color="#214d35" class="dept-bar"
                 />
                 <span class="dept-count">{{ d.visits }}</span>
               </div>
@@ -265,7 +265,7 @@ onMounted(load);
   transition: border-color 0.15s ease, transform 0.12s ease;
 }
 .kpi:hover {
-  border-color: rgba(109, 40, 217, 0.5);
+  border-color: rgba(33, 77, 53, 0.5);
   transform: translateY(-1px);
 }
 .kpi-ic {
@@ -279,8 +279,8 @@ onMounted(load);
   font-size: 18px;
 }
 .kpi-ic--brand {
-  color: #6d28d9;
-  background: rgba(109, 40, 217, 0.12);
+  color: #214d35;
+  background: rgba(33, 77, 53, 0.12);
 }
 .kpi-ic--info {
   color: #0891b2;

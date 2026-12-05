@@ -209,6 +209,7 @@
                       <button
                         type="button"
                         class="quick-btn"
+                        :class="{ 'is-exact': amt === Number(paymentForm.amountDue) }"
                         v-for="amt in quickAmountOptions"
                         :key="amt"
                         @click="setQuickAmount(amt)"
@@ -1394,7 +1395,7 @@ export default {
   align-items: center;
   gap: 6px;
   padding: 8px 10px;
-  border: 1px solid #d9dee3;
+  border: 1px solid var(--pos-border);
   border-radius: 6px;
   cursor: pointer;
   font-size: 0.85rem;
@@ -1402,8 +1403,8 @@ export default {
   transition: all 0.15s ease;
 
   &.active {
-    border-color: #007bff;
-    background: rgba(0, 123, 255, 0.08);
+    border-color: var(--pos-primary);
+    background: rgba(var(--pos-primary-rgb), 0.08);
     font-weight: 600;
   }
 }
@@ -1456,7 +1457,7 @@ export default {
    ======================================== */
 
 .payment-container {
-  background: #ffffff;
+  background: var(--pos-surface);
   min-height: 450px;
   max-height: 85vh;
   display: flex;
@@ -1468,7 +1469,7 @@ export default {
    ======================================== */
 
 .payment-header {
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  background: linear-gradient(135deg, var(--pos-primary) 0%, var(--pos-primary-strong) 100%);
   padding: 14px 24px;
   display: flex;
   justify-content: space-between;
@@ -1563,7 +1564,7 @@ export default {
    ======================================== */
 
 .transaction-info {
-  background: linear-gradient(180deg, #f8f9fc 0%, #eef2f7 100%);
+  background: var(--pos-bg);
   padding: 14px 12px;
   display: flex;
   flex-direction: column;
@@ -1582,17 +1583,17 @@ export default {
   }
 
   &::-webkit-scrollbar-thumb {
-    background: #d1d5db;
+    background: var(--pos-border-strong);
     border-radius: 3px;
 
     &:hover {
-      background: #9ca3af;
+      background: var(--pos-text-3);
     }
   }
 }
 
 .amount-card {
-  background: white;
+  background: var(--pos-surface);
   border-radius: 12px;
   padding: 12px;
   box-shadow: 0 3px 15px rgba(0, 0, 0, 0.08);
@@ -1603,7 +1604,7 @@ export default {
     align-items: center;
     gap: 8px;
     margin-bottom: 10px;
-    color: #667eea;
+    color: var(--pos-primary);
     font-weight: 600;
     font-size: 10px;
     text-transform: uppercase;
@@ -1620,12 +1621,12 @@ export default {
     text-align: center;
     padding: 12px 0;
     border-radius: 10px;
-    background: linear-gradient(135deg, rgba(102, 126, 234, 0.05) 0%, rgba(118, 75, 162, 0.05) 100%);
+    background: linear-gradient(135deg, rgba(var(--pos-primary-rgb), 0.05) 0%, rgba(var(--pos-primary-rgb), 0.05) 100%);
 
     .currency-label {
       display: block;
       font-size: 10px;
-      color: #6b7280;
+      color: var(--pos-text-2);
       font-weight: 500;
       text-transform: uppercase;
       letter-spacing: 0.5px;
@@ -1636,7 +1637,7 @@ export default {
       display: block;
       font-size: 26px;
       font-weight: 800;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      background: linear-gradient(135deg, var(--pos-primary) 0%, var(--pos-primary-strong) 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       background-clip: text;
@@ -1658,7 +1659,7 @@ export default {
 
       .meta-label {
         font-size: 9px;
-        color: #9ca3af;
+        color: var(--pos-text-3);
         font-weight: 500;
         text-transform: uppercase;
         letter-spacing: 0.5px;
@@ -1667,7 +1668,7 @@ export default {
       .meta-value {
         font-size: 12px;
         font-weight: 700;
-        color: #1f2937;
+        color: var(--pos-text);
       }
     }
 
@@ -1681,7 +1682,7 @@ export default {
       display: flex;
       align-items: center;
       gap: 4px;
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      background: linear-gradient(135deg, var(--pos-primary) 0%, var(--pos-primary-strong) 100%);
       color: white;
       padding: 4px 10px;
       border-radius: 16px;
@@ -1691,7 +1692,7 @@ export default {
       .status-dot {
         width: 5px;
         height: 5px;
-        background: white;
+        background: var(--pos-surface);
         border-radius: 50%;
         animation: pulse 2s ease infinite;
       }
@@ -1700,7 +1701,7 @@ export default {
 }
 
 .payment-status-card {
-  background: white;
+  background: var(--pos-surface);
   border-radius: 12px;
   padding: 12px;
   box-shadow: 0 3px 15px rgba(0, 0, 0, 0.08);
@@ -1709,7 +1710,7 @@ export default {
   .card-title {
     font-size: 11px;
     font-weight: 700;
-    color: #1f2937;
+    color: var(--pos-text);
     margin: 0 0 10px 0;
     text-transform: uppercase;
     letter-spacing: 0.5px;
@@ -1726,12 +1727,12 @@ export default {
     align-items: center;
     gap: 10px;
     padding: 10px;
-    background: #f9fafb;
+    background: var(--pos-bg);
     border-radius: 10px;
     transition: all 0.3s ease;
 
     &:hover {
-      background: #f3f4f6;
+      background: var(--pos-surface-2);
       transform: translateX(4px);
     }
 
@@ -1745,7 +1746,7 @@ export default {
       flex-shrink: 0;
 
       &.paying {
-        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        background: var(--pos-success);
         color: white;
       }
 
@@ -1755,7 +1756,7 @@ export default {
       }
 
       &.change {
-        background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+        background: var(--pos-primary);
         color: white;
       }
 
@@ -1773,7 +1774,7 @@ export default {
 
       .status-name {
         font-size: 9px;
-        color: #6b7280;
+        color: var(--pos-text-2);
         font-weight: 500;
         text-transform: uppercase;
         letter-spacing: 0.5px;
@@ -1782,14 +1783,14 @@ export default {
       .status-amount {
         font-size: 14px;
         font-weight: 700;
-        color: #1f2937;
+        color: var(--pos-text);
 
         &.balance-text {
           color: #f59e0b;
         }
 
         &.change-text {
-          color: #3b82f6;
+          color: var(--pos-primary-text);
         }
       }
     }
@@ -1813,16 +1814,16 @@ export default {
   }
 
   &::-webkit-scrollbar-track {
-    background: #f3f4f6;
+    background: var(--pos-surface-2);
     border-radius: 4px;
   }
 
   &::-webkit-scrollbar-thumb {
-    background: #d1d5db;
+    background: var(--pos-border-strong);
     border-radius: 4px;
 
     &:hover {
-      background: #9ca3af;
+      background: var(--pos-text-3);
     }
   }
 
@@ -1850,12 +1851,12 @@ export default {
   gap: 6px;
   font-size: 11px;
   font-weight: 700;
-  color: #1f2937;
+  color: var(--pos-text);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 
   svg {
-    color: #667eea;
+    color: var(--pos-primary);
     flex-shrink: 0;
     width: 13px;
     height: 13px;
@@ -1865,7 +1866,7 @@ export default {
 .field-label {
   font-size: 11px;
   font-weight: 600;
-  color: #4b5563;
+  color: var(--pos-text-2);
   margin-bottom: 4px;
 }
 
@@ -1883,8 +1884,8 @@ export default {
 .method-card {
   position: relative;
   padding: 10px 8px;
-  background: white;
-  border: 2px solid #e5e7eb;
+  background: var(--pos-surface);
+  border: 2px solid var(--pos-border);
   border-radius: 10px;
   cursor: pointer;
   transition: all 0.3s ease;
@@ -1895,16 +1896,16 @@ export default {
   min-height: 70px;
 
   &:hover {
-    border-color: #667eea;
-    background: linear-gradient(135deg, rgba(102, 126, 234, 0.03) 0%, rgba(118, 75, 162, 0.03) 100%);
+    border-color: var(--pos-primary);
+    background: linear-gradient(135deg, rgba(var(--pos-primary-rgb), 0.03) 0%, rgba(var(--pos-primary-rgb), 0.03) 100%);
     transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(102, 126, 234, 0.12);
+    box-shadow: 0 6px 16px rgba(var(--pos-primary-rgb), 0.12);
   }
 
   &.selected {
-    border-color: #667eea;
-    background: linear-gradient(135deg, rgba(102, 126, 234, 0.08) 0%, rgba(118, 75, 162, 0.08) 100%);
-    box-shadow: 0 6px 16px rgba(102, 126, 234, 0.15);
+    border-color: var(--pos-primary);
+    background: linear-gradient(135deg, rgba(var(--pos-primary-rgb), 0.08) 0%, rgba(var(--pos-primary-rgb), 0.08) 100%);
+    box-shadow: 0 6px 16px rgba(var(--pos-primary-rgb), 0.15);
   }
 
   .method-content {
@@ -1918,20 +1919,20 @@ export default {
   .method-icon-wrapper {
     width: 32px;
     height: 32px;
-    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background: linear-gradient(135deg, var(--pos-primary) 0%, var(--pos-primary-strong) 100%);
     border-radius: 8px;
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 16px;
     color: white;
-    box-shadow: 0 2px 8px rgba(102, 126, 234, 0.25);
+    box-shadow: 0 2px 8px rgba(var(--pos-primary-rgb), 0.25);
   }
 
   .method-label {
     font-size: 11px;
     font-weight: 600;
-    color: #1f2937;
+    color: var(--pos-text);
   }
 
   .selected-indicator {
@@ -1940,13 +1941,13 @@ export default {
     right: 4px;
     width: 18px;
     height: 18px;
-    background: #10b981;
+    background: var(--pos-primary);
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
     color: white;
-    box-shadow: 0 2px 6px rgba(16, 185, 129, 0.3);
+    box-shadow: 0 2px 6px rgba(var(--pos-primary-rgb), 0.3);
 
     svg {
       width: 10px;
@@ -1982,29 +1983,29 @@ export default {
     left: 16px;
     font-size: 16px;
     font-weight: 700;
-        color: #667eea;
+        color: var(--pos-primary);
     pointer-events: none;
   }
 
   .form-input {
     width: 100%;
     padding: 10px 12px 10px 10px;
-    border: 2px solid #e5e7eb;
+    border: 2px solid var(--pos-border);
     border-radius: 8px;
     font-size: 13px;
     font-weight: 600;
-    color: #1f2937;
+    color: var(--pos-text);
     transition: all 0.3s ease;
-    background: white;
+    background: var(--pos-surface);
 
     &:focus {
       outline: none;
-      border-color: #667eea;
-      box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+      border-color: var(--pos-primary);
+      box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.1);
     }
 
     &::placeholder {
-      color: #9ca3af;
+      color: var(--pos-text-3);
       font-weight: 400;
     }
   }
@@ -2016,8 +2017,8 @@ export default {
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
-  background: linear-gradient(135deg, #10b98110 0%, #05966910 100%);
-  border: 2px solid #10b981;
+  background: var(--pos-primary-soft);
+  border: 2px solid var(--pos-primary);
   border-radius: 8px;
   margin-top: 8px;
   animation: slideIn 0.4s ease;
@@ -2025,7 +2026,7 @@ export default {
   .change-icon {
     width: 30px;
     height: 30px;
-    background: #10b981;
+    background: var(--pos-primary);
     border-radius: 8px;
     display: flex;
     align-items: center;
@@ -2048,7 +2049,7 @@ export default {
     .change-title {
       font-size: 10px;
       font-weight: 600;
-      color: #047857;
+      color: var(--pos-primary-text);
       text-transform: uppercase;
       letter-spacing: 0.5px;
     }
@@ -2056,7 +2057,7 @@ export default {
     .change-amount {
       font-size: 16px;
       font-weight: 800;
-      color: #10b981;
+      color: var(--pos-primary);
     }
   }
 }
@@ -2074,8 +2075,8 @@ export default {
 
 .form-select.cash-drawer-note {
   cursor: default;
-  background: #f9fafb;
-  color: #374151;
+  background: var(--pos-bg);
+  color: var(--pos-text-2);
 
   &.is-warning {
     border-color: #f59e0b;
@@ -2087,44 +2088,44 @@ export default {
 .form-select {
   width: 100%;
   padding: 10px 12px;
-  border: 2px solid #e5e7eb;
+  border: 2px solid var(--pos-border);
   border-radius: 8px;
   font-size: 12px;
   font-weight: 500;
-  color: #1f2937;
+  color: var(--pos-text);
   transition: all 0.3s ease;
-  background: white;
+  background: var(--pos-surface);
   cursor: pointer;
 
   &:focus {
     outline: none;
-    border-color: #667eea;
-    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    border-color: var(--pos-primary);
+    box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.1);
   }
 }
 
 .form-textarea {
   width: 100%;
   padding: 10px 12px;
-  border: 2px solid #e5e7eb;
+  border: 2px solid var(--pos-border);
   border-radius: 8px;
   font-size: 12px;
   font-weight: 500;
-  color: #1f2937;
+  color: var(--pos-text);
   transition: all 0.3s ease;
-  background: white;
+  background: var(--pos-surface);
   resize: vertical;
   min-height: 60px;
   font-family: inherit;
 
   &:focus {
     outline: none;
-    border-color: #667eea;
-    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    border-color: var(--pos-primary);
+    box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.1);
   }
 
   &::placeholder {
-    color: #9ca3af;
+    color: var(--pos-text-3);
   }
 }
 
@@ -2146,15 +2147,15 @@ export default {
 }
 
 .payment-line-card {
-  background: #f9fafb;
-  border: 1px solid #e5e7eb;
+  background: var(--pos-bg);
+  border: 1px solid var(--pos-border);
   border-radius: 8px;
   overflow: hidden;
 }
 
 .payment-line-header {
-  background: white;
-  border-bottom: 1px solid #e5e7eb;
+  background: var(--pos-surface);
+  border-bottom: 1px solid var(--pos-border);
   padding: 10px 12px;
   display: flex;
   align-items: center;
@@ -2162,7 +2163,7 @@ export default {
 }
 
 .line-badge {
-  background: #667eea;
+  background: var(--pos-primary);
   color: white;
   width: 22px;
   height: 22px;
@@ -2178,7 +2179,7 @@ export default {
   flex: 1;
   font-size: 12px;
   font-weight: 700;
-  color: #1f2937;
+  color: var(--pos-text);
 }
 
 .line-remove-btn {
@@ -2215,8 +2216,8 @@ export default {
 
 .method-pill {
   padding: 8px 10px;
-  border: 2px solid #e5e7eb;
-  background: #fff;
+  border: 2px solid var(--pos-border);
+  background: var(--pos-surface);
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
@@ -2224,14 +2225,14 @@ export default {
   transition: all .2s ease;
 
   &:hover {
-    border-color: #667eea;
-    background: rgba(102,126,234,.06);
+    border-color: var(--pos-primary);
+    background: rgba(var(--pos-primary-rgb), .06);
   }
 
   &.selected {
-    border-color: #667eea;
-    background: rgba(102,126,234,.12);
-    color: #2b2e83;
+    border-color: var(--pos-primary);
+    background: rgba(var(--pos-primary-rgb), .12);
+    color: var(--pos-text);
   }
 }
 
@@ -2257,7 +2258,7 @@ export default {
 .quick-amount-title {
   font-size: 11px;
   font-weight: 700;
-  color: #1f2937;
+  color: var(--pos-text);
   text-transform: uppercase;
   letter-spacing: .5px;
 }
@@ -2287,8 +2288,8 @@ export default {
   gap: 10px;
   padding: 12px 20px;
   margin: 16px -20px -16px -20px;
-  background: white;
-  border-top: 2px solid #e5e7eb;
+  background: var(--pos-surface);
+  border-top: 2px solid var(--pos-border);
   box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.08);
   z-index: 10;
 
@@ -2335,24 +2336,24 @@ export default {
 }
 
 .cancel-btn {
-  background: #f3f4f6;
-  color: #4b5563;
-  border: 2px solid #e5e7eb;
+  background: var(--pos-surface-2);
+  color: var(--pos-text-2);
+  border: 2px solid var(--pos-border);
 
   &:hover:not(:disabled) {
-    background: #e5e7eb;
-    border-color: #d1d5db;
+    background: var(--pos-border);
+    border-color: var(--pos-border-strong);
     transform: none;
   }
 }
 
 .submit-btn {
-  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  background: var(--pos-primary);
   color: white;
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+  box-shadow: 0 4px 12px rgba(var(--pos-primary-rgb), 0.35);
 
   &:hover:not(:disabled) {
-    box-shadow: 0 6px 16px rgba(16, 185, 129, 0.35);
+    box-shadow: 0 6px 16px rgba(var(--pos-primary-rgb), 0.45);
     transform: none;
   }
 
@@ -2368,16 +2369,16 @@ export default {
   display: flex;
   gap: 10px;
   padding: 12px 20px;
-  background: white;
-  border-top: 2px solid #e5e7eb;
+  background: var(--pos-surface);
+  border-top: 2px solid var(--pos-border);
   box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.08);
   z-index: 20;
 }
 
 /* Saved Cards minimal styling */
 .saved-cards {
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
+  background: var(--pos-surface);
+  border: 1px solid var(--pos-border);
   border-radius: 10px;
   overflow: hidden;
 }
@@ -2386,11 +2387,11 @@ export default {
   padding: 10px 12px;
   font-size: 11px;
   font-weight: 700;
-  color: #1f2937;
+  color: var(--pos-text);
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  background: #f9fafb;
-  border-bottom: 1px solid #e5e7eb;
+  background: var(--pos-bg);
+  border-bottom: 1px solid var(--pos-border);
 }
 
 .saved-cards-table {
@@ -2401,11 +2402,11 @@ export default {
 .saved-cards-table thead th {
   font-size: 11px;
   font-weight: 700;
-  color: #6b7280;
+  color: var(--pos-text-2);
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  background: #f9fafb;
-  border-bottom: 1px solid #e5e7eb;
+  background: var(--pos-bg);
+  border-bottom: 1px solid var(--pos-border);
 }
 
 .saved-cards-table tbody td {
@@ -2414,7 +2415,7 @@ export default {
 }
 
 .bg-selected-card {
-  background: linear-gradient(135deg, rgba(102, 126, 234, 0.06) 0%, rgba(118, 75, 162, 0.06) 100%);
+  background: linear-gradient(135deg, rgba(var(--pos-primary-rgb), 0.06) 0%, rgba(var(--pos-primary-rgb), 0.06) 100%);
 }
 
 .default-badge {
@@ -2422,9 +2423,9 @@ export default {
   margin-left: 8px;
   padding: 2px 6px;
   border-radius: 999px;
-  background: #ecfeff;
-  color: #0369a1;
-  border: 1px solid #67e8f9;
+  background: var(--pos-primary-soft);
+  color: var(--pos-primary-text);
+  border: 1px solid var(--pos-primary-border);
   font-size: 10px;
   font-weight: 700;
   vertical-align: middle;
@@ -2435,9 +2436,9 @@ export default {
   margin-left: 6px;
   padding: 2px 6px;
   border-radius: 999px;
-  background: #e8fff3;
-  color: #065f46;
-  border: 1px solid #6ee7b7;
+  background: var(--pos-success-soft);
+  color: var(--pos-success-strong);
+  border: 1px solid rgba(var(--pos-success-rgb), 0.35);
   font-size: 10px;
   font-weight: 700;
   vertical-align: middle;
@@ -2462,15 +2463,15 @@ export default {
 }
 
 .footer-cancel {
-  background: #f3f4f6;
-  color: #4b5563;
-  border: 2px solid #e5e7eb;
+  background: var(--pos-surface-2);
+  color: var(--pos-text-2);
+  border: 2px solid var(--pos-border);
 }
 
 .footer-submit {
-  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  background: var(--pos-primary);
   color: white;
-  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
+  box-shadow: 0 4px 12px rgba(var(--pos-primary-rgb), 0.35);
 }
 
 /* Loading Spinner */
@@ -2576,6 +2577,222 @@ export default {
   .transaction-info {
     overflow-y: visible;
     max-height: none;
+  }
+}
+
+/* ========================================
+   ELERAKY BRAND POLISH (phase 7) — light & clean checkout.
+   Colours read the --pos-* tokens bound on the POS root (.pos-scope);
+   this modal renders in place inside it. Prefixed with the component
+   root (+ .pos-scope, to beat globals-legacy/views/_pos.scss) so these win
+   over the rules above without !important.
+   ======================================== */
+.pos-scope .modern-payment-modal {
+  .payment-container { background: var(--pos-surface); color: var(--pos-text); font-variant-numeric: tabular-nums; }
+
+  .payment-header {
+    background: var(--pos-surface);
+    border-bottom: 1px solid var(--pos-border-soft);
+    padding: 14px 20px;
+    &::before { display: none; }
+    .icon-wrapper {
+      background: var(--pos-primary-soft);
+      color: var(--pos-primary-text);
+      box-shadow: none;
+      backdrop-filter: none;
+      border-radius: 12px;
+    }
+    .header-text .modal-title { color: var(--pos-text); letter-spacing: 0; }
+    .close-button {
+      background: transparent;
+      border: 1px solid var(--pos-border);
+      border-radius: 10px;
+      color: var(--pos-text-2);
+      backdrop-filter: none;
+      &:hover { background: var(--pos-surface-2); color: var(--pos-text); transform: none; }
+    }
+  }
+
+  .transaction-info {
+    background: var(--pos-bg);
+    border-right: 0;
+    border-inline-end: 1px solid var(--pos-border-soft);
+    padding: 16px;
+  }
+  .amount-card,
+  .payment-status-card {
+    border: 1px solid var(--pos-border-soft);
+    border-radius: var(--pos-radius-lg);
+    box-shadow: var(--pos-shadow);
+    background: var(--pos-surface);
+  }
+  .amount-card .amount-card-header { color: var(--pos-text-2); letter-spacing: 0; text-transform: none; font-size: 12px; }
+  .amount-card .amount-display {
+    background: var(--pos-primary-soft);
+    border-radius: 12px;
+    padding: 16px 8px;
+    .currency-label { letter-spacing: 0; text-transform: none; font-size: 12px; }
+    .amount-large {
+      font-size: 32px;
+      line-height: 1.15;
+      background: none;
+      -webkit-text-fill-color: currentColor;
+      color: var(--pos-primary-text);
+      font-family: var(--pos-font-num);
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  .payment-status-card .card-title { color: var(--pos-text); }
+  .status-box {
+    background: var(--pos-surface);
+    border: 1px solid var(--pos-border-soft);
+    border-radius: 12px;
+    &:hover { transform: none; background: var(--pos-surface); }
+    .status-icon {
+      border-radius: 10px;
+      &.paying { background: var(--pos-success-soft); color: var(--pos-success-strong); }
+      &.balance { background: var(--pos-warning-soft); color: var(--pos-warning); }
+      &.change { background: var(--pos-primary-soft); color: var(--pos-primary-text); }
+    }
+    .status-name { color: var(--pos-text-2); }
+    .status-amount { font-size: 16px; font-variant-numeric: tabular-nums; color: var(--pos-text); }
+    .status-amount.balance-text { color: var(--pos-warning); }
+    .status-amount.change-text { color: var(--pos-primary-text); }
+  }
+
+  .payment-form-area { background: var(--pos-surface); }
+  .payment-line-card {
+    background: var(--pos-surface);
+    border: 1px solid var(--pos-border-soft);
+    border-radius: var(--pos-radius-lg);
+    box-shadow: var(--pos-shadow);
+  }
+  .payment-line-header {
+    background: transparent;
+    border-bottom: 1px solid var(--pos-border-soft);
+    padding: 12px 14px;
+  }
+  .line-badge { background: var(--pos-primary-soft); color: var(--pos-primary-text); width: 24px; height: 24px; }
+  .line-title { font-size: 13px; color: var(--pos-text); }
+  .line-remove-btn { color: var(--pos-danger); }
+  .payment-line-body { padding: 14px; gap: 12px; }
+  .field-label { font-size: 12px; font-weight: 600; color: var(--pos-text-2); letter-spacing: 0; text-transform: none; }
+
+  /* Big amount entry */
+  .input-with-icon .form-input {
+    height: 56px;
+    padding: 0 16px;
+    border: 1.5px solid var(--pos-border);
+    border-radius: 12px;
+    font-size: 24px;
+    font-weight: 800;
+    font-family: var(--pos-font-num);
+    font-variant-numeric: tabular-nums;
+    color: var(--pos-text);
+    background: var(--pos-surface);
+    &:focus { border-color: var(--pos-primary); box-shadow: 0 0 0 4px rgba(var(--pos-primary-rgb), 0.14); }
+  }
+  .form-select:not(.cash-drawer-note),
+  .form-textarea {
+    border: 1px solid var(--pos-border);
+    border-radius: 10px;
+    background-color: var(--pos-surface);
+    color: var(--pos-text);
+    &:focus { border-color: var(--pos-primary); box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.14); outline: none; }
+  }
+
+  .method-card {
+    border: 1.5px solid var(--pos-border);
+    border-radius: 12px;
+    min-height: 76px;
+    transition: border-color 120ms ease, background 120ms ease, box-shadow 120ms ease;
+    &:hover { transform: none; box-shadow: none; background: var(--pos-primary-soft); border-color: var(--pos-primary-border); }
+    &.selected {
+      border-color: var(--pos-primary);
+      background: var(--pos-primary-soft);
+      box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.12);
+    }
+    .method-icon-wrapper {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: var(--pos-primary-soft-2);
+      color: var(--pos-primary-text);
+      box-shadow: none;
+    }
+    &.selected .method-icon-wrapper { background: var(--pos-primary); color: var(--pos-on-primary); }
+    .method-label { font-size: 12.5px; }
+    .selected-indicator { right: auto; inset-inline-end: 6px; top: 6px; box-shadow: none; }
+  }
+
+  .quick-amount-title { letter-spacing: 0; text-transform: none; color: var(--pos-text-2); font-size: 12px; }
+  .quick-btn {
+    height: 48px;
+    padding: 0 12px;
+    border: 1px solid var(--pos-border);
+    border-radius: 12px;
+    background: var(--pos-surface);
+    color: var(--pos-text);
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+    &:hover { border-color: var(--pos-primary-border); background: var(--pos-primary-soft); color: var(--pos-primary-text); }
+    &:active { background: var(--pos-primary-soft-2); }
+  }
+  .quick-btn.is-exact { border-color: var(--pos-accent); background: var(--pos-accent-soft); color: var(--pos-accent-strong); }
+
+  .add-line-btn {
+    background: transparent;
+    border: 1.5px dashed var(--pos-border-strong);
+    color: var(--pos-primary-text);
+    text-transform: none;
+    letter-spacing: 0;
+    &:hover:not(:disabled) { background: var(--pos-primary-soft); border-color: var(--pos-primary-border); }
+  }
+
+  .payment-extra-options summary { color: var(--pos-text-2); font-size: 13px; }
+  .payment-extra-options summary:hover { color: var(--pos-primary-text); }
+
+  /* Footer: quiet cancel, prominent brand-green confirm */
+  .payment-footer {
+    border-top: 1px solid var(--pos-border-soft);
+    box-shadow: none;
+    padding: 14px 20px;
+    gap: 12px;
+  }
+  .footer-btn {
+    min-height: 52px;
+    border-radius: 12px;
+    font-size: 15px;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .footer-cancel {
+    flex: 0 0 34%;
+    background: var(--pos-surface);
+    border: 1px solid var(--pos-border);
+    color: var(--pos-text-2);
+    &:hover:not(:disabled) { background: var(--pos-surface-2); color: var(--pos-text); }
+  }
+  .footer-submit {
+    background: var(--pos-primary);
+    color: var(--pos-on-primary);
+    font-size: 16px;
+    box-shadow: 0 8px 18px -6px rgba(var(--pos-primary-rgb), 0.55);
+    &:hover:not(:disabled) { background: var(--pos-primary-hover); }
+    &:disabled { opacity: 0.5; box-shadow: none; cursor: not-allowed; }
+  }
+  .kitchen-routing-option { border-radius: 10px; }
+  .form-select.cash-drawer-note {
+    border-radius: 10px;
+    &.is-warning {
+      border-color: rgba(var(--pos-accent-rgb), 0.6);
+      background: var(--pos-warning-soft);
+      color: var(--pos-accent-strong);
+    }
   }
 }
 </style>

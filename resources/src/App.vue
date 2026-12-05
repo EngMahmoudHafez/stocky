@@ -32,6 +32,63 @@ const LIGHT_TOKENS = {
   boxShadowTertiary: '0 1px 2px rgba(23, 23, 26, 0.04), 0 2px 8px -2px rgba(23, 23, 26, 0.06)',
 };
 
+// Ant builds the light primary shades (selected menu item, tag, alert and
+// button-hover backgrounds) by only raising brightness 5% a step, so a dark
+// primary like the brand green #214d35 gives muddy grey tints. Mix with the
+// page surface instead, the way the brand palette is meant to look.
+function mixHex(a, b, t) {
+  const p = (h) => {
+    const x = String(h || '').replace('#', '');
+    const f = x.length === 3 ? x.split('').map((c) => c + c).join('') : x;
+    return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16));
+  };
+  const ca = p(a);
+  const cb = p(b);
+  if (ca.some(Number.isNaN) || cb.some(Number.isNaN)) return null;
+  return '#' + ca.map((v, i) => Math.round(v + (cb[i] - v) * t).toString(16).padStart(2, '0')).join('');
+}
+function primaryShades(primary, dark) {
+  const surface = dark ? '#141414' : '#ffffff';
+  const shades = {
+    colorPrimaryBg: mixHex(primary, surface, dark ? 0.82 : 0.9),
+    colorPrimaryBgHover: mixHex(primary, surface, dark ? 0.75 : 0.84),
+    colorPrimaryBorder: mixHex(primary, surface, dark ? 0.6 : 0.72),
+    colorPrimaryBorderHover: mixHex(primary, surface, dark ? 0.45 : 0.55),
+    colorPrimaryHover: mixHex(primary, '#ffffff', dark ? 0.25 : 0.15),
+    colorPrimaryActive: mixHex(primary, '#000000', 0.18),
+  };
+  return Object.values(shades).every(Boolean) ? shades : {};
+}
+
+// On a dark surface a deep primary (the brand green) is unreadable as link /
+// selected-item text, so dark mode lifts its lightness, keeping the hue.
+function liftForDark(hex) {
+  const x = String(hex || '').replace('#', '');
+  if (!/^[0-9a-f]{6}$/i.test(x)) return hex;
+  let [r, g, b] = [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16) / 255);
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  if (l >= 0.38) return hex;
+  const d = max - min;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (d) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+  }
+  h *= 60;
+  const L = 0.42;
+  const c = (1 - Math.abs(2 * L - 1)) * s;
+  const xx = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = L - c / 2;
+  const [r1, g1, b1] = h < 60 ? [c, xx, 0] : h < 120 ? [xx, c, 0] : h < 180 ? [0, c, xx]
+    : h < 240 ? [0, xx, c] : h < 300 ? [xx, 0, c] : [c, 0, xx];
+  return '#' + [r1, g1, b1].map((v) => Math.round((v + m) * 255).toString(16).padStart(2, '0')).join('');
+}
+const primary = computed(() => (ui.dark ? liftForDark(ui.primaryColor) : ui.primaryColor));
+
 // Ant's own dark algorithm drives every component; no custom dark CSS needed.
 // Only colour, radius and shadow change here: control heights and font sizes
 // stay Ant's defaults because POS (also mounted by this provider) is tuned to
@@ -40,7 +97,8 @@ const theme = computed(() => ({
   algorithm: ui.dark ? antTheme.darkAlgorithm : antTheme.defaultAlgorithm,
   token: {
     // Driven by the customizer (persisted in the ui store); defaults to brand.
-    colorPrimary: ui.primaryColor,
+    colorPrimary: primary.value,
+    ...primaryShades(primary.value, ui.dark),
     borderRadius: 10,
     borderRadiusLG: 14,
     borderRadiusSM: 8,

@@ -381,7 +381,7 @@ const statTiles = computed(() => {
   const s = crud.payload.value?.stats || {};
   const n = k => Number(s[k]) || 0;
   return [
-    { label: t('Purchases'), value: n('count'), icon: ShoppingOutlined, color: '#6d28d9', tint: 'rgba(109, 40, 217, 0.12)' },
+    { label: t('Purchases'), value: n('count'), icon: ShoppingOutlined, color: '#214d35', tint: 'rgba(33, 77, 53, 0.12)' },
     { label: t('Total'), value: money(n('total')), icon: DollarOutlined, color: '#1677ff', tint: 'rgba(22, 119, 255, 0.12)' },
     { label: t('Paid'), value: money(n('paid')), icon: CheckCircleOutlined, color: '#52c41a', tint: 'rgba(82, 196, 26, 0.12)' },
     {

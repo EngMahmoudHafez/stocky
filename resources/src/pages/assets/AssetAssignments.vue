@@ -353,7 +353,7 @@ onMounted(() => {
   opacity: 0.55;
 }
 .link {
-  color: #6d28d9;
+  color: #214d35;
   cursor: pointer;
 }
 .toolbar {

@@ -144,7 +144,7 @@
                 <span class="wrow-name">{{ w.name }}</span>
                 <a-progress
                   :percent="workloadPercent(w.hours)" :show-info="false" size="small"
-                  stroke-color="#6d28d9" class="wrow-bar"
+                  stroke-color="#214d35" class="wrow-bar"
                 />
                 <span class="wrow-hours">{{ number(w.hours, 1) }}h</span>
               </div>
@@ -244,7 +244,7 @@ onMounted(load);
   transition: border-color 0.15s ease, transform 0.12s ease;
 }
 .kpi:hover {
-  border-color: rgba(109, 40, 217, 0.5);
+  border-color: rgba(33, 77, 53, 0.5);
   transform: translateY(-1px);
 }
 .kpi-ic {
@@ -258,8 +258,8 @@ onMounted(load);
   font-size: 18px;
 }
 .kpi-ic--brand {
-  color: #6d28d9;
-  background: rgba(109, 40, 217, 0.12);
+  color: #214d35;
+  background: rgba(33, 77, 53, 0.12);
 }
 .kpi-ic--info {
   color: #0891b2;

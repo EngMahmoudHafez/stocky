@@ -157,7 +157,7 @@ const summary = computed(() => crud.payload.value?.summary || {});
 const kpiTiles = computed(() => {
   const n = k => Number(summary.value[k]) || 0;
   return [
-    { key: 'total', label: tf('Covered_Items', 'Items'), value: n('total'), icon: SafetyCertificateOutlined, color: '#6d28d9', tint: 'rgba(109, 40, 217, 0.12)' },
+    { key: 'total', label: tf('Covered_Items', 'Items'), value: n('total'), icon: SafetyCertificateOutlined, color: '#214d35', tint: 'rgba(33, 77, 53, 0.12)' },
     { key: 'active', label: t('Active'), value: n('active'), icon: CheckCircleOutlined, color: '#10b981', tint: 'rgba(16, 185, 129, 0.12)' },
     { key: 'expiring', label: tf('Expiring_Soon', 'Expiring soon'), value: n('expiring_soon'), icon: ClockCircleOutlined, color: '#f59e0b', tint: 'rgba(245, 158, 11, 0.14)' },
     { key: 'expired', label: t('Expired'), value: n('expired'), icon: CloseCircleOutlined, color: '#f43f5e', tint: 'rgba(244, 63, 94, 0.12)' },

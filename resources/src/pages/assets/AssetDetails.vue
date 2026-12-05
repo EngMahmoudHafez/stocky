@@ -407,8 +407,8 @@ onMounted(load);
   border-radius: 14px;
 }
 .kpi--accent {
-  border-color: rgba(109, 40, 217, 0.45);
-  background: rgba(109, 40, 217, 0.05);
+  border-color: rgba(33, 77, 53, 0.45);
+  background: rgba(33, 77, 53, 0.05);
 }
 .kpi-label {
   font-size: 12.5px;

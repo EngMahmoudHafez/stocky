@@ -151,7 +151,7 @@ const rankOf = r => (crud.page.value - 1) * crud.limit.value + crud.rows.value.i
 const kpiTiles = computed(() => {
   const n = k => Number(stats.value[k]) || 0;
   return [
-    { label: t('Products'), value: n('products'), icon: AppstoreOutlined, color: '#6d28d9', tint: 'rgba(109, 40, 217, 0.12)' },
+    { label: t('Products'), value: n('products'), icon: AppstoreOutlined, color: '#214d35', tint: 'rgba(33, 77, 53, 0.12)' },
     { label: t('Units_Sold'), value: n('qty').toLocaleString(), icon: NumberOutlined, color: '#1677ff', tint: 'rgba(22, 119, 255, 0.12)' },
     { label: t('Revenue'), value: money(n('revenue')), icon: DollarOutlined, color: '#10b981', tint: 'rgba(16, 185, 129, 0.12)' },
     { label: t('Order_Lines'), value: n('orders'), icon: ShoppingCartOutlined, color: '#f59e0b', tint: 'rgba(245, 158, 11, 0.14)' },

@@ -15,7 +15,7 @@
       <a-col :xs="12" :sm="12" :md="6">
         <a-card size="small" class="stat-card">
           <div class="stat-inner">
-            <div class="stat-icon" style="background: rgba(109, 40, 217, 0.12); color: #6d28d9"><TeamOutlined /></div>
+            <div class="stat-icon" style="background: rgba(33, 77, 53, 0.12); color: #214d35"><TeamOutlined /></div>
             <div class="stat-meta">
               <div class="stat-label">{{ $t('Total_Customers') }}</div>
               <div class="stat-value">

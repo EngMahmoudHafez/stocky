@@ -236,7 +236,7 @@ onMounted(async () => {
   line-height: 16px;
 }
 .link {
-  color: #6d28d9;
+  color: #214d35;
   cursor: pointer;
   font-weight: 500;
 }

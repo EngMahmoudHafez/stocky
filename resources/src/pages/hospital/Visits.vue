@@ -193,7 +193,7 @@ onMounted(async () => {
   font-weight: 500;
 }
 .link-cell:hover .cell-name {
-  color: #6d28d9;
+  color: #214d35;
 }
 .cell-mrn {
   font-size: 11.5px;

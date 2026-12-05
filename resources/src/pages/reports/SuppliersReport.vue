@@ -89,7 +89,7 @@ const chartData = computed(() => crud.payload.value?.chart || []);
 const kpiTiles = computed(() => {
   const n = k => Number(stats.value[k]) || 0;
   return [
-    { label: t('Suppliers'), value: n('suppliers'), icon: ShopOutlined, color: '#6d28d9', tint: 'rgba(109, 40, 217, 0.12)' },
+    { label: t('Suppliers'), value: n('suppliers'), icon: ShopOutlined, color: '#214d35', tint: 'rgba(33, 77, 53, 0.12)' },
     { label: t('Purchases'), value: n('purchases'), icon: ShoppingOutlined, color: '#1677ff', tint: 'rgba(22, 119, 255, 0.12)' },
     { label: t('TotalAmount'), value: money(n('total')), icon: DollarOutlined, color: '#10b981', tint: 'rgba(16, 185, 129, 0.12)' },
     {

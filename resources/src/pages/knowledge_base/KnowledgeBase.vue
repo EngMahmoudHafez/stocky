@@ -206,10 +206,10 @@ onMounted(() => {
 </script>
 
 <style scoped>
-/* Brand accent is theme-fixed (colorPrimary #6d28d9); surfaces stay neutral
+/* Brand accent is theme-fixed (colorPrimary #214d35); surfaces stay neutral
    rgba so antd's light/dark algorithm keeps owning the page background. */
 .kb-hero {
-  background: linear-gradient(135deg, #6d28d9 0%, #8b5cf6 60%, #a78bfa 100%);
+  background: linear-gradient(135deg, #214d35 0%, #8b5cf6 60%, #a78bfa 100%);
   border-radius: 14px;
   padding: 36px 24px 40px;
   margin-bottom: 16px;
@@ -254,8 +254,8 @@ onMounted(() => {
 .kb-chip:hover { border-color: #8b5cf6; color: #8b5cf6; }
 .kb-chip:focus-visible { outline: 2px solid #8b5cf6; outline-offset: 2px; }
 .kb-chip.active {
-  background: #6d28d9;
-  border-color: #6d28d9;
+  background: #214d35;
+  border-color: #214d35;
   color: #fff;
 }
 .kb-chip-count {
@@ -287,7 +287,7 @@ onMounted(() => {
 .kb-card:hover,
 .kb-card:focus-visible {
   border-color: #8b5cf6;
-  box-shadow: 0 6px 18px rgba(109, 40, 217, 0.14);
+  box-shadow: 0 6px 18px rgba(33, 77, 53, 0.14);
   transform: translateY(-2px);
   outline: none;
 }
@@ -310,8 +310,8 @@ onMounted(() => {
   border-radius: 9px;
   flex: none;
   font-size: 16px;
-  color: #6d28d9;
-  background: rgba(109, 40, 217, 0.1);
+  color: #214d35;
+  background: rgba(33, 77, 53, 0.1);
 }
 .kb-card-title { font-size: 15px; }
 .kb-card-excerpt.ant-typography {

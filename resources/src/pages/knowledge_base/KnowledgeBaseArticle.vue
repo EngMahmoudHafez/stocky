@@ -101,12 +101,12 @@ onMounted(async () => {
   padding-inline-start: 22px;
 }
 .kb-content :deep(li) { margin-bottom: 6px; }
-.kb-content :deep(a) { color: #6d28d9; }
+.kb-content :deep(a) { color: #214d35; }
 .kb-content :deep(blockquote) {
   margin: 0 0 14px;
   padding: 8px 16px;
   border-inline-start: 3px solid #8b5cf6;
-  background: rgba(109, 40, 217, 0.06);
+  background: rgba(33, 77, 53, 0.06);
   border-radius: 0 8px 8px 0;
 }
 [dir='rtl'] .kb-content :deep(blockquote) { border-radius: 8px 0 0 8px; }

@@ -89,7 +89,7 @@
                 </div>
               </div>
               <div v-if="product.wholesale_price" class="pd-stat">
-                <div class="pd-stat-icon" style="background: rgba(109, 40, 217, 0.12); color: #6d28d9"><ShoppingOutlined /></div>
+                <div class="pd-stat-icon" style="background: rgba(33, 77, 53, 0.12); color: #214d35"><ShoppingOutlined /></div>
                 <div class="pd-stat-meta">
                   <div class="pd-stat-label">{{ $t('Wholesale_Price') }}</div>
                   <div class="pd-stat-value">{{ money(product.wholesale_price) }}</div>
@@ -465,7 +465,7 @@ function printSheet() {
       * { box-sizing: border-box; }
       body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #1f2937; font-size: 12px; }
       .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px;
-              border-bottom: 3px solid #6d28d9; padding-bottom: 12px; margin-bottom: 14px; }
+              border-bottom: 3px solid #214d35; padding-bottom: 12px; margin-bottom: 14px; }
       .title { font-size: 22px; font-weight: 700; margin: 0; }
       .code { color: #6b7280; margin-top: 2px; font-size: 13px; }
       .barcode-box { text-align: center; flex: none; }
@@ -474,10 +474,10 @@ function printSheet() {
       table.info { border-collapse: collapse; width: 100%; }
       table.info th, table.info td { border: 1px solid #e5e7eb; padding: 5px 8px; text-align: left; }
       table.info th { background: #f5f3ff; width: 32%; font-weight: 600; }
-      .section-title { font-size: 13px; font-weight: 700; color: #6d28d9; margin: 16px 0 6px; }
+      .section-title { font-size: 13px; font-weight: 700; color: #214d35; margin: 16px 0 6px; }
       table.data { border-collapse: collapse; width: 100%; }
       table.data th, table.data td { border: 1px solid #e5e7eb; padding: 5px 8px; text-align: left; }
-      table.data th { background: #6d28d9; color: #fff; font-weight: 600; }
+      table.data th { background: #214d35; color: #fff; font-weight: 600; }
       table.data tr:nth-child(even) td { background: #fafafa; }
     </style></head><body>
     <div class="head">
@@ -561,7 +561,7 @@ async function exportPdfSheet() {
     const doc = new jsPDF({ orientation: 'portrait' });
     const pageW = doc.internal.pageSize.getWidth();
     const pageH = doc.internal.pageSize.getHeight();
-    const PURPLE = [109, 40, 217];
+    const BRAND = [33, 77, 53]; // brand green
 
     doc.setFontSize(16);
     doc.text(String(p.name || ''), 14, 18);
@@ -569,7 +569,7 @@ async function exportPdfSheet() {
     doc.setTextColor(120);
     doc.text(String(p.code || '') + (p.gtin ? `  ·  ${p.gtin}` : ''), 14, 24);
     doc.setTextColor(0);
-    doc.setDrawColor(...PURPLE);
+    doc.setDrawColor(...BRAND);
     doc.setLineWidth(0.8);
     doc.line(14, 27, pageW - 14, 27);
 
@@ -607,7 +607,7 @@ async function exportPdfSheet() {
         sy = 18;
       }
       doc.setFontSize(11);
-      doc.setTextColor(...PURPLE);
+      doc.setTextColor(...BRAND);
       doc.text(String(s.title), 14, sy);
       doc.setTextColor(0);
       autoTable(doc, {
@@ -615,7 +615,7 @@ async function exportPdfSheet() {
         body: s.rows.map(r => r.map(v => String(v ?? ''))),
         startY: sy + 2,
         styles: { fontSize: 8 },
-        headStyles: { fillColor: PURPLE },
+        headStyles: { fillColor: BRAND },
       });
     }
 
@@ -711,7 +711,7 @@ onMounted(async () => {
   pointer-events: auto; /* keep image right-click/drag behavior sane */
 }
 .pd-carousel :deep(.slick-dots li button) {
-  background: #6d28d9;
+  background: #214d35;
 }
 .pd-carousel :deep(.slick-dots-bottom) {
   bottom: 8px;
@@ -767,7 +767,7 @@ onMounted(async () => {
   opacity: 1;
 }
 .pd-thumb.active {
-  border-color: #6d28d9;
+  border-color: #214d35;
   opacity: 1;
 }
 .pd-info {

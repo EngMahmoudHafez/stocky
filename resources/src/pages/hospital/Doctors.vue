@@ -56,7 +56,7 @@
         <template v-else-if="column.key === 'today'">
           <a-badge
             :count="record.appointments_today" :show-zero="true"
-            :number-style="{ backgroundColor: record.appointments_today ? '#6d28d9' : '#bfbfbf' }"
+            :number-style="{ backgroundColor: record.appointments_today ? '#214d35' : '#bfbfbf' }"
           />
         </template>
         <template v-else-if="column.key === 'is_active'">

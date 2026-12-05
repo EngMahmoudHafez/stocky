@@ -124,7 +124,7 @@
               <template #renderItem="{ item }">
                 <a-list-item
                   style="cursor: pointer"
-                  :style="adjust.client && adjust.client.id === item.id ? { background: 'rgba(109, 40, 217, 0.08)' } : {}"
+                  :style="adjust.client && adjust.client.id === item.id ? { background: 'rgba(33, 77, 53, 0.08)' } : {}"
                   @click="adjust.client = item"
                 >
                   <span>{{ item.name }}<span v-if="item.email" style="font-size: 12px; color: #8c8c8c"> · {{ item.email }}</span></span>

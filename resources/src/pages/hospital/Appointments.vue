@@ -490,7 +490,7 @@ onMounted(async () => {
   font-weight: 500;
 }
 .link-cell:hover .cell-name {
-  color: #6d28d9;
+  color: #214d35;
 }
 .cell-mrn {
   font-size: 11.5px;
@@ -553,7 +553,7 @@ onMounted(async () => {
   font: inherit;
 }
 .slot:hover {
-  border-color: rgba(109, 40, 217, 0.5);
+  border-color: rgba(33, 77, 53, 0.5);
 }
 .slot.arrived {
   border-inline-start-color: #d97706;

@@ -47,6 +47,7 @@ use GuzzleHttp\Client as Client_termi;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\Rule;
 use Illuminate\Support\Str;
 use Infobip\Api\SendSmsApi;
 use Infobip\Configuration;
@@ -126,6 +127,8 @@ class PosController extends BaseController
             'details.*.Unit_price' => 'required|numeric|min:0',
             'details.*.discount' => 'nullable|numeric|min:0',
             'details.*.tax_percent' => 'nullable|numeric|min:0',
+            'details.*.note' => 'nullable|string|max:255',
+            'sales_agent_id' => $this->salesAgentRule(),
             'discount' => 'nullable|numeric|min:0',
             'tax_rate' => 'nullable|numeric|min:0',
             'shipping' => 'nullable|numeric|min:0',
@@ -250,6 +253,7 @@ class PosController extends BaseController
                 $order->statut = 'completed';
                 $order->payment_statut = 'unpaid';
                 $order->user_id = Auth::user()->id;
+                $order->sales_agent_id = $request->filled('sales_agent_id') ? (int) $request->sales_agent_id : null;
                 if (! empty($saleUuid)) {
                     $order->sale_uuid = $saleUuid;
                 }
@@ -325,6 +329,7 @@ class PosController extends BaseController
                         'product_pack_id' => isset($value['product_pack_id']) && $value['product_pack_id'] ? (int) $value['product_pack_id'] : null,
                         'pack_multiplier' => $packMultiplier,
                         'pack_name' => $value['pack_name'] ?? null,
+                        'note' => $this->lineNote($value['note'] ?? null),
                     ], $warrantyGuarantee);
 
                 }
@@ -1044,9 +1049,13 @@ class PosController extends BaseController
         request()->validate([
             'client_id' => 'required',
             'warehouse_id' => 'required',
+            'details' => 'nullable|array',
+            'details.*.note' => 'nullable|string|max:255',
+            'sales_agent_id' => $this->salesAgentRule(),
         ]);
+        $salesAgentId = $request->filled('sales_agent_id') ? (int) $request->sales_agent_id : null;
 
-        \DB::transaction(function () use ($request) {
+        \DB::transaction(function () use ($request, $salesAgentId) {
             $helpers = new helpers;
             $user = Auth::user();
             // New way: Check user's record_view field (user-level boolean)
@@ -1069,6 +1078,7 @@ class PosController extends BaseController
                     'shipping' => $request->shipping,
                     'GrandTotal' => $request->GrandTotal,
                     'user_id' => Auth::user()->id,
+                    'sales_agent_id' => $salesAgentId,
                 ]);
 
                 // Replace details
@@ -1094,6 +1104,7 @@ class PosController extends BaseController
                         'product_pack_id' => isset($value['product_pack_id']) && $value['product_pack_id'] ? (int) $value['product_pack_id'] : null,
                         'pack_multiplier' => isset($value['pack_multiplier']) && (float) $value['pack_multiplier'] > 0 ? (float) $value['pack_multiplier'] : 1,
                         'pack_name' => $value['pack_name'] ?? null,
+                        'note' => $this->lineNote($value['note'] ?? null),
                     ];
                 }
                 if (! empty($orderDetails)) {
@@ -1113,6 +1124,7 @@ class PosController extends BaseController
                 $order->shipping = $request->shipping;
                 $order->GrandTotal = $request->GrandTotal;
                 $order->user_id = Auth::user()->id;
+                $order->sales_agent_id = $salesAgentId;
                 $order->save();
 
                 $data = $request['details'];
@@ -1136,6 +1148,7 @@ class PosController extends BaseController
                         'product_pack_id' => isset($value['product_pack_id']) && $value['product_pack_id'] ? (int) $value['product_pack_id'] : null,
                         'pack_multiplier' => isset($value['pack_multiplier']) && (float) $value['pack_multiplier'] > 0 ? (float) $value['pack_multiplier'] : 1,
                         'pack_name' => $value['pack_name'] ?? null,
+                        'note' => $this->lineNote($value['note'] ?? null),
                     ];
                 }
                 if (! empty($orderDetails)) {
@@ -1233,6 +1246,11 @@ class PosController extends BaseController
         $sale['discount'] = $draft_sale_data->discount;
         $sale['discount_Method'] = $draft_sale_data->discount_Method ?? '2'; // '1' for percentage, '2' for fixed
         $sale['shipping'] = $draft_sale_data->shipping;
+        // Salesperson of the held sale, only while still selectable (an agent
+        // deactivated since the hold would fail validation at checkout).
+        $sale['sales_agent_id'] = $draft_sale_data->sales_agent_id
+            && \App\Models\SalesAgent::whereKey($draft_sale_data->sales_agent_id)->where('is_active', 1)->exists()
+            ? (int) $draft_sale_data->sales_agent_id : null;
         $GrandTotal = $draft_sale_data->GrandTotal;
 
         // Multi-Pack Selling: preload active packs per (product, variant) so the
@@ -1346,6 +1364,7 @@ class PosController extends BaseController
             $data['is_imei'] = $detail['product']['is_imei'];
             $data['imei_number'] = $detail->imei_number;
             $data['subtotal'] = $detail->total;
+            $data['note'] = $detail->note;
 
             // Multi-Pack Selling: restore the selected pack + available packs
             // for this line's (product, variant) scope.
@@ -1399,6 +1418,7 @@ class PosController extends BaseController
             'accounts' => $accounts,
             'payment_methods' => $payment_methods,
             'sale' => $sale,
+            'sales_agent_id' => $sale['sales_agent_id'],
             'GrandTotal' => $GrandTotal,
             'details' => $details,
             'defaultClient' => $defaultClient,
@@ -1969,6 +1989,178 @@ class PosController extends BaseController
         }
 
         return $code;
+    }
+
+    // ------------- Phase 7: line notes / salesperson -----------\\
+
+    /** Plain text, trimmed, at most 255 characters; empty -> null. */
+    private function lineNote($note): ?string
+    {
+        if ($note === null || is_array($note)) {
+            return null;
+        }
+        $clean = trim(preg_replace('/\s+/u', ' ', strip_tags((string) $note)));
+
+        return $clean === '' ? null : mb_substr($clean, 0, 255);
+    }
+
+    /** Optional salesperson: an existing, active, non-deleted sales agent. */
+    private function salesAgentRule(): array
+    {
+        return ['nullable', 'integer', Rule::exists('sales_agents', 'id')->where(function ($query) {
+            $query->whereNull('deleted_at')->where('is_active', 1);
+        })];
+    }
+
+    // ------------- Phase 7: recent POS sales (reprint / return / exchange) -----------\\
+
+    /**
+     * GET pos/recent-sales?scope=mine|branch&warehouse_id=&q=&limit=
+     *
+     * mine   = the signed-in cashier's POS sales of today / the open shift
+     *          (since the shift opened, if that was before today).
+     * branch = every POS sale of the warehouse today; needs record_view
+     *          (hasRecordView) and access to that warehouse.
+     * q      = Ref, customer name or phone. A scanned receipt QR (the signed
+     *          public invoice URL /invoice/{id}/{signature}) resolves to that
+     *          sale. With q the date window is dropped (a receipt brought back
+     *          for a return is often older); the scope's user/warehouse rules stay.
+     */
+    public function recentSales(Request $request)
+    {
+        $user = $request->user('api');
+        $this->authorizeForUser($user, 'Sales_pos', Sale::class);
+        $request->validate([
+            'scope' => 'nullable|in:mine,branch',
+            'warehouse_id' => 'nullable|integer',
+            'q' => 'nullable|string|max:500',
+            'limit' => 'nullable|integer|min:1',
+        ]);
+
+        $scope = $request->input('scope', 'mine');
+        $limit = min(100, max(1, (int) $request->input('limit', 30)));
+        $q = trim((string) $request->input('q', ''));
+        $canViewBranch = (bool) $user->hasRecordView();
+        $warehouseIds = $user->is_all_warehouses
+            ? null
+            : UserWarehouse::where('user_id', $user->id)->pluck('warehouse_id')->map(fn ($id) => (int) $id)->all();
+
+        $query = Sale::with('client:id,name,phone', 'warehouse:id,name', 'user:id,username,firstname,lastname')
+            ->whereNull('deleted_at')
+            ->where('is_pos', 1);
+
+        if ($scope === 'branch') {
+            if (! $canViewBranch) {
+                abort(403, app()->getLocale() === 'en'
+                    ? 'You are not allowed to see other cashiers\' sales.'
+                    : 'غير مسموح لك تشوف مبيعات باقي الكاشيرية.');
+            }
+            $request->validate(['warehouse_id' => 'required|integer']);
+            app(SaleGuard::class)->assertWarehouse($user, (int) $request->warehouse_id);
+            $query->where('warehouse_id', (int) $request->warehouse_id);
+        } else {
+            $query->where('user_id', $user->id);
+            if ($warehouseIds !== null) {
+                $query->whereIn('warehouse_id', $warehouseIds);
+            }
+        }
+
+        if ($q !== '') {
+            $saleId = $this->saleIdFromReceiptUrl($q);
+            if ($saleId !== null) {
+                // A receipt URL: exactly that sale, or nothing when the signature is wrong.
+                $query->where('id', $saleId > 0 ? $saleId : 0);
+            } else {
+                if (str_contains($q, '/')) {
+                    // Another URL / path: its last segment is taken as the reference.
+                    $path = parse_url($q, PHP_URL_PATH) ?: $q;
+                    $q = urldecode((string) collect(explode('/', trim($path, '/')))->last());
+                }
+                $like = '%'.addcslashes($q, '%_\\').'%';
+                $query->where(function ($w) use ($like) {
+                    $w->where('Ref', 'like', $like)
+                        ->orWhereHas('client', function ($c) use ($like) {
+                            $c->where('name', 'like', $like)->orWhere('phone', 'like', $like);
+                        });
+                });
+            }
+        } else {
+            $this->applyRecentWindow($query, $scope === 'mine' ? $user : null);
+        }
+
+        $sales = $query->orderBy('id', 'desc')->limit($limit)->get();
+        $returned = \App\Models\SaleReturn::whereIn('sale_id', $sales->pluck('id'))
+            ->whereNull('deleted_at')->pluck('sale_id')->map(fn ($id) => (int) $id)->flip();
+        $decimals = helpers::price_decimals();
+
+        $rows = $sales->map(function ($sale) use ($returned, $decimals) {
+            $cashier = $sale->user;
+
+            return [
+                'id' => (int) $sale->id,
+                'Ref' => $sale->Ref,
+                'date' => $sale->date,
+                'time' => $sale->time,
+                'client_id' => $sale->client_id ? (int) $sale->client_id : null,
+                'client_name' => $sale->client ? $sale->client->name : '',
+                'client_phone' => $sale->client ? $sale->client->phone : null,
+                'GrandTotal' => number_format((float) $sale->GrandTotal, $decimals, '.', ''),
+                'paid_amount' => number_format((float) $sale->paid_amount, $decimals, '.', ''),
+                'due' => number_format(max(0, (float) $sale->GrandTotal - (float) $sale->paid_amount), $decimals, '.', ''),
+                'payment_statut' => $sale->payment_statut,
+                'statut' => $sale->statut,
+                'warehouse_id' => $sale->warehouse_id ? (int) $sale->warehouse_id : null,
+                'warehouse_name' => $sale->warehouse ? $sale->warehouse->name : '',
+                'user_id' => (int) $sale->user_id,
+                'cashier_name' => $cashier ? ($cashier->username ?: trim($cashier->firstname.' '.$cashier->lastname)) : '',
+                'sale_has_return' => $returned->has((int) $sale->id) ? 'yes' : 'no',
+            ];
+        })->values();
+
+        return response()->json([
+            'sales' => $rows,
+            'scope' => $scope,
+            'can_view_branch' => $canViewBranch,
+            'can_return' => \Illuminate\Support\Facades\Gate::forUser($user)->allows('create', \App\Models\SaleReturn::class),
+        ]);
+    }
+
+    /**
+     * Sale id from a scanned receipt QR (signed public invoice URL
+     * .../invoice/{id}/{signature}, see SalesController::Print_Invoice_POS).
+     * null = not such a URL; 0 = such a URL with a wrong signature.
+     */
+    private function saleIdFromReceiptUrl(string $value): ?int
+    {
+        $path = parse_url($value, PHP_URL_PATH);
+        if (! is_string($path) || ! preg_match('~/invoice/(\d+)/([A-Za-z0-9]+)/?$~', $path, $m)) {
+            return null;
+        }
+        $expected = substr(hash_hmac('sha256', $m[1], config('app.key')), 0, 32);
+
+        return hash_equals($expected, $m[2]) ? (int) $m[1] : 0;
+    }
+
+    /** Today; for "mine" also since the cashier's open shift began, if that was earlier. */
+    private function applyRecentWindow($query, ?User $cashier): void
+    {
+        $start = Carbon::today();
+        if ($cashier) {
+            $openedAt = \App\Models\CashRegister::where('user_id', $cashier->id)->where('status', 'open')->min('opened_at');
+            if ($openedAt && Carbon::parse($openedAt)->lt($start)) {
+                $start = Carbon::parse($openedAt);
+            }
+        }
+        $day = $start->toDateString();
+        $time = $start->toTimeString();
+        $query->where(function ($w) use ($day, $time) {
+            $w->where('date', '>', $day)
+                ->orWhere(function ($same) use ($day, $time) {
+                    $same->where('date', $day)->where(function ($t) use ($time) {
+                        $t->whereNull('time')->orWhere('time', '>=', $time);
+                    });
+                });
+        });
     }
 
     // ------------- Phase 4 – W2-A: exchange (استبدال) -----------\\

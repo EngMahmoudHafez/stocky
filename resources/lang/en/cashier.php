@@ -17,4 +17,5 @@ return [
     'immutable' => 'Cashier handover receipts cannot be edited or deleted from general transfers.',
     'linked_payment' => 'This payment belongs to a shift and cannot be edited or deleted directly. Record a return document for cash refunds.',
     'active_account' => 'Use the cashier treasury screen for movements on an open drawer. Close the shift before reassigning or deleting its account.',
+    'movement_duplicate' => 'This request key was already used for a different cash movement. Reload and try again.',
 ];

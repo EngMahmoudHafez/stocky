@@ -110,7 +110,7 @@ const kpiTiles = computed(() => {
     { label: t('Inactive_Customers_Report'), value: n('inactive'), icon: UserDeleteOutlined, color: '#f59e0b', tint: 'rgba(245, 158, 11, 0.14)' },
     { label: t('Never_Purchased'), value: n('never'), icon: StopOutlined, color: '#f43f5e', tint: 'rgba(244, 63, 94, 0.12)' },
     { label: t('Avg_Days_Inactive'), value: n('avg_days'), icon: FieldTimeOutlined, color: '#1677ff', tint: 'rgba(22, 119, 255, 0.12)' },
-    { label: t('Longest_Inactive'), value: `${n('max_days')} ${t('Days')}`, icon: HourglassOutlined, color: '#6d28d9', tint: 'rgba(109, 40, 217, 0.12)' },
+    { label: t('Longest_Inactive'), value: `${n('max_days')} ${t('Days')}`, icon: HourglassOutlined, color: '#214d35', tint: 'rgba(33, 77, 53, 0.12)' },
   ];
 });
 

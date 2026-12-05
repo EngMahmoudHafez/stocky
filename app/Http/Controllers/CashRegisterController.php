@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\CashRegister;
-use App\Models\Role;
 use App\Models\Sale;
 use App\Models\User;
 use App\Models\UserWarehouse;
@@ -24,6 +23,8 @@ class CashRegisterController extends BaseController
             'warehouse_id' => 'required|integer|exists:warehouses,id',
             'account_id' => 'required|integer|exists:accounts,id',
             'opening_balance' => 'required|numeric|min:0|decimal:0,2',
+            // Optional physical count; a gap to the account balance is logged as a drawer movement.
+            'counted_opening' => 'nullable|numeric|min:0|decimal:0,2|max:999999999999.99',
             'notes' => 'nullable|string',
         ]);
 
@@ -50,61 +51,6 @@ class CashRegisterController extends BaseController
         }
 
         return response()->json(['success' => true, 'register' => $register]);
-    }
-
-    public function cashInOut(Request $request)
-    {
-        $this->authorizeForUser($request->user('api'), 'Sales_pos', Sale::class);
-
-        $data = $request->validate([
-            'register_id' => 'required|integer|exists:cash_registers,id',
-            'type' => 'required|in:in,out',
-            'amount' => 'required|numeric|min:0',
-            'notes' => 'nullable|string',
-        ]);
-
-        $register = CashRegister::findOrFail($data['register_id']);
-        app(CashRegisterAccess::class)->authorize($request->user('api'), $register);
-        abort_if($register->account_id !== null, 422, __('cashier.active_account'));
-        if ($register->status !== 'open') {
-            return response()->json(['success' => false, 'message' => 'Register is closed'], 409);
-        }
-
-        if ($data['type'] === 'in') {
-            $register->cash_in = ($register->cash_in ?? 0) + $data['amount'];
-        } else {
-            $register->cash_out = ($register->cash_out ?? 0) + $data['amount'];
-        }
-        if (! empty($data['notes'])) {
-            $register->notes = trim($register->notes."\n".'['.Carbon::now()->toDateTimeString().'] Cash '.$data['type'].': '.number_format($data['amount'], 2));
-        }
-        $register->save();
-
-        return response()->json(['success' => true, 'register' => $register]);
-    }
-
-    public function closeRegister(Request $request, CashRegisterService $registers)
-    {
-        $this->authorizeForUser($request->user('api'), 'Sales_pos', Sale::class);
-
-        $data = $request->validate([
-            'register_id' => 'required|integer|exists:cash_registers,id',
-            'counted_cash' => 'required|numeric|min:0|decimal:0,2',
-            'closing_balance' => 'nullable|numeric',
-            'notes' => 'nullable|string',
-        ]);
-
-        $register = $registers->close($request->user('api'), $data['register_id'], $data);
-
-        return response()->json([
-            'success' => true,
-            'register' => $register,
-            'summary' => [
-                'expected_cash' => round($register->closing_balance - $register->difference, 2),
-                'counted_cash' => $register->closing_balance,
-                'difference' => $register->difference,
-            ],
-        ]);
     }
 
     public function report(Request $request)

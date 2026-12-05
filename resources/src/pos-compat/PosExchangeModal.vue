@@ -8,39 +8,39 @@
   <div class="pos-exchange-modal">
     <b-modal ref="exchangeModal" hide-footer hide-header size="xl" id="pos_exchange_modal" centered scrollable body-class="p-0" @hidden="onHidden">
       <div style="display: flex; flex-direction: column; max-height: 82vh;">
-        <div style="display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid #e6e6ec;">
+        <div style="display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--pos-border);">
           <div style="display: flex; align-items: center; gap: 10px;">
-            <span style="width: 34px; height: 34px; border-radius: 9px; background: #f5f3fd; color: #6f53d9; display: inline-flex; align-items: center; justify-content: center;">
+            <span style="width: 34px; height: 34px; border-radius: 9px; background: var(--pos-primary-soft); color: var(--pos-primary); display: inline-flex; align-items: center; justify-content: center;">
               <lucide-icon name="repeat" />
             </span>
-            <h2 style="margin: 0; font-size: 16px; font-weight: 700; color: #1f1f2c;">
+            <h2 style="margin: 0; font-size: 16px; font-weight: 700; color: var(--pos-text);">
               {{ step === 3 ? $t('Exchange_settle_title') : $t('POS_Exchange') }}
             </h2>
           </div>
-          <button type="button" @click="hide" style="width: 30px; height: 30px; border-radius: 8px; border: 1px solid #e6e6ec; background: #fff; color: #54546a; cursor: pointer;">×</button>
+          <button type="button" @click="hide" style="width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--pos-border); background: var(--pos-surface); color: var(--pos-text-2); cursor: pointer;">×</button>
         </div>
 
         <div style="padding: 16px 20px; overflow-y: auto;">
           <!-- STEP 1: find the original sale -->
           <div v-if="step === 1">
-            <div style="font-size: 12px; color: #8d8da0; margin-bottom: 6px;">{{ $t('Exchange_search_hint') }}</div>
+            <div style="font-size: 12px; color: var(--pos-text-3); margin-bottom: 6px;">{{ $t('Exchange_search_hint') }}</div>
             <div style="display: flex; gap: 8px; margin-bottom: 14px;">
               <input v-model="search" ref="searchInput" type="text" @keyup.enter="searchSales" :placeholder="$t('Sale_Ref')"
-                style="flex: 1; height: 40px; padding: 0 12px; border: 1px solid #e6e6ec; border-radius: 8px; font-size: 13px; outline: none;" />
+                style="flex: 1; height: 44px; padding: 0 14px; border: 1px solid var(--pos-border); border-radius: 10px; background: var(--pos-surface); font-size: 13px; outline: none;" />
               <button type="button" @click="searchSales" :disabled="busy"
-                style="height: 40px; padding: 0 18px; background: #6f53d9; color: #fff; border: 0; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer;">
+                style="height: 44px; padding: 0 20px; background: var(--pos-primary); color: #fff; border: 0; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer;">
                 {{ busy ? $t('Loading') : $t('Search') }}
               </button>
             </div>
-            <div v-if="searched && !sales.length" style="text-align: center; padding: 24px; color: #8d8da0; font-size: 13px;">{{ $t('No_Sales_Found') }}</div>
-            <div v-else-if="sales.length" style="border: 1px solid #e6e6ec; border-radius: 10px; overflow: hidden;">
+            <div v-if="searched && !sales.length" style="text-align: center; padding: 24px; color: var(--pos-text-3); font-size: 13px;">{{ $t('No_Sales_Found') }}</div>
+            <div v-else-if="sales.length" style="border: 1px solid var(--pos-border); border-radius: 10px; overflow: hidden;">
               <div v-for="s in sales" :key="s.id" class="pos-exchange-sale-row" @click="selectSale(s)"
                 style="display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; border-bottom: 1px solid #f0f0f4; cursor: pointer;">
                 <div>
-                  <div style="font-size: 13px; font-weight: 700; font-family: 'JetBrains Mono', monospace;">{{ s.Ref }}</div>
-                  <div style="font-size: 11px; color: #8d8da0;">{{ s.date }} · {{ s.client_name }} · {{ s.warehouse_name }}</div>
+                  <div style="font-size: 13px; font-weight: 700; font-family: var(--pos-font-num); font-variant-numeric: tabular-nums;">{{ s.Ref }}</div>
+                  <div style="font-size: 11px; color: var(--pos-text-3);">{{ s.date }} · {{ s.client_name }} · {{ s.warehouse_name }}</div>
                 </div>
-                <div style="font-size: 13px; font-weight: 700; font-family: 'JetBrains Mono', monospace;">{{ money(s.GrandTotal) }}</div>
+                <div style="font-size: 13px; font-weight: 700; font-family: var(--pos-font-num); font-variant-numeric: tabular-nums;">{{ money(s.GrandTotal) }}</div>
               </div>
             </div>
           </div>
@@ -48,12 +48,12 @@
           <!-- STEP 2: returned pieces + reason -->
           <div v-else-if="step === 2">
             <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
-              <button type="button" @click="step = 1" style="background: transparent; border: 0; color: #6f53d9; font-weight: 600; cursor: pointer; padding: 0;">← {{ $t('Back') }}</button>
-              <div style="font-size: 13px;">{{ $t('Sale_Ref') }}: <strong style="font-family: 'JetBrains Mono', monospace;">{{ sale.Ref }}</strong> · {{ sale.client_name }}</div>
+              <button type="button" @click="step = 1" style="background: transparent; border: 0; color: var(--pos-primary); font-weight: 600; cursor: pointer; padding: 0;">← {{ $t('Back') }}</button>
+              <div style="font-size: 13px;">{{ $t('Sale_Ref') }}: <strong style="font-family: var(--pos-font-num); font-variant-numeric: tabular-nums;">{{ sale.Ref }}</strong> · {{ sale.client_name }}</div>
             </div>
-            <div style="font-size: 12px; color: #54546a; margin-bottom: 8px;">{{ $t('Exchange_pick_lines') }}</div>
-            <table class="table" style="margin: 0; font-size: 13px; border: 1px solid #e6e6ec;">
-              <thead style="background: #f7f7fb;">
+            <div style="font-size: 12px; color: var(--pos-text-2); margin-bottom: 8px;">{{ $t('Exchange_pick_lines') }}</div>
+            <table class="table" style="margin: 0; font-size: 13px; border: 1px solid var(--pos-border);">
+              <thead style="background: var(--pos-bg);">
                 <tr>
                   <th>{{ $t('ProductName') }}</th>
                   <th style="text-align: center;">{{ $t('Exchange_qty_left') }}</th>
@@ -64,11 +64,11 @@
                 <tr v-for="d in lines" :key="d.id">
                   <td>
                     <div style="font-weight: 600;">{{ d.name }}</div>
-                    <div style="font-size: 11px; color: #8d8da0; font-family: 'JetBrains Mono', monospace;">{{ d.code }}</div>
+                    <div style="font-size: 11px; color: var(--pos-text-3); font-family: var(--pos-font-num); font-variant-numeric: tabular-nums;">{{ d.code }}</div>
                   </td>
                   <td style="text-align: center;">{{ d.sale_quantity }} {{ d.unitSale }}</td>
                   <td style="text-align: center;">
-                    <div style="display: inline-flex; align-items: center; border: 1px solid #e6e6ec; border-radius: 6px; height: 32px;">
+                    <div style="display: inline-flex; align-items: center; border: 1px solid var(--pos-border); border-radius: 6px; height: 32px;">
                       <button type="button" @click="step2Qty(d, -1)" style="width: 28px; height: 30px; background: transparent; border: 0; cursor: pointer;">−</button>
                       <input v-model.number="d.quantity" type="text" @change="step2Qty(d, 0)" style="width: 44px; border: 0; text-align: center; outline: none;" />
                       <button type="button" @click="step2Qty(d, 1)" style="width: 28px; height: 30px; background: transparent; border: 0; cursor: pointer;">+</button>
@@ -80,16 +80,16 @@
             <div style="margin-top: 14px;">
               <div style="font-size: 12px; font-weight: 600; margin-bottom: 4px;">{{ $t('Exchange_reason') }} *</div>
               <input v-model="reason" type="text" maxlength="500" :placeholder="$t('Exchange_reason_placeholder')"
-                style="width: 100%; height: 38px; padding: 0 10px; border: 1px solid #e6e6ec; border-radius: 8px; font-size: 13px; outline: none;" />
+                style="width: 100%; height: 38px; padding: 0 10px; border: 1px solid var(--pos-border); border-radius: 8px; font-size: 13px; outline: none;" />
             </div>
           </div>
 
           <!-- STEP 3: settle a zero / negative difference -->
           <div v-else-if="step === 3">
-            <div style="background: #f7f7fb; border-radius: 10px; padding: 12px 14px; font-size: 13px;">
+            <div style="background: var(--pos-bg); border-radius: 10px; padding: 12px 14px; font-size: 13px;">
               <div style="display: flex; justify-content: space-between;"><span>{{ $t('Exchange_returned_value') }}</span><strong>{{ money(settle.returnTotal) }}</strong></div>
               <div style="display: flex; justify-content: space-between;"><span>{{ $t('Exchange_new_items_value') }}</span><strong>{{ money(settle.saleTotal) }}</strong></div>
-              <div style="display: flex; justify-content: space-between; border-top: 1px solid #e6e6ec; margin-top: 6px; padding-top: 6px; font-size: 15px;">
+              <div style="display: flex; justify-content: space-between; border-top: 1px solid var(--pos-border); margin-top: 6px; padding-top: 6px; font-size: 15px;">
                 <span>{{ settle.difference < 0 ? $t('Exchange_shop_refunds') : $t('Exchange_even') }}</span>
                 <strong>{{ money(Math.abs(settle.difference)) }}</strong>
               </div>
@@ -98,7 +98,7 @@
               <label v-if="canRefundCash" style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
                 <input type="radio" value="cash" v-model="refundMode" />
                 <span>{{ $t('Exchange_refund_cash') }}</span>
-                <select v-if="refundMode === 'cash' && cashMethods.length > 1" v-model="refundMethodId" style="height: 30px; border: 1px solid #e6e6ec; border-radius: 6px;">
+                <select v-if="refundMode === 'cash' && cashMethods.length > 1" v-model="refundMethodId" style="height: 30px; border: 1px solid var(--pos-border); border-radius: 6px;">
                   <option v-for="m in cashMethods" :key="m.id" :value="m.id">{{ m.name }}</option>
                 </select>
               </label>
@@ -110,14 +110,14 @@
           </div>
         </div>
 
-        <div v-if="step >= 2" style="display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid #e6e6ec;">
-          <button type="button" @click="hide" style="height: 42px; padding: 0 18px; background: #fff; border: 1px solid #e6e6ec; border-radius: 9px; font-weight: 600; cursor: pointer;">{{ $t('Cancel') }}</button>
+        <div v-if="step >= 2" style="display: flex; justify-content: flex-end; gap: 10px; padding: 14px 20px; border-top: 1px solid var(--pos-border);">
+          <button type="button" @click="hide" style="height: 48px; padding: 0 20px; background: var(--pos-surface); border: 1px solid var(--pos-border); border-radius: 12px; font-weight: 600; cursor: pointer;">{{ $t('Cancel') }}</button>
           <button v-if="step === 2" type="button" @click="startExchange" :disabled="busy"
-            style="height: 42px; padding: 0 24px; background: #6f53d9; color: #fff; border: 0; border-radius: 9px; font-weight: 600; cursor: pointer;" :style="{ opacity: busy ? 0.6 : 1 }">
+            style="height: 48px; padding: 0 28px; background: var(--pos-primary); color: #fff; border: 0; border-radius: 12px; font-weight: 600; cursor: pointer;" :style="{ opacity: busy ? 0.6 : 1 }">
             {{ busy ? $t('pos.Processing') : $t('Exchange_continue') }}
           </button>
           <button v-else type="button" @click="confirmSettle" :disabled="busy"
-            style="height: 42px; padding: 0 24px; background: #6f53d9; color: #fff; border: 0; border-radius: 9px; font-weight: 600; cursor: pointer;" :style="{ opacity: busy ? 0.6 : 1 }">
+            style="height: 48px; padding: 0 28px; background: var(--pos-primary); color: #fff; border: 0; border-radius: 12px; font-weight: 600; cursor: pointer;" :style="{ opacity: busy ? 0.6 : 1 }">
             {{ busy ? $t('pos.Processing') : $t('Exchange_confirm') }}
           </button>
         </div>
@@ -286,6 +286,6 @@ export default {
 </script>
 
 <style scoped>
-.pos-exchange-sale-row:hover { background: #f5f3fd; }
+.pos-exchange-sale-row:hover { background: var(--pos-primary-soft); }
 .pos-exchange-modal table.table th, .pos-exchange-modal table.table td { vertical-align: middle; padding: 10px 12px; }
 </style>

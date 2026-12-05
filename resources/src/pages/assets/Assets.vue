@@ -34,7 +34,7 @@
           <a-space>
             <a-tooltip :title="$t('Details')">
               <a-button type="text" size="small" @click="$router.push(`/assets/${record.id}`)">
-                <template #icon><EyeOutlined style="color: #6d28d9" /></template>
+                <template #icon><EyeOutlined style="color: #214d35" /></template>
               </a-button>
             </a-tooltip>
             <a-tooltip :title="$t('Edit')">
@@ -99,7 +99,7 @@ onMounted(crud.fetchRows);
 
 <style scoped>
 .link {
-  color: #6d28d9;
+  color: #214d35;
   cursor: pointer;
 }
 </style>

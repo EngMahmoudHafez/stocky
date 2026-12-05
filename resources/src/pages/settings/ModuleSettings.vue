@@ -28,7 +28,7 @@
           <a-col v-for="m in filteredModules" :key="m.module_name" :xs="24" :md="12" :lg="8">
             <a-card size="small" style="height: 100%">
               <div style="display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 12px">
-                <a-avatar shape="square" :size="44" :style="{ background: m.status ? 'rgba(109, 40, 217, 0.12)' : 'rgba(0,0,0,0.06)', color: m.status ? '#6d28d9' : '#999' }">
+                <a-avatar shape="square" :size="44" :style="{ background: m.status ? 'rgba(33, 77, 53, 0.12)' : 'rgba(0,0,0,0.06)', color: m.status ? '#214d35' : '#999' }">
                   <template #icon><AppstoreOutlined /></template>
                 </a-avatar>
                 <a-tag :color="m.status ? 'success' : 'default'">{{ m.status ? $t('Active') : $t('Inactive') }}</a-tag>

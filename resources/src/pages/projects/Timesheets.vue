@@ -303,7 +303,7 @@ onMounted(async () => {
   color: #16a34a;
 }
 .link {
-  color: #6d28d9;
+  color: #214d35;
   cursor: pointer;
 }
 .summary {

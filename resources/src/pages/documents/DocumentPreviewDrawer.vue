@@ -115,7 +115,7 @@
           <a-tab-pane key="versions">
             <template #tab>
               Versions
-              <a-badge :count="versions.length" :number-style="{ backgroundColor: '#6d28d9' }" />
+              <a-badge :count="versions.length" :number-style="{ backgroundColor: '#214d35' }" />
             </template>
 
             <a-upload

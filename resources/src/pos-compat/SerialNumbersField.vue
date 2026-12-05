@@ -1,7 +1,7 @@
 <template>
   <div class="serial-numbers-field">
     <div class="d-flex align-items-center justify-content-between mb-2" style="flex-wrap: wrap; gap: 6px;">
-      <div style="font-size: 13px; font-weight: 600; color: #1e293b;">
+      <div style="font-size: 13px; font-weight: 600; color: var(--pos-text, #1e293b);">
         <lucide-icon name="scan-barcode" style="width:16px;height:16px;vertical-align:-3px;" />
         {{ mode === 'select' ? $t('Select_Serials') : $t('Enter_Serials') }}
       </div>
@@ -76,7 +76,7 @@
       <div v-else-if="available.length === 0" class="text-warning" style="font-size: 12px;">
         {{ $t('No_Serials_Available') }}
       </div>
-      <div v-else class="serial-available-list" style="max-height: 160px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px;">
+      <div v-else class="serial-available-list" style="max-height: 160px; overflow-y: auto; border: 1px solid var(--pos-border, #e2e8f0); border-radius: 8px; padding: 6px;">
         <div v-for="s in available" :key="s.id" class="form-check" style="font-size: 13px;">
           <input
             class="form-check-input"
@@ -98,7 +98,7 @@
         v-for="(serial, idx) in serials"
         :key="serial"
         class="badge badge-pill badge-light"
-        style="border:1px solid #cbd5e1; font-size: 12px; padding: 6px 10px;"
+        style="border:1px solid var(--pos-border-strong, #cbd5e1); font-size: 12px; padding: 6px 10px;"
       >
         {{ serial }}
         <a href="#" class="text-danger ml-1" @click.prevent="removeSerial(idx)" :title="$t('Remove')">&times;</a>

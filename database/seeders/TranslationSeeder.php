@@ -85,6 +85,9 @@ class TranslationSeeder extends Seeder
             '2026_12_08_400001_translate_phase4_review_fixes.php',
             '2026_12_09_000001_translate_hr_options.php',
             '2026_12_10_200001_translate_pos_improvements.php',
+            '2026_12_11_100001_translate_pos_lookup.php',
+            '2026_12_11_200002_translate_pos_shift.php',
+            '2026_12_11_300002_translate_pos_recent_sales.php',
         ] as $wording) {
             $path = database_path('migrations/'.$wording);
             if (is_file($path)) {

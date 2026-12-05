@@ -336,7 +336,7 @@ onMounted(async () => {
   gap: 1px;
   padding: 8px 10px;
   border: 1px solid rgba(128, 128, 128, 0.22);
-  border-inline-start: 3px solid #6d28d9;
+  border-inline-start: 3px solid #214d35;
   border-radius: 9px;
   background: transparent;
   cursor: pointer;
@@ -346,7 +346,7 @@ onMounted(async () => {
   transition: border-color 0.15s ease, transform 0.12s ease;
 }
 .slot:hover {
-  border-color: rgba(109, 40, 217, 0.6);
+  border-color: rgba(33, 77, 53, 0.6);
   transform: translateY(-1px);
 }
 .slot-time {

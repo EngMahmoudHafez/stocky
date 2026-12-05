@@ -310,8 +310,8 @@ onMounted(loadProfile);
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #6d28d9, #9333ea);
-  box-shadow: 0 6px 18px rgba(109, 40, 217, 0.28);
+  background: linear-gradient(135deg, #214d35, #9333ea);
+  box-shadow: 0 6px 18px rgba(33, 77, 53, 0.28);
 }
 .profile-avatar img {
   width: 100%;
