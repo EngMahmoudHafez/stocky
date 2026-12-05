@@ -1,0 +1,585 @@
+/* Header: when the icon row crowds the bar, let the category / brand filters
+   truncate first so the warehouse and customer names stay readable. */
+.pos-scope .pos-shell-header > .pos-wh-trigger,
+.pos-scope .pos-shell-header > .pos-cust-trigger { flex-shrink: 0; max-width: 220px; }
+.pos-scope .pos-shell-header > .pos-cat-trigger { flex-shrink: 4; min-width: 64px; }
+.pos-scope .pos-shell-header > .pos-shell-icon-btn,
+.pos-scope .pos-shell-header > .dropdown { flex-shrink: 0; }
+/* Bootstrap 4.1 (our subset) has no .modal-xl, so the return / exchange
+   modals fell back to 500px and squeezed their item tables. */
+@media (min-width: 992px) {
+  .pos-scope .modal-dialog.modal-xl { max-width: 900px; }
+}
+@media (min-width: 1200px) {
+  .pos-scope .modal-dialog.modal-xl { max-width: 1100px; }
+}
+/* ============================================
+   Mobile tab bar — the "More" dropup menu
+   The .dropdown / .dropdown-menu wrappers are created inside the BDropdown
+   shim's own render function, so they carry ITS scope id, not this page's —
+   scoped rules can never reach them. Styled here unscoped instead.
+   ============================================ */
+@media (max-width: 768px) {
+  .pos-codecanyon .pos-shell-mobile-tab-menu {
+    min-width: 180px;
+    padding: 6px !important;
+    margin-bottom: 10px !important;
+    /* `dropdown-menu-right` pins it to right:0 of the 78px-wide tab, which is
+       flush with the screen edge — nudge it inward. */
+    right: 8px !important;
+    left: auto !important;
+    background: var(--pos-surface);
+    border: 1px solid var(--pos-border);
+    border-radius: 12px;
+    box-shadow: 0 -8px 28px rgba(20, 20, 40, 0.16);
+  }
+  .pos-codecanyon .pos-shell-mobile-tab-menu .dropdown-item {
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    color: var(--pos-text);
+    /* The menu items are <a>/<button>/<router-link> — normalize the buttons
+       so they match the links rather than inheriting Bootstrap's button box. */
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    font-family: inherit;
+    cursor: pointer;
+  }
+  .pos-codecanyon .pos-shell-mobile-tab-menu .dropdown-item:active,
+  .pos-codecanyon .pos-shell-mobile-tab-menu .dropdown-item:hover {
+    background: var(--pos-surface-2);
+    color: var(--pos-primary);
+  }
+}
+
+/* ============================================
+   POS Receipt — QR codes row (ZATCA + Invoice URL)
+   `flex-wrap: nowrap` forces the two blocks to stay inline even inside
+   the narrow size="sm" modal; QRs are 100px so 2 × 100 + 10 gap = 210px
+   comfortably fits a ~280px content column.
+   ============================================ */
+#invoice-POS .receipt-qr-row {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  justify-content: center !important;
+  align-items: flex-start !important;
+  gap: 10px !important;
+  width: 100%;
+}
+#invoice-POS .receipt-qr-block {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 0 0 auto;
+  width: 100px;
+  margin: 0;
+}
+#invoice-POS .receipt-qr-title {
+  font-weight: 700;
+  font-size: 10px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  text-align: center;
+  margin: 0 0 4px;
+  line-height: 1.2;
+  display: block;
+  width: 100%;
+}
+/* The QR mount: same layout box for both ZATCA and Invoice so they align identically. */
+#invoice-POS .receipt-qr-canvas {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100px;
+  height: 100px;
+  margin: 0 auto;
+}
+/* qrcode.js' CDN build emits a <canvas> + an <img>; the local minimal
+   vendor build only emits a <canvas>. Our render code (ensureQrImg) makes
+   sure an <img> always exists by converting canvas → toDataURL when
+   needed, then we show only the <img>. The <img>'s data URL survives
+   `innerHTML` cloning into the print popup (canvas pixel data does not). */
+#invoice-POS .receipt-qr-canvas img {
+  display: block !important;
+  margin: 0 auto !important;
+  width: 100px !important;
+  height: 100px !important;
+  max-width: 100px !important;
+}
+#invoice-POS .receipt-qr-canvas canvas,
+#invoice-POS .receipt-qr-canvas table {
+  display: none !important;
+}
+
+/* The html / body / #app / .pos-codecanyon chain pinned to 100vh +
+   overflow:hidden — desktop / tablet-landscape only. On phones (≤768px)
+   the POS layout (header + products + cart + tab bar) is taller than
+   100vh and needs the page itself to scroll; freezing the chain here
+   broke scroll after entering fullscreen via the in-app button.
+
+   Every selector below is qualified with `html.pos-active` so these
+   POS-only fullscreen overrides do not fire on dashboard / settings /
+   any other route — otherwise the topnav fullscreen button there would
+   hide the topnav+sidebar and zero the main-content-wrap padding,
+   shifting the footer. The class is added in mounted() above and
+   removed in beforeDestroy(). */
+@media (min-width: 769px) {
+  html.pos-active:fullscreen,
+  html.pos-active:-webkit-full-screen,
+  html.pos-active:-moz-full-screen,
+  html.pos-active:-ms-fullscreen {
+    width: 100% !important;
+    height: 100% !important;
+    overflow: hidden !important;
+  }
+  html.pos-active:fullscreen body,
+  html.pos-active:-webkit-full-screen body,
+  html.pos-active:-moz-full-screen body,
+  html.pos-active:-ms-fullscreen body {
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+  html.pos-active:fullscreen #app,
+  html.pos-active:fullscreen .main-content-wrap,
+  html.pos-active:fullscreen .app-admin-wrap-layout-1,
+  html.pos-active:fullscreen .app-admin-wrap,
+  html.pos-active:fullscreen .main-content {
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 100% !important;
+    max-height: 100vh !important;
+    overflow: hidden !important;
+  }
+  /* Pin the POS root to 100vh (NOT 100% of main-content-wrap) — <main>
+     has no explicit height in the global layout, so 100% would resolve
+     to 0 and leave the pay bar / products scroll without a viewport
+     anchor. 100vh forces the POS shell to own the entire screen so the
+     freed space (after the topnav/sidebar/app-footer hide below) goes
+     to .pos-shell-products-scroll, not to a gap below Pay Now. */
+  html.pos-active:fullscreen .pos-codecanyon {
+    width: 100% !important;
+    height: 100vh !important;
+    min-height: 100vh !important;
+    max-height: 100vh !important;
+    overflow: hidden !important;
+  }
+}
+
+/* Background color for the fullscreen viewport applies on all sizes —
+   without it the browser default :fullscreen { background: black }
+   shows through (especially around the rounded layout edges). */
+html.pos-active:fullscreen,
+html.pos-active:-webkit-full-screen,
+html.pos-active:-moz-full-screen,
+html.pos-active:-ms-fullscreen {
+  background: var(--pos-bg) !important;
+}
+html.pos-active:fullscreen body,
+html.pos-active:-webkit-full-screen body,
+html.pos-active:-moz-full-screen body,
+html.pos-active:-ms-fullscreen body {
+  margin: 0 !important;
+  padding: 0 !important;
+  background: var(--pos-bg) !important;
+}
+
+/* In fullscreen, also hide the global app sidebar / topnav / footer
+   so the POS owns the screen. Hiding .footer_wrap (and the flex-grow-1
+   spacer the layout puts between router-view and the footer) is what
+   keeps the area below Pay Now from showing the global copyright bar
+   and pushing layout — the freed space then goes to
+   .pos-shell-products-scroll inside the POS shell. */
+html.pos-active:fullscreen .side-content-wrap,
+html.pos-active:fullscreen .main-header,
+html.pos-active:fullscreen .layout-sidebar-large .main-header,
+html.pos-active:fullscreen .layout-sidebar-large .side-content-wrap,
+html.pos-active:fullscreen .main-content-wrap > .footer_wrap,
+html.pos-active:fullscreen .main-content-wrap > .flex-grow-1 {
+  display: none !important;
+}
+html.pos-active:fullscreen .main-content-wrap,
+html.pos-active:fullscreen .layout-sidebar-large .main-content-wrap {
+  margin: 0 !important;
+  padding: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+/* ============================================
+   Today Sales modal — wrapper overrides
+   (Bootstrap-vue teleports the modal to body, outside the scoped
+   style scope. Wrapper-level styling lives here unscoped.)
+   ============================================ */
+/* Bootstrap's own `.modal-open .modal { overflow-y: auto }` is compiled
+   nested under `.pos-scope`, so it can never match (`modal-open` sits on
+   <body>, an ANCESTOR of .pos-scope) and only `.pos-scope .modal
+   { overflow: hidden }` survives — a modal taller than the viewport gets
+   clipped with no way to scroll. Restore scrolling here. */
+.pos-scope .modal.ts-modal-modern,
+.modal.ts-modal-modern {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.ts-modal-modern .modal-dialog {
+  max-width: 640px;
+}
+.ts-modal-modern .modal-content {
+  border: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  /* Keep the dialog inside the viewport (BS4 margin is 1.75rem top+bottom
+     at ≥576px) and let the body scroll inside it instead of the content
+     spilling past the screen edge. */
+  max-height: calc(100vh - 3.5rem);
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 24px 60px -20px rgba(var(--pos-ink-rgb), 0.35),
+              0 8px 24px -8px rgba(var(--pos-ink-rgb), 0.18);
+}
+.ts-modal-modern .modal-body,
+.ts-modal-modern .ts-modal-body-wrap {
+  padding: 0 !important;
+  background: var(--pos-bg);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+@media (max-width: 575.98px) {
+  /* BS4 drops .modal-dialog margin to 0.5rem below the sm breakpoint. */
+  .ts-modal-modern .modal-content {
+    max-height: calc(100vh - 1rem);
+  }
+}
+
+/* ============================================
+   POS Settings modal — wrapper overrides
+   ============================================ */
+/* Same `.pos-scope .modal { overflow: hidden }` trap as the Today Sales
+   modal above — the selector needs two classes to outrank it. */
+.pos-scope .modal.ps-modal-modern,
+.modal.ps-modal-modern {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.ps-modal-modern .modal-dialog {
+  max-width: 720px;
+}
+.ps-modal-modern .modal-content {
+  border: 0;
+  border-radius: 18px;
+  overflow: hidden;
+  max-height: calc(100vh - 3.5rem);
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 24px 60px -20px rgba(var(--pos-ink-rgb), 0.35),
+              0 8px 24px -8px rgba(var(--pos-ink-rgb), 0.18);
+}
+.ps-modal-modern .modal-body,
+.ps-modal-modern .ps-modal-body-wrap {
+  padding: 0 !important;
+  background: var(--pos-surface);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+@media (max-width: 575.98px) {
+  .ps-modal-modern .modal-content {
+    max-height: calc(100vh - 1rem);
+  }
+}
+
+/* ============================================
+   Clear-cart confirmation modal — opened by ESC
+   shortcut. Bootstrap-vue teleports the modal
+   outside the scoped style scope so the wrapper
+   styling lives here unscoped.
+   ============================================ */
+.pos-confirm-clear-modal .modal-dialog {
+  max-width: 420px;
+}
+.pos-confirm-clear-modal .modal-content {
+  border: 0;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px -20px rgba(var(--pos-ink-rgb), 0.35),
+              0 8px 24px -8px rgba(var(--pos-ink-rgb), 0.18);
+}
+.pos-confirm-clear-body {
+  padding: 24px !important;
+  background: var(--pos-surface);
+}
+.pos-confirm-clear {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.pos-confirm-clear-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--pos-danger-soft);
+  color: var(--pos-danger);
+  display: grid;
+  place-items: center;
+  margin-bottom: 16px;
+}
+.pos-confirm-clear-icon i,
+.pos-confirm-clear-icon svg {
+  width: 28px;
+  height: 28px;
+}
+.pos-confirm-clear-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--pos-text);
+  margin: 0 0 6px;
+  line-height: 1.35;
+}
+.pos-confirm-clear-msg {
+  font-size: 13px;
+  color: var(--pos-text-2);
+  margin: 0 0 20px;
+  line-height: 1.5;
+}
+.pos-confirm-clear-actions {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+}
+.pos-confirm-btn {
+  flex: 1;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 120ms ease;
+  font-family: inherit;
+}
+.pos-confirm-btn i,
+.pos-confirm-btn svg {
+  width: 15px;
+  height: 15px;
+}
+.pos-confirm-btn-secondary {
+  background: var(--pos-surface);
+  color: var(--pos-text);
+  border: 1px solid var(--pos-border);
+}
+.pos-confirm-btn-secondary:hover {
+  background: var(--pos-primary-soft);
+  color: var(--pos-primary);
+  border-color: var(--pos-primary);
+}
+.pos-confirm-btn-danger {
+  background: var(--pos-danger);
+  color: #ffffff;
+  border: 1px solid var(--pos-danger);
+}
+.pos-confirm-btn-danger:hover {
+  background: #b83838;
+  border-color: #b83838;
+}
+
+/* ============================================
+   ELERAKY BRAND — Bootstrap shim + modal chrome (phase 7)
+   Unscoped because the BModal / BDropdown shims render their own wrappers
+   (.modal-content, .dropdown-menu …) outside this page's scope id. Every
+   selector is prefixed with .pos-scope (doubled where it must beat the
+   vendored Bootstrap compiled under `.pos-scope`) so nothing leaks into the
+   admin. Colours read the --pos-* tokens bound on .pos-scope.
+   ============================================ */
+.pos-scope.pos-scope .btn-primary {
+  background-color: var(--pos-primary);
+  border-color: var(--pos-primary);
+  color: var(--pos-on-primary);
+}
+.pos-scope.pos-scope .btn-primary:hover,
+.pos-scope.pos-scope .btn-primary:focus,
+.pos-scope.pos-scope .btn-primary:not(:disabled):not(.disabled):active,
+.pos-scope.pos-scope .btn-primary:not(:disabled):not(.disabled).active {
+  background-color: var(--pos-primary-strong);
+  border-color: var(--pos-primary-strong);
+  color: var(--pos-on-primary);
+  box-shadow: none;
+}
+.pos-scope.pos-scope .btn-outline-primary {
+  color: var(--pos-primary-text);
+  border-color: var(--pos-primary-border);
+}
+.pos-scope.pos-scope .btn-outline-primary:hover,
+.pos-scope.pos-scope .btn-outline-primary:not(:disabled):not(.disabled):active {
+  background-color: var(--pos-primary);
+  border-color: var(--pos-primary);
+  color: var(--pos-on-primary);
+}
+.pos-scope.pos-scope .btn { border-radius: var(--pos-radius-sm); font-weight: 600; }
+.pos-scope.pos-scope .text-primary { color: var(--pos-primary-text) !important; }
+.pos-scope.pos-scope .bg-primary,
+.pos-scope.pos-scope .badge-primary { background-color: var(--pos-primary) !important; color: var(--pos-on-primary); }
+.pos-scope.pos-scope .page-link { color: var(--pos-primary-text); border-color: var(--pos-border); background-color: var(--pos-surface); }
+.pos-scope.pos-scope .page-item.active .page-link {
+  background-color: var(--pos-primary);
+  border-color: var(--pos-primary);
+  color: var(--pos-on-primary);
+}
+.pos-scope.pos-scope .custom-control-input:checked ~ .custom-control-label::before {
+  background-color: var(--pos-primary);
+  border-color: var(--pos-primary);
+}
+.pos-scope.pos-scope .custom-control-input:focus ~ .custom-control-label::before {
+  box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.18);
+}
+.pos-scope.pos-scope .form-control:focus,
+.pos-scope.pos-scope .custom-select:focus {
+  border-color: var(--pos-primary);
+  box-shadow: 0 0 0 3px rgba(var(--pos-primary-rgb), 0.15);
+}
+.pos-scope.pos-scope .form-control,
+.pos-scope.pos-scope .custom-select {
+  border-radius: var(--pos-radius-sm);
+  border-color: var(--pos-border);
+}
+.pos-scope.pos-scope .form-control.is-invalid,
+.pos-scope.pos-scope .custom-select.is-invalid,
+.pos-scope.pos-scope .was-validated .form-control:invalid {
+  border-color: var(--pos-danger);
+}
+.pos-scope.pos-scope .form-control.is-invalid:focus {
+  box-shadow: 0 0 0 3px rgba(192, 57, 43, 0.18);
+}
+.pos-scope.pos-scope .form-control.is-valid,
+.pos-scope.pos-scope .was-validated .form-control:valid {
+  border-color: var(--pos-success);
+}
+
+/* Modal chrome (all in-place b-modals: drafts, calculator, customer, settings …) */
+.pos-scope .modal-backdrop.show { background-color: #17171a; opacity: 0.45; }
+.pos-scope .modal-content {
+  border: 0;
+  border-radius: var(--pos-radius-lg);
+  box-shadow: var(--pos-shadow-lg);
+  background-color: var(--pos-surface);
+  color: var(--pos-text);
+}
+.pos-scope .modal-header {
+  align-items: center;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--pos-border-soft);
+}
+.pos-scope .modal-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--pos-text);
+}
+.pos-scope .modal-header .close {
+  width: 34px;
+  height: 34px;
+  margin: -4px;
+  padding: 0;
+  border-radius: var(--pos-radius-sm);
+  font-size: 24px;
+  line-height: 1;
+  color: var(--pos-text-3);
+  text-shadow: none;
+  opacity: 1;
+  transition: background 120ms ease, color 120ms ease;
+}
+.pos-scope .modal-header .close:hover { background: var(--pos-surface-2); color: var(--pos-text); }
+.pos-scope .modal-body { padding: 20px; }
+.pos-scope .modal-footer { padding: 12px 20px; border-top: 1px solid var(--pos-border-soft); }
+
+/* Tables inside POS modals (drafts list, today's sales …) */
+.pos-scope .modal .table { color: var(--pos-text); margin-bottom: 0; }
+.pos-scope .modal .table thead th {
+  border-top: 0;
+  border-bottom: 1px solid var(--pos-border);
+  background: var(--pos-surface-2);
+  color: var(--pos-text-2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pos-scope .modal .table thead th:first-child { border-start-start-radius: var(--pos-radius-sm); border-end-start-radius: var(--pos-radius-sm); }
+.pos-scope .modal .table thead th:last-child { border-start-end-radius: var(--pos-radius-sm); border-end-end-radius: var(--pos-radius-sm); }
+.pos-scope .modal .table td {
+  vertical-align: middle;
+  border-top: 1px solid var(--pos-border-soft);
+  font-variant-numeric: tabular-nums;
+}
+.pos-scope .modal .table tbody tr:hover { background: var(--pos-bg); }
+.pos-scope .pos-drafts-table .text-right { text-align: end !important; }
+.pos-scope .pos-drafts-table .btn-sm {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.pos-scope .pos-drafts-table .mr-2 { margin-right: 0 !important; margin-inline-end: 6px; }
+.pos-scope .pos-drafts-table .btn-outline-success {
+  color: var(--pos-primary-text);
+  border-color: var(--pos-primary-border);
+}
+.pos-scope .pos-drafts-table .btn-outline-success:hover:not(:disabled) {
+  background: var(--pos-primary);
+  border-color: var(--pos-primary);
+  color: var(--pos-on-primary);
+}
+.pos-scope .pos-drafts-table .btn-outline-danger {
+  color: var(--pos-danger);
+  border-color: var(--pos-danger-border);
+}
+.pos-scope .pos-drafts-table .btn-outline-danger:hover {
+  background: var(--pos-danger);
+  border-color: var(--pos-danger);
+  color: #fff;
+}
+
+/* Dropdown menus (language / display / user / "More") */
+.pos-scope .dropdown-menu {
+  border-color: var(--pos-border-soft);
+  border-radius: 12px;
+  background-color: var(--pos-surface);
+  box-shadow: var(--pos-shadow-lg);
+  color: var(--pos-text);
+}
+.pos-scope .dropdown-item { color: var(--pos-text); border-radius: 8px; }
+.pos-scope .dropdown-item:hover,
+.pos-scope .dropdown-item:focus { background-color: var(--pos-primary-soft); color: var(--pos-primary-text); }
+
+/* Dark mode safety net: legacy Bootstrap surfaces are hardcoded light. */
+.pos-scope.pos-dark .form-control,
+.pos-scope.pos-dark .custom-select,
+.pos-scope.pos-dark .input-group-text,
+.pos-scope.pos-dark .vs__dropdown-toggle,
+.pos-scope.pos-dark .vs__dropdown-menu {
+  background-color: var(--pos-surface-2);
+  border-color: var(--pos-border);
+  color: var(--pos-text);
+}
+.pos-scope.pos-dark .vs__selected,
+.pos-scope.pos-dark .vs__search,
+.pos-scope.pos-dark label,
+.pos-scope.pos-dark .col-form-label,
+.pos-scope.pos-dark .text-muted { color: var(--pos-text-2) !important; }
+.pos-scope.pos-dark .table { color: var(--pos-text); }
+.pos-scope.pos-dark .spinner:after { background: var(--pos-surface); }
