@@ -32,6 +32,7 @@ const Categories = lazy('Categories', () => import('../pages/Categories.vue'));
 const SubCategories = lazy('SubCategories', () => import('../pages/SubCategories.vue'));
 const Units = lazy('Units', () => import('../pages/Units.vue'));
 const SizeGuides = lazy('SizeGuides', () => import('../pages/SizeGuides.vue'));
+const ProductAttributes = lazy('ProductAttributes', () => import('../pages/ProductAttributes.vue'));
 const Warehouses = lazy('Warehouses', () => import('../pages/Warehouses.vue'));
 const NotFound = lazy('NotFound', () => import('../pages/NotFound.vue'));
 
@@ -397,6 +398,7 @@ const routes = [
             { path: 'subcategories', name: 'subcategories', component: SubCategories, meta: { title: 'SubCategories', permission: 'subcategory' } },
             { path: 'units', name: 'units', component: Units, meta: { title: 'Units', permission: 'unit' } },
             { path: 'size-guides', name: 'size-guides', component: SizeGuides, meta: { title: 'Size Guides', permission: 'size_guides' } },
+            { path: 'product-attributes', name: 'product-attributes', component: ProductAttributes, meta: { title: 'Product_Attributes', permission: ['products_view', 'products_add', 'products_edit'] } },
             { path: 'warehouses', name: 'warehouses', component: Warehouses, meta: { title: 'Warehouses', permission: 'warehouse' } },
             // Reports
             { path: 'reports/dead-stock', name: 'dead-stock-report', component: DeadStockReport, meta: { title: 'Dead Stock Report', permission: 'Dead_Stock_Report' } },

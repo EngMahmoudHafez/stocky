@@ -51,9 +51,9 @@
           <div v-if="data.layout === 'matrix'" class="vmx-grid-scroll">
             <div class="vmx-grid" :style="{ gridTemplateColumns: `minmax(96px, auto) repeat(${data.sizes.length}, minmax(124px, 1fr))` }">
               <div class="vmx-corner">
-                <span>{{ tf('Pos_matrix_color', 'Colour') }}</span>
+                <span>{{ data.row_label || tf('Pos_matrix_color', 'Colour') }}</span>
                 <span class="vmx-corner-sep">/</span>
-                <span>{{ tf('Pos_matrix_size', 'Size') }}</span>
+                <span>{{ data.col_label || tf('Pos_matrix_size', 'Size') }}</span>
               </div>
               <div v-for="size in data.sizes" :key="'h-' + size" class="vmx-col-head">{{ size }}</div>
 
@@ -153,7 +153,8 @@
 /**
  * Size × colour picker for one product (GET pos/variant-matrix/{id}).
  *
- * Rows = colours, columns = sizes (flat list when the variants can't be split).
+ * Rows / columns = the product's two attributes (colour × size, flavour × volume…);
+ * a flat list for one or three attributes, or when the variants can't be split.
  * Each cell shows the branch stock and takes a quantity; sold-out pieces are
  * disabled unless the POS allows selling without stock. "Add" emits
  * `add` with one entry per picked variant:

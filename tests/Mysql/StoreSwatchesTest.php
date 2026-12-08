@@ -53,19 +53,19 @@ class StoreSwatchesTest extends MysqlTestCase
     {
         $html = $this->page();
 
-        $black = $this->button($html, 'data-color', 'أسود');
+        $black = $this->button($html, 'data-value', 'أسود');
         $this->assertStringContainsString('aria-pressed="true"', $black);
         $this->assertStringContainsString('background-color: #111111', $html);
 
         // Whole colour sold out: still listed, crossed out.
-        $this->assertStringContainsString('is-unavailable', $this->button($html, 'data-color', 'أحمر'));
+        $this->assertStringContainsString('is-unavailable', $this->button($html, 'data-value', 'أحمر'));
 
         // Unknown colour name without an image: a labelled chip.
-        $this->assertStringContainsString('pdp-swatch-chip', $this->button($html, 'data-color', 'موستردة غريبة'));
+        $this->assertStringContainsString('pdp-swatch-chip', $this->button($html, 'data-value', 'موستردة غريبة'));
 
         // Selected colour = black: M can be bought, L is sold out.
-        $m = $this->button($html, 'data-size', 'M');
-        $l = $this->button($html, 'data-size', 'L');
+        $m = $this->button($html, 'data-value', 'M');
+        $l = $this->button($html, 'data-value', 'L');
         $this->assertStringContainsString('aria-disabled="false"', $m);
         $this->assertStringContainsString('aria-pressed="true"', $m);
         $this->assertStringContainsString('is-unavailable', $l);
@@ -84,9 +84,9 @@ class StoreSwatchesTest extends MysqlTestCase
 
         $html = $this->page();
 
-        $this->assertStringContainsString('is-unavailable', $this->button($html, 'data-color', 'أسود'));
+        $this->assertStringContainsString('is-unavailable', $this->button($html, 'data-value', 'أسود'));
         // Nothing buyable in black any more → the first buyable colour is selected.
-        $this->assertStringContainsString('aria-pressed="true"', $this->button($html, 'data-color', 'موستردة غريبة'));
+        $this->assertStringContainsString('aria-pressed="true"', $this->button($html, 'data-value', 'موستردة غريبة'));
     }
 
     public function test_store_colour_map_overrides_and_bad_values_are_dropped(): void
@@ -97,7 +97,7 @@ class StoreSwatchesTest extends MysqlTestCase
 
         $this->assertStringContainsString('background-color: #ff0000', $html);
         $this->assertStringNotContainsString('url(x)', $html);
-        $this->assertStringContainsString('pdp-swatch-chip', $this->button($html, 'data-color', 'موستردة غريبة'));
+        $this->assertStringContainsString('pdp-swatch-chip', $this->button($html, 'data-value', 'موستردة غريبة'));
     }
 
     public function test_with_overselling_on_nothing_is_crossed_out(): void

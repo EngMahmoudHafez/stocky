@@ -81,6 +81,7 @@ export const MENU_ITEM_ICONS = {
     "/app/products/Categories": Copy,
     "/app/products/SubCategories": Library,
     "/app/products/Brands": Bookmark,
+    "/app/products/attributes": Layers,
     "/app/products/SizeGuides": Ruler,
     "/app/products/Units": Quote,
     "/app/products/Batches": HeartPulse,
