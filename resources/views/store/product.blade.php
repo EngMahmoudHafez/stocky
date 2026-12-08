@@ -633,7 +633,7 @@
   .pdp-swatch-thumb { width: 100%; height: 100%; border-radius: 9999px; object-fit: cover; }
   .pdp-swatch-chip { min-height: 44px; padding: 0 18px; font-size: .875rem; font-weight: 600; }
   .pdp-size, .pdp-variant { min-width: 52px; min-height: 44px; padding: 0 16px; font-size: .875rem; font-weight: 600; }
-  .pdp-size[hidden] { display: none; }
+  .pdp-opt[hidden] { display: none; }
   .pdp-swatch.is-selected { border-color: rgb(var(--color-fg-primary)); box-shadow: 0 0 0 1px rgb(var(--color-fg-primary)); }
   .pdp-size.is-selected, .pdp-variant.is-selected { background: rgb(var(--color-fg-primary)); border-color: rgb(var(--color-fg-primary)); color: rgb(var(--color-bg-surface)); }
   .pdp-size.is-unavailable, .pdp-variant.is-unavailable { background: rgb(var(--color-bg-muted)); border-style: dashed; color: rgb(var(--color-fg-muted)); text-decoration: line-through; cursor: not-allowed; }

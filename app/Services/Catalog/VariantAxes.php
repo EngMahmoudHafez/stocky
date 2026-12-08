@@ -282,6 +282,23 @@ class VariantAxes
                 $options[(int) $row->product_variant_id][(int) $row->catalog_attribute_id] = $row->value;
             });
 
+        if (! $axes) {
+            // Not linked yet (WooCommerce sync, older seeds): open the form on the
+            // built-in colour / size when every variant has them; saving links them.
+            $variants = DB::table('product_variants')->where('product_id', $productId)->whereNull('deleted_at')
+                ->get(['id', 'color', 'size']);
+            $builtIn = CatalogAttribute::whereIn('code', ['color', 'size'])->pluck('id', 'code');
+            foreach (['color', 'size'] as $field) {
+                if (! isset($builtIn[$field]) || $variants->isEmpty() || ! $variants->every(fn ($v) => filled($v->{$field}))) {
+                    continue;
+                }
+                $axes[] = (int) $builtIn[$field];
+                foreach ($variants as $v) {
+                    $options[(int) $v->id][(int) $builtIn[$field]] = trim((string) $v->{$field});
+                }
+            }
+        }
+
         return ['axes' => $axes, 'options' => $options];
     }
 

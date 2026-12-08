@@ -231,6 +231,23 @@ class CatalogAttributesTest extends MysqlTestCase
         $this->assertSame(1, DB::table('catalog_attribute_values')->where('value', 'كحلي')->count());
     }
 
+    public function test_an_unlinked_colour_size_product_opens_on_the_built_in_attributes(): void
+    {
+        // e.g. synced from WooCommerce after the migration: columns set, no links yet.
+        $item = $this->stockedVariant($this->b['warehouse'], $this->b['unit'], 0);
+        DB::table('products')->where('id', $item['product'])->update(['type' => 'is_variant']);
+        DB::table('product_variants')->where('id', $item['variant'])->update(['color' => 'كحلي', 'size' => 'XL']);
+
+        $axes = app(VariantAxes::class)->forProduct($item['product']);
+
+        $this->assertSame([$this->builtIn('color'), $this->builtIn('size')], $axes['axes']);
+        $this->assertSame([$this->builtIn('color') => 'كحلي', $this->builtIn('size') => 'XL'], $axes['options'][$item['variant']]);
+
+        // A name-only variant product stays name-only.
+        DB::table('product_variants')->where('id', $item['variant'])->update(['color' => null, 'size' => null]);
+        $this->assertSame([], app(VariantAxes::class)->forProduct($item['product'])['axes']);
+    }
+
     public function test_attributes_screen_needs_product_permissions(): void
     {
         $this->signIn($this->userWith(['products_view']));

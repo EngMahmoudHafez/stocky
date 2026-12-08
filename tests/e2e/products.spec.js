@@ -75,3 +75,22 @@ test('custom attribute → variant product → online product page', async ({ pa
     await expect(axis).toHaveCount(1);
     await expect(axis.locator('.pdp-opt')).toHaveText(['64 جيجا', '128 جيجا', '256 جيجا']);
 });
+
+test('an existing colour/size product opens on «اللون» × «المقاس» and saves unchanged', async ({ page }) => {
+    await login(page, MANAGER);
+    // The seeded T-shirt has colour/size columns but no attribute links yet
+    // (like a product synced from WooCommerce).
+    await page.goto('/next/products/1/edit');
+    const axesBox = page.locator('.ant-select').filter({ has: page.locator('.ant-select-selection-item', { hasText: 'اللون' }) });
+    await expect(axesBox.locator('.ant-select-selection-item')).toHaveText(['اللون', 'المقاس']);
+    await expect(page.locator('.ant-table-tbody tr.ant-table-row')).toHaveCount(8);
+
+    await page.getByRole('button', { name: 'تأكيد' }).first().click();
+    await page.waitForURL(/\/next\/products(\?|$)/);
+
+    await page.goto('/online_store/product/1');
+    const axes = page.locator('.pdp-axis');
+    await expect(axes).toHaveCount(2);
+    await expect(axes.nth(1).locator('.pdp-opt')).toHaveText(['S', 'M', 'L', 'XL']);
+    await expect(axes.nth(0).locator('.pdp-opt')).toHaveCount(2);
+});
