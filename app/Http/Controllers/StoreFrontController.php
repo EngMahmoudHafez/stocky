@@ -642,7 +642,8 @@ class StoreFrontController extends Controller
         return view('store.product', [
             's' => $s,
             'product' => $product,
-            'sizeGuide' => $sizeGuide?->status ? $sizeGuide : null,
+            // The size guide belongs to the clothing add-on (System Settings → Features).
+            'sizeGuide' => $sizeGuide?->status && \App\Services\Catalog\ProductAddons::on('clothing') ? $sizeGuide : null,
             'related' => $related,
             'reviewStats' => $reviewStats,
             'inWishlist' => $inWishlist,

@@ -102,12 +102,12 @@
                   <a class="quick-add" @click="openQuickBrand">+ {{ $t('Add') }} {{ $t('Brand') }}</a>
                 </a-form-item>
               </a-col>
-              <a-col v-for="field in ['material', 'season']" :key="field" :xs="24" :md="12">
+              <a-col v-for="field in ['material', 'season']" v-show="addons.clothing || product[field]" :key="field" :xs="24" :md="12">
                 <a-form-item :label="catalogLabel(field, locale)">
                   <a-input v-model:value="product[field]" :maxlength="100" />
                 </a-form-item>
               </a-col>
-              <a-col :xs="24" :md="12">
+              <a-col v-if="addons.clothing || product.size_guide_id" :xs="24" :md="12">
                 <a-form-item :label="$t('Size_Guide')" :extra="labels.guideHelp">
                   <a-select
                     v-model:value="product.size_guide_id" allow-clear show-search option-filter-prop="label"
@@ -219,7 +219,7 @@
                       v-model:value="gridValues[a.id]" mode="tags" :token-separators="[',', '،']"
                       :options="valueOptions(a)" :placeholder="labels.gridValuesPlaceholder"
                     />
-                    <div v-if="a.code === 'size'" class="variant-grid-presets">
+                    <div v-if="a.code === 'size' && addons.clothing" class="variant-grid-presets">
                       <span>{{ $t('Common_Sizes') }}:</span>
                       <a-button
                         v-for="preset in SIZE_PRESETS" :key="preset.join()" size="small" type="link"
@@ -564,8 +564,8 @@
             </a-form-item>
           </a-card>
 
-          <!-- Pharmacy (only when batch/expiry tracking is enabled in the right column) -->
-          <a-card v-if="advanced && product.is_batch_tracked" size="small" :title="'Pharmacy'" style="margin-bottom: 16px">
+          <!-- Pharmacy: shown when the shop is a pharmacy, or the product already has pharmacy details -->
+          <a-card v-if="advanced && (addons.pharmacy || hasPharmacyData)" size="small" :title="$t('Pharmacy_Details')" style="margin-bottom: 16px">
             <a-alert type="info" show-icon :message="$t('Pharmacy_Batch_Expiry_Note')" style="margin-bottom: 16px" />
             <a-row :gutter="16">
               <a-col :xs="24" :md="8">
@@ -663,8 +663,8 @@
             </template>
           </a-card>
 
-          <!-- Warranty / guarantee -->
-          <a-card v-if="advanced" size="small" :title="$t('Warranty_Guarantee_Tracking')">
+          <!-- Warranty / guarantee: electronics shops, or products that already have one -->
+          <a-card v-if="advanced && (addons.electronics || hasWarrantyData)" size="small" :title="$t('Warranty_Guarantee_Tracking')">
             <a-row :gutter="12">
               <a-col :span="12">
                 <a-form-item :label="$t('Warranty_Period')">
@@ -858,6 +858,13 @@ const warehouses = ref([]);
 const locationsByWarehouse = ref({});
 const showGtin = ref(true);
 const showSerialTracking = ref(false);
+// Business-type add-ons (System Settings → Features): visibility only; hidden
+// fields keep their values and are still sent on save.
+const addons = ref({ clothing: true, pharmacy: true, electronics: true, auto_parts: false });
+const hasPharmacyData = computed(() => ['generic_name', 'strength', 'dosage_form', 'pack_size', 'manufacturer', 'drug_schedule']
+  .some(k => String(product.value[k] ?? '').trim()) || !!product.value.prescription_required);
+const hasWarrantyData = computed(() => !!product.value.warranty_period || !!String(product.value.warranty_terms ?? '').trim()
+  || !!product.value.has_guarantee);
 const enableMultiPack = ref(false);
 
 const gallery = ref([]);          // {_uid, url, is_main, sort_order, _file?, id?}
@@ -1606,6 +1613,7 @@ onMounted(async () => {
       indexLocations(data.warehouse_locations);
       showGtin.value = data.show_product_gtin !== false;
       showSerialTracking.value = data.show_serial_tracking === true;
+      if (data.product_addons) addons.value = { ...addons.value, ...data.product_addons };
       enableMultiPack.value = data.enable_multi_pack_selling === true;
 
       product.value = { ...product.value, ...p };
@@ -1669,6 +1677,7 @@ onMounted(async () => {
       indexLocations(data.warehouse_locations);
       showGtin.value = data.show_product_gtin !== false;
       showSerialTracking.value = data.show_serial_tracking === true;
+      if (data.product_addons) addons.value = { ...addons.value, ...data.product_addons };
       enableMultiPack.value = data.enable_multi_pack_selling === true;
       if (units.value.length === 1) product.value.unit_id = units.value[0].id;
       if (enableMultiPack.value) ensureDefaultPack();

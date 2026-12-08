@@ -257,6 +257,11 @@ class SettingsController extends Controller
             'vehicle_fitment_enabled' => $request->has('vehicle_fitment_enabled')
                 ? (($request['vehicle_fitment_enabled'] == '1' || $request['vehicle_fitment_enabled'] == 'true' || $request['vehicle_fitment_enabled'] === 1 || $request['vehicle_fitment_enabled'] === true) ? 1 : 0)
                 : (int) ($setting->vehicle_fitment_enabled ?? 0),
+            // Business-type add-ons (which specialist product fields show)
+            // (query-builder update: no casts, so encode the JSON here)
+            'product_addons' => ($addons = $request->has('product_addons')
+                ? \App\Services\Catalog\ProductAddons::clean($request->input('product_addons'))
+                : $setting->product_addons) === null ? null : json_encode($addons),
             // Accounting V2 auto journal entries; null (never saved) falls back
             // to the accounting_v2.auto_generate_journals config/env value
             'auto_journal_enabled' => $request->has('auto_journal_enabled')
@@ -309,19 +314,23 @@ class SettingsController extends Controller
             $envValues['APP_DEBUG'] = $debug_mode;
         }
 
-        $this->setEnvironmentValue($envValues);
+        // Tests must not rewrite the real .env or cache the test configuration
+        // (bootstrap/cache/config.php would then point the app at the test DB).
+        if (! app()->runningUnitTests()) {
+            $this->setEnvironmentValue($envValues);
 
-        // Clear config cache first to remove old cached values
-        Artisan::call('config:clear');
-        
-        // If APP_DEBUG was changed, also clear route and view cache for immediate effect
-        if ($request->has('debug_mode')) {
-            Artisan::call('route:clear');
-            Artisan::call('view:clear');
+            // Clear config cache first to remove old cached values
+            Artisan::call('config:clear');
+
+            // If APP_DEBUG was changed, also clear route and view cache for immediate effect
+            if ($request->has('debug_mode')) {
+                Artisan::call('route:clear');
+                Artisan::call('view:clear');
+            }
+
+            // Re-cache config with new values
+            Artisan::call('config:cache');
         }
-        
-        // Re-cache config with new values
-        Artisan::call('config:cache');
 
         return response()->json(['success' => true]);
     }
@@ -835,6 +844,7 @@ class SettingsController extends Controller
             // here or the System Settings form loads it as undefined and every
             // save silently turns the module off.
             $item['vehicle_fitment_enabled'] = (bool) ($settings->vehicle_fitment_enabled ?? false);
+            $item['product_addons'] = \App\Services\Catalog\ProductAddons::all($settings);
             // Accounting V2 auto journal entries (null falls back to config/env)
             $item['auto_journal_enabled'] = (bool) ($settings->auto_journal_enabled ?? config('accounting_v2.auto_generate_journals', false));
             $item['date_format'] = $settings->date_format ?? 'YYYY-MM-DD';
@@ -1322,6 +1332,7 @@ class SettingsController extends Controller
             // here or the System Settings form loads it as undefined and every
             // save silently turns the module off.
             $item['vehicle_fitment_enabled'] = (bool) ($settings->vehicle_fitment_enabled ?? false);
+            $item['product_addons'] = \App\Services\Catalog\ProductAddons::all($settings);
             // Accounting V2 auto journal entries (null falls back to config/env)
             $item['auto_journal_enabled'] = (bool) ($settings->auto_journal_enabled ?? config('accounting_v2.auto_generate_journals', false));
             $item['date_format'] = $settings->date_format ?? 'YYYY-MM-DD';

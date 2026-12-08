@@ -34,4 +34,11 @@ return [
     'Pos_matrix_empty' => 'مفيش متغيرات للصنف ده',
     'Pos_matrix_load_failed' => 'معرفناش نحمّل المتغيرات',
     'Pos_matrix_variant' => 'المتغير',
+    'Business_Type' => 'نوع النشاط',
+    'Business_Type_Help' => 'اختار نوع المحل عشان شاشة الصنف تعرض الحقول اللي بتحتاجها بس. ده بيخفي ويظهر الحقول بس، ومفيش أي بيانات بتتمسح.',
+    'Business_Type_Clothing' => 'ملابس وأحذية (دليل المقاسات، الخامة، الموسم)',
+    'Business_Type_Pharmacy' => 'صيدلية (الاسم العلمي، التركيز، الروشتة)',
+    'Business_Type_Electronics' => 'إلكترونيات وأجهزة (الضمان)',
+    'Business_Type_Auto_Parts' => 'قطع غيار سيارات (توافق السيارات)',
+    'Pharmacy_Details' => 'بيانات الصيدلية',
 ];

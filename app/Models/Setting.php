@@ -29,7 +29,7 @@ class Setting extends Model
         'offline_sync_enabled', 'enable_3_decimal_pricing',
         'enable_kitchen_display', 'show_product_gtin', 'show_serial_tracking',
         'enable_multi_pack_selling', 'allow_overselling', 'sidebar_menu_order',
-        'vehicle_fitment_enabled', 'module_flags', 'barcode_label_settings', 'export_settings',
+        'vehicle_fitment_enabled', 'product_addons', 'module_flags', 'barcode_label_settings', 'export_settings',
         'auto_journal_enabled', 'product_image_resize', 'product_image_max_size',
     ];
 
@@ -63,6 +63,7 @@ class Setting extends Model
         'enable_multi_pack_selling' => 'boolean',
         'allow_overselling' => 'boolean',
         'vehicle_fitment_enabled' => 'boolean',
+        'product_addons' => 'array',
         'product_image_resize' => 'boolean',
         'product_image_max_size' => 'integer',
         'google_calendar_client_secret' => 'encrypted',

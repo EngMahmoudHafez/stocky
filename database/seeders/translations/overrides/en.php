@@ -32,4 +32,11 @@ return [
     'VariantDuplicate' => 'This variant already exists.',
     'Pos_matrix_title' => 'Pick a variant',
     'Pos_matrix_load_failed' => 'Could not load the variants',
+    'Business_Type' => 'Business type',
+    'Business_Type_Help' => 'Pick what the shop sells so the product screen shows only the fields it needs. This only shows or hides fields; no data is deleted.',
+    'Business_Type_Clothing' => 'Clothing & shoes (size guide, material, season)',
+    'Business_Type_Pharmacy' => 'Pharmacy (generic name, strength, prescription)',
+    'Business_Type_Electronics' => 'Electronics & devices (warranty)',
+    'Business_Type_Auto_Parts' => 'Auto parts (vehicle fitment)',
+    'Pharmacy_Details' => 'Pharmacy details',
 ];
