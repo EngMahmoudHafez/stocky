@@ -30,6 +30,10 @@
           </a-space>
         </template>
         <template v-else-if="column.key === 'size_guide'">{{ record.size_guide?.name || '—' }}</template>
+        <template v-else-if="column.key === 'template'">
+          <span v-if="templateSummary(record)">{{ templateSummary(record) }}</span>
+          <span v-else class="text-muted">—</span>
+        </template>
       </template>
     </DataTable>
 
@@ -51,6 +55,21 @@
         <a-form-item :label="guideLabel">
           <a-select v-model:value="form.size_guide_id" :options="sizeGuides" allow-clear show-search option-filter-prop="label" />
         </a-form-item>
+        <template v-if="attributes.length">
+          <a-form-item :label="labels.axes" :extra="labels.axesHelp">
+            <a-select
+              v-model:value="form.axes" mode="multiple" show-search option-filter-prop="label"
+              :options="attributeOptions(form.specs, form.axes)" :placeholder="labels.none"
+            />
+          </a-form-item>
+          <a-form-item :label="labels.specs" :extra="labels.specsHelp">
+            <a-select
+              v-model:value="form.specs" mode="multiple" show-search option-filter-prop="label"
+              :options="attributeOptions(form.axes)" :placeholder="labels.none"
+            />
+          </a-form-item>
+          <router-link to="/product-attributes" class="manage-link">{{ labels.manage }}</router-link>
+        </template>
         <a-form-item :label="$t('Icon')" name="icon">
           <a-select v-model:value="form.icon" show-search allow-clear :options="iconOptions" :filter-option="filterIcon">
             <template #option="{ value, label }">
@@ -84,9 +103,39 @@ const crud = useCrudTable('categories', { rowsKey: 'categories' });
 const guideLabel = computed(() => locale.value === 'ar' ? 'دليل المقاسات الافتراضي' : 'Default size guide');
 const sizeGuides = computed(() => (crud.payload.value?.size_guides || []).map(guide => ({ value: guide.id, label: guide.name })));
 
+
+/* Category template: attributes a new product here varies by, and its specs. */
+const MAX_AXES = 3;
+const labels = computed(() => locale.value === 'ar' ? {
+  template: 'قالب المنتج', axes: 'خصائص المتغيرات', specs: 'المواصفات', none: 'من غير',
+  axesHelp: 'المنتج الجديد في التصنيف ده بيتعمل على الخصائص دي، زي اللون والمقاس. لحد ٣.',
+  specsHelp: 'مواصفات بتتضاف فاضية للمنتج الجديد عشان تملاها، زي الخامة أو بلد المنشأ. تعديل القالب مبيغيرش المنتجات الموجودة.',
+  manage: 'إدارة الخصائص',
+} : {
+  template: 'Product template', axes: 'Variant attributes', specs: 'Specs', none: 'None',
+  axesHelp: 'New products in this category vary by these, like colour and size. Up to 3.',
+  specsHelp: 'Added empty to new products for you to fill in, like material or country of origin. Changing the template does not change existing products.',
+  manage: 'Manage attributes',
+});
+const attributes = computed(() => crud.payload.value?.catalog_attributes || []);
+const attributeName = a => (locale.value === 'en' && a.name_en) || a.name;
+function attributeOptions(exclude = [], current = null) {
+  const taken = new Set(exclude);
+  return attributes.value.filter(a => !taken.has(a.id)).map(a => ({
+    value: a.id, label: attributeName(a),
+    disabled: current !== null && current.length >= MAX_AXES && !current.includes(a.id),
+  }));
+}
+function templateSummary(record) {
+  const byId = new Map(attributes.value.map(a => [a.id, attributeName(a)]));
+  const names = ids => (ids || []).map(id => byId.get(id)).filter(Boolean).join(locale.value === 'ar' ? '، ' : ', ');
+  return [names(record.template?.axes), names(record.template?.specs)].filter(Boolean).join(' · ');
+}
+
 const columns = computed(() => [
   { title: t('Codecategorie'), dataIndex: 'code', key: 'code', sorter: true },
   { title: t('Namecategorie'), dataIndex: 'name', key: 'name', sorter: true },
+  ...(attributes.value.length ? [{ title: labels.value.template, key: 'template' }] : []),
   { title: guideLabel.value, key: 'size_guide' },
   { title: t('Icon'), key: 'icon', width: 90 },
   { title: t('Action'), key: 'actions', width: 110, align: 'center' },
@@ -109,7 +158,8 @@ const editMode = ref(false);
 const submitting = ref(false);
 const loadingId = ref(null);
 const formRef = ref();
-const form = ref({ id: null, name: '', code: '', icon: '', size_guide_id: undefined });
+const emptyForm = () => ({ id: null, name: '', code: '', icon: '', size_guide_id: undefined, axes: [], specs: [] });
+const form = ref(emptyForm());
 
 const rules = computed(() => ({
   name: [{ required: true, message: t('Field_is_required') }],
@@ -118,7 +168,7 @@ const rules = computed(() => ({
 
 function openCreate() {
   editMode.value = false;
-  form.value = { id: null, name: '', code: '', icon: '', size_guide_id: undefined };
+  form.value = emptyForm();
   modalOpen.value = true;
 }
 
@@ -133,6 +183,8 @@ async function openEdit(record) {
       code: data.code || '',
       icon: data.icon || '',
       size_guide_id: data.size_guide_id ?? undefined,
+      axes: data.template?.axes || [],
+      specs: data.template?.specs || [],
     };
     editMode.value = true;
     modalOpen.value = true;
@@ -155,6 +207,7 @@ async function submit() {
     code: form.value.code,
     icon: form.value.icon || '',
     size_guide_id: form.value.size_guide_id ?? null,
+    ...(attributes.value.length ? { axes: form.value.axes, specs: form.value.specs } : {}),
   };
   try {
     if (editMode.value) {
@@ -175,3 +228,7 @@ async function submit() {
 
 onMounted(crud.fetchRows);
 </script>
+
+<style scoped>
+.manage-link { display: inline-block; margin: -16px 0 16px; font-size: 12px; }
+</style>

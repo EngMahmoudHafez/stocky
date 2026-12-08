@@ -908,8 +908,10 @@ const axisOptions = computed(() => catalogAttributes.value.map(a => ({
 // Specs: rows of {attribute_id, value}. An attribute is either a variant axis or a spec.
 const specs = ref([]);
 let specSeq = 0;
-function addSpec(attributeId = null, value = '') {
-  specs.value.push({ key: ++specSeq, attribute_id: attributeId, value });
+// `auto` rows were filled in for the user (clothing defaults, category
+// template); while still empty, picking another category may replace them.
+function addSpec(attributeId = null, value = '', auto = false) {
+  specs.value.push({ key: ++specSeq, attribute_id: attributeId, value, auto });
 }
 function specAttrOptions(row) {
   const taken = new Set([
@@ -927,8 +929,40 @@ function defaultSpecs() {
   if (specs.value.length || !addons.value.clothing) return;
   for (const code of ['material', 'season']) {
     const attr = catalogAttributes.value.find(a => a.code === code);
-    if (attr) addSpec(attr.id);
+    if (attr) addSpec(attr.id, '', true);
   }
+}
+
+/**
+ * The first category's template («قالب المنتج»): fills in its variant
+ * attributes when none are chosen yet, and adds its specs as empty rows.
+ * Never replaces what the user chose; only what an earlier template filled.
+ */
+let templateCategory = null;
+let templateAxes = null;
+function applyCategoryTemplate() {
+  const first = product.value.assigned_category_ids?.[0];
+  if (first === undefined || String(first) === String(templateCategory)) return;
+  templateCategory = first;
+  const template = categories.value.find(c => String(c.id) === String(first))?.template;
+  if (!template) return;
+  const known = id => attrById.value.has(id);
+
+  const filledByTemplate = templateAxes !== null && JSON.stringify(axes.value) === templateAxes;
+  if ((!axes.value.length || filledByTemplate) && !variants.value.length) {
+    const next = template.axes.filter(id => known(id) && !specs.value.some(r => r.attribute_id === id && String(r.value ?? '').trim()));
+    if (next.length || filledByTemplate) {
+      axes.value = next.slice(0, MAX_AXES);
+      templateAxes = JSON.stringify(axes.value);
+    }
+  }
+
+  const wanted = template.specs.filter(id => known(id) && !axes.value.includes(id));
+  specs.value = specs.value.filter(r => !(r.auto && !String(r.value ?? '').trim() && !wanted.includes(r.attribute_id))
+    && !(axes.value.includes(r.attribute_id) && !String(r.value ?? '').trim()));
+  wanted.forEach(id => {
+    if (!specs.value.some(r => r.attribute_id === id)) addSpec(id, '', true);
+  });
 }
 const MAX_AXES = 3;
 const materiels = ref([]);
@@ -1078,6 +1112,7 @@ function onTypeChange(type) {
   if (type === 'is_variant' && enableMultiPack.value) variants.value.forEach(ensureVariantDefaultPack);
 }
 function onCategoriesChange() {
+  applyCategoryTemplate();
   // drop subcategories whose parent category is no longer selected (legacy prune)
   const picked = new Set((product.value.assigned_category_ids || []).map(String));
   product.value.assigned_subcategory_ids = (product.value.assigned_subcategory_ids || [])
@@ -1682,6 +1717,8 @@ onMounted(async () => {
       if (!Array.isArray(product.value.assigned_subcategory_ids) || !product.value.assigned_subcategory_ids.length) {
         product.value.assigned_subcategory_ids = p.sub_category_id ? [p.sub_category_id] : [];
       }
+      // Opening a product keeps its own attributes: only a later category change fills a template in.
+      templateCategory = product.value.assigned_category_ids[0] ?? null;
       onCategoriesChange();
 
       variants.value = (p.ProductVariant || []).map(v => ({ ...v, options: { ...(v.options || {}) } }));

@@ -1745,6 +1745,7 @@ class ProductsController extends BaseController
 
         $categories = Category::with(['sizeGuide' => fn ($query) => $query->where('status', true)->select('id', 'name')])
             ->get(['id', 'name', 'size_guide_id']);
+        \App\Services\Catalog\CategoryTemplates::attach($categories);
         $subcategories = SubCategory::orderBy('name')->get(['id', 'name', 'category_id']);
         $brands = Brand::where('deleted_at', null)->get(['id', 'name']);
         $size_guides = \App\Models\SizeGuide::where('deleted_at', null)->where('status', 1)->orderBy('name')->get(['id', 'name']);
@@ -2072,6 +2073,7 @@ class ProductsController extends BaseController
         $data = $item;
         $categories = Category::with(['sizeGuide' => fn ($query) => $query->where('status', true)->select('id', 'name')])
             ->get(['id', 'name', 'size_guide_id']);
+        \App\Services\Catalog\CategoryTemplates::attach($categories);
         $all_subcategories = SubCategory::orderBy('name')->get(['id', 'name', 'category_id']);
         $brands = Brand::where('deleted_at', null)->get(['id', 'name']);
         $size_guides = \App\Models\SizeGuide::where('deleted_at', null)->where('status', 1)->orderBy('name')->get(['id', 'name']);
