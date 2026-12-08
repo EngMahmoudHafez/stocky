@@ -1097,6 +1097,8 @@ Route::middleware(['auth:api', 'Is_Active', 'request.safety', 'token.timeout'])-
     // ------------------------------- Product Size Guides --------------------------\\
     Route::get('size_guides/list', 'SizeGuideController@list');
     Route::resource('size_guides', 'SizeGuideController');
+    // Product attributes (خصائص المنتجات): variant axes the shop defines itself.
+    Route::apiResource('catalog_attributes', 'CatalogAttributeController')->except(['show']);
     Route::post('size_guides/delete/by_selection', 'SizeGuideController@delete_by_selection');
 
     // ------------------------------- Currencies --------------------------\\

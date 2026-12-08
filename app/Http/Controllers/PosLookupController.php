@@ -7,6 +7,8 @@ use App\Models\ProductVariant;
 use App\Models\Sale;
 use App\Models\Unit;
 use App\Services\CashRegisterAccess;
+use App\Services\Catalog\SizeOrder;
+use App\Services\Catalog\VariantAxes;
 use App\Services\CustomerTierPricing;
 use App\Services\SaleGuard;
 use App\Services\StockReservationService;
@@ -35,12 +37,6 @@ use Illuminate\Support\Facades\DB;
  */
 class PosLookupController extends Controller
 {
-    /** Clothing sizes in the order shoppers expect; unknown sizes keep their first-seen order. */
-    private const SIZE_ORDER = [
-        'XXXS', '3XS', 'XXS', '2XS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', 'XXXL', '3XL',
-        'XXXXL', '4XL', 'XXXXXL', '5XL', '6XL', '7XL', '8XL',
-    ];
-
     public function __construct(
         private CashRegisterAccess $access,
         private CustomerTierPricing $tiers,
@@ -110,11 +106,22 @@ class PosLookupController extends Controller
             ];
         };
 
+        // Grid rows/columns: the product's first two attributes (اللون × المقاس,
+        // النكهة × الحجم…); older variants fall back to their colour / size.
+        $matrix = $variants->isEmpty() ? null : app(VariantAxes::class)->matrixFor((int) $product->id);
         $cells = $variants->isEmpty()
             ? collect([$cell(null)])
-            : $variants->map(fn ($variant) => array_merge($cell($variant), $this->axesOf($variant)));
+            : $variants->map(fn ($variant) => array_merge($cell($variant), $matrix
+                ? ['color' => $matrix['values'][$variant->id][0] ?? null, 'size' => $matrix['values'][$variant->id][1] ?? null]
+                : $this->axesOf($variant)));
 
-        [$layout, $colors, $sizes] = $this->layout($cells);
+        if ($matrix && count($matrix['axes']) !== 2) {
+            [$layout, $colors, $sizes] = ['list', [], []];
+        } elseif ($matrix) {
+            [$layout, $colors, $sizes] = $this->layout($cells, $matrix['axes'][0]['values'], $matrix['axes'][1]['code'] === 'size' ? null : $matrix['axes'][1]['values']);
+        } else {
+            [$layout, $colors, $sizes] = $this->layout($cells);
+        }
 
         $image = explode(',', (string) $product->image)[0] ?: 'no-image.png';
 
@@ -132,8 +139,11 @@ class PosLookupController extends Controller
             ] : null,
             'allow_overselling' => StockService::oversellingAllowed(),
             'layout' => $layout,
+            // Row / column values of the grid (named colors / sizes for older clients).
             'colors' => $colors,
             'sizes' => $sizes,
+            'row_label' => $layout === 'matrix' ? ($matrix['axes'][0]['name'] ?? null) : null,
+            'col_label' => $layout === 'matrix' ? ($matrix['axes'][1]['name'] ?? null) : null,
             'variants' => $cells->values()->all(),
         ]);
     }
@@ -176,7 +186,7 @@ class PosLookupController extends Controller
      * 'matrix' when every variant has a colour and a size and no two share a
      * cell; otherwise a flat 'list'.
      */
-    private function layout(Collection $cells): array
+    private function layout(Collection $cells, ?array $rowOrder = null, ?array $colOrder = null): array
     {
         $complete = $cells->count() > 1 && $cells->every(fn ($c) => $c['color'] !== null && $c['size'] !== null);
         $unique = $cells->map(fn ($c) => mb_strtolower($c['color'].'|'.$c['size']))->unique()->count() === $cells->count();
@@ -184,28 +194,11 @@ class PosLookupController extends Controller
             return ['list', [], []];
         }
 
-        return ['matrix', $cells->pluck('color')->unique()->values()->all(), $this->sortSizes($cells->pluck('size')->unique()->values()->all())];
-    }
+        // Attribute values come in the shop's own order; sizes without one are sorted S, M, L… / 38, 40…
+        $rows = $rowOrder ?? $cells->pluck('color')->unique()->values()->all();
+        $cols = $colOrder ?? SizeOrder::sort($cells->pluck('size')->unique()->values()->all());
 
-    private function sortSizes(array $sizes): array
-    {
-        $rank = function (string $size) {
-            $known = array_search(mb_strtoupper(str_replace([' ', '-'], '', $size)), self::SIZE_ORDER, true);
-            if ($known !== false) {
-                return [0, $known];
-            }
-
-            return is_numeric($size) ? [1, (float) $size] : [2, 0];
-        };
-        $indexed = array_map(null, $sizes, array_keys($sizes));
-        usort($indexed, function ($a, $b) use ($rank) {
-            [$ga, $va] = $rank($a[0]);
-            [$gb, $vb] = $rank($b[0]);
-
-            return [$ga, $va, $a[1]] <=> [$gb, $vb, $b[1]];
-        });
-
-        return array_column($indexed, 0);
+        return ['matrix', $rows, $cols];
     }
 
     // --------------------------------------------------------------- price check

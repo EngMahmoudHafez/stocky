@@ -33,7 +33,7 @@ final class ProductCodes
             $errors[] = self::msg("الكود {$code} مستخدم لصنف تاني.", "Code {$code} is already used by another product.");
         }
         if (self::liveVariants([$code], $productId)) {
-            $errors[] = self::msg("الكود {$code} مستخدم باركود للون/مقاس في صنف تاني.", "Code {$code} is already used by a variant of another product.");
+            $errors[] = self::msg("الكود {$code} مستخدم باركود لمتغير في صنف تاني.", "Code {$code} is already used by a variant of another product.");
         }
 
         return $errors;
@@ -109,7 +109,7 @@ final class ProductCodes
                 ->whereIn('id', $keptIds)->where('code', $code)->where('id', '!=', (int) ($variant['id'] ?? 0))->pluck('id');
             foreach ($holders as $holderId) {
                 if (($requested[(int) $holderId] ?? null) !== self::key($code)) {
-                    $errors[] = self::msg("الكود {$code} لسه متسجل على لون/مقاس تاني في نفس الصنف. غيّر الأكواد على خطوتين: الأول لكود مؤقت وبعدين للكود الجديد.",
+                    $errors[] = self::msg("الكود {$code} لسه متسجل على متغير تاني في نفس الصنف. غيّر الأكواد على خطوتين: الأول لكود مؤقت وبعدين للكود الجديد.",
                         "Code {$code} still belongs to another variant of this product. Change the codes in two saves (first to a temporary code).");
                 }
             }

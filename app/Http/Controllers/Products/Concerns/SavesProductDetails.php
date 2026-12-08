@@ -9,6 +9,7 @@ use App\Models\ProductVariant;
 use App\Models\Setting;
 use App\Models\SubCategory;
 use App\Models\Unit;
+use App\Services\Catalog\VariantAxes;
 use App\Services\CatalogAttributes;
 use App\utils\helpers;
 use Illuminate\Http\Request;
@@ -69,17 +70,43 @@ trait SavesProductDetails
             'variants.*.size' => 'nullable|string|max:100',
         ])->validate();
 
-        foreach ($variants as &$variant) {
-            $fields = $this->catalogVariantFields($variant);
-            $variant = array_replace($variant, $fields);
-            $attributes = array_filter($fields, fn ($value) => $value !== null);
-            if ($attributes) {
-                $variant['text'] = implode(' / ', $attributes);
+        // Attribute axes (اللون، السعة، النكهة…): names and color/size come from the values.
+        [$axisIds, $variants] = app(VariantAxes::class)->prepare($request->input('axes'), array_values($variants));
+        $request->attributes->set('variant_axes', $axisIds);
+
+        if (! $axisIds) {
+            foreach ($variants as &$variant) {
+                $fields = $this->catalogVariantFields($variant);
+                $variant = array_replace($variant, $fields);
+                $attributes = array_filter($fields, fn ($value) => $value !== null);
+                if ($attributes) {
+                    $variant['text'] = implode(' / ', $attributes);
+                }
             }
+            unset($variant);
         }
-        unset($variant);
 
         $request->merge(['variants' => is_string($input) ? json_encode($variants, JSON_UNESCAPED_UNICODE) : $variants]);
+    }
+
+    /** After the variants are saved: store the product's attribute axes and each variant's values. */
+    private function syncVariantAxes(Request $request, Product $product): void
+    {
+        $input = $request->input('variants');
+        $variants = is_string($input) ? json_decode($input, true) : $input;
+
+        // A client that does not know about axes (no `axes` field) and sends no
+        // colour / size leaves the product's attribute links as they are.
+        if ($request->input('type') === 'is_variant' && ! $request->has('axes') && is_array($variants)
+            && ! collect($variants)->contains(fn ($v) => filled($v['color'] ?? null) || filled($v['size'] ?? null))) {
+            return;
+        }
+
+        app(VariantAxes::class)->sync(
+            $product,
+            (array) $request->attributes->get('variant_axes', []),
+            is_array($variants) && $request->input('type') === 'is_variant' ? array_values($variants) : []
+        );
     }
 
     private function catalogVariantFields(array $variant): array

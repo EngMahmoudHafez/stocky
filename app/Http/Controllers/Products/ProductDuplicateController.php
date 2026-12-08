@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\product_warehouse;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
+use App\Services\Catalog\VariantAxes;
 use App\Services\ProductGalleryService;
 use DB;
 use Illuminate\Http\Request;
@@ -96,6 +97,12 @@ class ProductDuplicateController extends BaseController
                     $newVariant->name = $variant->name;
                     $newVariant->cost = $variant->cost;
                     $newVariant->price = $variant->price;
+                    // Same prices and attribute values as the original variant
+                    // (wholesale / minimum price were lost on copies before).
+                    $newVariant->wholesale = $variant->wholesale ?? 0;
+                    $newVariant->min_price = $variant->min_price ?? 0;
+                    $newVariant->color = $variant->color;
+                    $newVariant->size = $variant->size;
                     $baseName = trim((string) $variant->name);
                     if ($baseName === '') {
                         $baseName = 'VAR';
@@ -108,6 +115,7 @@ class ProductDuplicateController extends BaseController
 
                     $variantIdMap[$variant->id] = $newVariant->id;
                 }
+                app(VariantAxes::class)->copy($original, $copy, $variantIdMap);
             }
 
             if ($original->type === 'is_combo') {

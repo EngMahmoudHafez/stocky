@@ -771,6 +771,7 @@ class ProductsController extends BaseController
                 // variants are inserted so variant pack rows can resolve their
                 // freshly created variant ids by name.
                 $this->syncProductPacks($request, $Product);
+                $this->syncVariantAxes($request, $Product);
 
                 // 1) gather all warehouse IDs
                 $warehouseIds = Warehouse::whereNull('deleted_at')
@@ -1570,6 +1571,7 @@ class ProductsController extends BaseController
 
                 // Multi-Pack Selling: reconcile per-product selling packs
                 $this->syncProductPacks($request, $Product);
+                $this->syncVariantAxes($request, $Product);
 
                 app(ProductGalleryService::class)->syncAfterUpdate($request, $Product);
 
@@ -1785,6 +1787,7 @@ class ProductsController extends BaseController
             'subcategories' => $subcategories,
             'brands' => $brands,
             'size_guides' => $size_guides,
+            'catalog_attributes' => \App\Services\Catalog\VariantAxes::catalog(),
             'units' => $units,
             'warehouses' => $warehouses,
             'warehouse_locations' => $warehouse_locations,
@@ -1940,12 +1943,15 @@ class ProductsController extends BaseController
             $productsVariants = ProductVariant::where('product_id', $id)
                 ->where('deleted_at', null)
                 ->get();
+            $axes = app(\App\Services\Catalog\VariantAxes::class)->forProduct((int) $id);
+            $item['axes'] = $axes['axes'];
 
             $var_id = 0;
             foreach ($productsVariants as $variant) {
                 $variant_item['var_id'] = $var_id += 1;
                 $variant_item['id'] = $variant->id;
                 $variant_item['text'] = $variant->name;
+                $variant_item['options'] = (object) ($axes['options'][$variant->id] ?? []);
                 $variant_item['color'] = $variant->color;
                 $variant_item['size'] = $variant->size;
                 $variant_item['code'] = $variant->code;
@@ -1961,6 +1967,7 @@ class ProductsController extends BaseController
         } else {
             $item['is_variant'] = false;
             $item['ProductVariant'] = [];
+            $item['axes'] = [];
         }
 
         // Multi-Pack Selling: per-product selling packs (empty for products that
@@ -2102,6 +2109,7 @@ class ProductsController extends BaseController
             'all_subcategories' => $all_subcategories,
             'brands' => $brands,
             'size_guides' => $size_guides,
+            'catalog_attributes' => \App\Services\Catalog\VariantAxes::catalog(),
             'units' => $units,
             'units_sub' => $product_units,
             'materiels' => $materiels,
