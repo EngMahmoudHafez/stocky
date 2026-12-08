@@ -102,9 +102,24 @@
                   <a class="quick-add" @click="openQuickBrand">+ {{ $t('Add') }} {{ $t('Brand') }}</a>
                 </a-form-item>
               </a-col>
-              <a-col v-for="field in ['material', 'season']" v-show="addons.clothing || product[field]" :key="field" :xs="24" :md="12">
-                <a-form-item :label="catalogLabel(field, locale)">
-                  <a-input v-model:value="product[field]" :maxlength="100" />
+              <!-- Specs («المواصفات»): one value per attribute for the whole product -->
+              <a-col :span="24">
+                <a-form-item :label="labels.specs" :extra="labels.specsHelp" class="specs-item">
+                  <div v-for="(row, i) in specs" :key="row.key" class="spec-row">
+                    <a-select
+                      v-model:value="row.attribute_id" show-search option-filter-prop="label" class="spec-attr"
+                      :options="specAttrOptions(row)" :placeholder="labels.specAttribute" :aria-label="labels.specAttribute"
+                    />
+                    <a-auto-complete
+                      v-model:value="row.value" class="spec-value" :options="specValueOptions(row)" :filter-option="filterValue"
+                      :default-active-first-option="false" :placeholder="labels.specValue" :aria-label="labels.specValue" :maxlength="100"
+                    />
+                    <a-button type="text" danger :aria-label="$t('Del')" @click="specs.splice(i, 1)"><DeleteOutlined /></a-button>
+                  </div>
+                  <div class="spec-actions">
+                    <a-button size="small" @click="addSpec()"><template #icon><PlusOutlined /></template>{{ labels.addSpec }}</a-button>
+                    <a-button v-if="canManageAttributes" size="small" type="link" @click="openNewAttribute('spec')">{{ labels.newAttribute }}</a-button>
+                  </div>
                 </a-form-item>
               </a-col>
               <a-col v-if="addons.clothing || product.size_guide_id" :xs="24" :md="12">
@@ -808,7 +823,6 @@ import PageHeader from '../../components/PageHeader.vue';
 import ProductScanModal from '../../components/ProductScanModal.vue';
 import http from '../../lib/http';
 import { barcodeValueError, generateBarcodeValue } from '../../lib/barcodeSymbology';
-import { catalogLabel } from '../../lib/catalogLabels';
 import { apiError } from '../../lib/apiError';
 import { useAuthStore } from '../../stores/auth';
 
@@ -825,6 +839,8 @@ const labels = computed(() => locale.value === 'ar' ? {
   gridValuesPlaceholder: 'اكتب القيم وافصل بينها بفاصلة', axesMax: 'أقصى عدد ٣ خصائص.',
   attributeName: 'اسم الخاصية', attributeNamePlaceholder: 'مثلًا: السعة، النكهة، الحجم',
   attributeType: 'نوعها', typeSelect: 'قائمة قيم', typeColor: 'ألوان',
+  specs: 'المواصفات', specsHelp: 'حاجات ثابتة في المنتج كله، زي الخامة أو بلد المنشأ أو الوزن. بتظهر في صفحة المنتج وفلاتر المتجر.',
+  addSpec: 'إضافة مواصفة', specAttribute: 'الخاصية', specValue: 'القيمة',
 } : {
   advanced: 'More settings', hideAdvanced: 'Hide more settings',
   variants: 'Variants', addVariant: 'Add variant', photo: 'Image',
@@ -836,6 +852,8 @@ const labels = computed(() => locale.value === 'ar' ? {
   gridValuesPlaceholder: 'Type values separated by commas', axesMax: 'At most 3 attributes.',
   attributeName: 'Attribute name', attributeNamePlaceholder: 'e.g. Capacity, Flavour, Volume',
   attributeType: 'Type', typeSelect: 'List of values', typeColor: 'Colors',
+  specs: 'Specs', specsHelp: 'Things that are the same for the whole product, like material, country of origin or weight. Shown on the product page and in the store filters.',
+  addSpec: 'Add spec', specAttribute: 'Attribute', specValue: 'Value',
 });
 const route = useRoute();
 const router = useRouter();
@@ -883,8 +901,35 @@ const canManageAttributes = computed(() => auth.can('products_edit'));
 const attrById = computed(() => new Map(catalogAttributes.value.map(a => [a.id, a])));
 const axisAttrs = computed(() => axes.value.map(id => attrById.value.get(id)).filter(Boolean));
 const axisOptions = computed(() => catalogAttributes.value.map(a => ({
-  value: a.id, label: attrLabel(a), disabled: axes.value.length >= MAX_AXES && !axes.value.includes(a.id),
+  value: a.id, label: attrLabel(a),
+  disabled: (axes.value.length >= MAX_AXES && !axes.value.includes(a.id)) || specs.value.some(r => r.attribute_id === a.id),
 })));
+
+// Specs: rows of {attribute_id, value}. An attribute is either a variant axis or a spec.
+const specs = ref([]);
+let specSeq = 0;
+function addSpec(attributeId = null, value = '') {
+  specs.value.push({ key: ++specSeq, attribute_id: attributeId, value });
+}
+function specAttrOptions(row) {
+  const taken = new Set([
+    ...specs.value.filter(r => r !== row).map(r => r.attribute_id),
+    ...(product.value.type === 'is_variant' ? axes.value : []),
+  ]);
+  return catalogAttributes.value.filter(a => !taken.has(a.id)).map(a => ({ value: a.id, label: attrLabel(a) }));
+}
+function specValueOptions(row) {
+  const attr = attrById.value.get(row.attribute_id);
+  return attr ? cleanList((attr.values || []).map(v => v.value)).map(value => ({ value, label: value })) : [];
+}
+/** New product: start with «الخامة» and «الموسم» for clothing shops (empty rows are not saved). */
+function defaultSpecs() {
+  if (specs.value.length || !addons.value.clothing) return;
+  for (const code of ['material', 'season']) {
+    const attr = catalogAttributes.value.find(a => a.code === code);
+    if (attr) addSpec(attr.id);
+  }
+}
 const MAX_AXES = 3;
 const materiels = ref([]);
 const comboProducts = ref([]);
@@ -1200,7 +1245,9 @@ const newAttrOpen = ref(false);
 const newAttrSaving = ref(false);
 const newAttr = ref({ name: '', type: 'select' });
 
-function openNewAttribute() {
+let newAttrTarget = 'axes';
+function openNewAttribute(target = 'axes') {
+  newAttrTarget = target;
   newAttr.value = { name: '', type: 'select' };
   newAttrOpen.value = true;
 }
@@ -1218,7 +1265,9 @@ async function saveNewAttribute() {
   try {
     const { id: newId } = await http.post('catalog_attributes', { name, type: newAttr.value.type, values: [] });
     await loadCatalogAttributes();
-    if (axes.value.length < MAX_AXES) {
+    if (newAttrTarget === 'spec') {
+      addSpec(newId);
+    } else if (axes.value.length < MAX_AXES) {
       axes.value = [...axes.value, newId];
       onAxesChange(axes.value);
     }
@@ -1461,6 +1510,9 @@ async function submit() {
   fd.append('multi_category_ids', JSON.stringify(cats || []));
   fd.append('multi_subcategory_ids', JSON.stringify(subs || []));
   fd.append('axes', JSON.stringify(product.value.type === 'is_variant' ? axes.value : []));
+  fd.append('specs', JSON.stringify(specs.value
+    .filter(r => r.attribute_id && String(r.value ?? '').trim())
+    .map(r => ({ attribute_id: r.attribute_id, value: String(r.value).trim() }))));
 
   if (materiels.value.length && product.value.type === 'is_combo') {
     fd.append('materiels', JSON.stringify(materiels.value));
@@ -1620,6 +1672,9 @@ onMounted(async () => {
       catalogAttributes.value = data.catalog_attributes || [];
       axes.value = (p.axes || []).map(Number);
       delete product.value.axes;
+      specs.value = [];
+      (p.specs || []).forEach(row => addSpec(Number(row.attribute_id), row.value));
+      delete product.value.specs;
       // legacy: seed the multi-selects from the scalar columns when empty
       if (!Array.isArray(product.value.assigned_category_ids) || !product.value.assigned_category_ids.length) {
         product.value.assigned_category_ids = p.category_id ? [p.category_id] : [];
@@ -1678,6 +1733,7 @@ onMounted(async () => {
       showGtin.value = data.show_product_gtin !== false;
       showSerialTracking.value = data.show_serial_tracking === true;
       if (data.product_addons) addons.value = { ...addons.value, ...data.product_addons };
+      defaultSpecs();
       enableMultiPack.value = data.enable_multi_pack_selling === true;
       if (units.value.length === 1) product.value.unit_id = units.value[0].id;
       if (enableMultiPack.value) ensureDefaultPack();
@@ -1695,6 +1751,11 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.specs-item :deep(.ant-form-item-control-input-content) { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.spec-row { display: flex; gap: 8px; align-items: center; }
+.spec-attr { flex: 0 0 38%; min-width: 0; }
+.spec-value { flex: 1; min-width: 0; }
+.spec-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .opening-stock { margin-bottom: 16px; }
 .opening-stock summary { cursor: pointer; font-weight: 600; padding-block: 12px; }
 

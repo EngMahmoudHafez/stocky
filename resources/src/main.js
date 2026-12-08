@@ -31,6 +31,16 @@ window.addEventListener('vite:preloadError', e => {
     window.location.reload();
 });
 
+// Ant's AutoComplete types into an <input type="search">, and Chrome/Safari
+// clear search inputs on Escape: closing the suggestions wiped what the user
+// typed. Keep the text; Ant still closes the dropdown on the same key.
+document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && e.target instanceof HTMLInputElement && e.target.type === 'search'
+        && e.target.closest('.ant-select-auto-complete')) {
+        e.preventDefault();
+    }
+}, true);
+
 const app = createApp(App);
 
 // Name the failing component and print the message/stack as strings — object

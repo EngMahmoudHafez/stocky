@@ -9,6 +9,7 @@ use App\Models\ProductVariant;
 use App\Models\Setting;
 use App\Models\SubCategory;
 use App\Models\Unit;
+use App\Services\Catalog\ProductSpecs;
 use App\Services\Catalog\VariantAxes;
 use App\Services\CatalogAttributes;
 use App\utils\helpers;
@@ -90,6 +91,28 @@ trait SavesProductDetails
     }
 
     /** After the variants are saved: store the product's attribute axes and each variant's values. */
+    /**
+     * Check the product's specs («المواصفات») before saving. Runs after
+     * prepareCatalogVariants(), so an attribute can't be both a variant axis
+     * and a spec. Null means the request sent no specs (older clients).
+     */
+    private function prepareProductSpecs(Request $request): void
+    {
+        $axes = $request->input('type') === 'is_variant' ? (array) $request->attributes->get('variant_axes', []) : [];
+        $request->attributes->set('product_specs', app(ProductSpecs::class)->prepare($request->input('specs'), $axes));
+    }
+
+    /** Save the specs prepared above, or link material / season for clients that only send those. */
+    private function syncProductSpecs(Request $request, Product $product): void
+    {
+        $specs = $request->attributes->get('product_specs');
+        if ($specs === null) {
+            app(ProductSpecs::class)->syncFromColumns($product);
+        } else {
+            app(ProductSpecs::class)->sync($product, $specs);
+        }
+    }
+
     private function syncVariantAxes(Request $request, Product $product): void
     {
         $input = $request->input('variants');

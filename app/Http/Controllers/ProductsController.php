@@ -396,6 +396,7 @@ class ProductsController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'create', Product::class);
         $this->prepareCatalogVariants($request);
+        $this->prepareProductSpecs($request);
 
         try {
 
@@ -772,6 +773,7 @@ class ProductsController extends BaseController
                 // freshly created variant ids by name.
                 $this->syncProductPacks($request, $Product);
                 $this->syncVariantAxes($request, $Product);
+                $this->syncProductSpecs($request, $Product);
 
                 // 1) gather all warehouse IDs
                 $warehouseIds = Warehouse::whereNull('deleted_at')
@@ -965,6 +967,7 @@ class ProductsController extends BaseController
 
         $this->authorizeForUser($request->user('api'), 'update', Product::class);
         $this->prepareCatalogVariants($request);
+        $this->prepareProductSpecs($request);
         try {
 
             // define validation rules for product
@@ -1572,6 +1575,7 @@ class ProductsController extends BaseController
                 // Multi-Pack Selling: reconcile per-product selling packs
                 $this->syncProductPacks($request, $Product);
                 $this->syncVariantAxes($request, $Product);
+                $this->syncProductSpecs($request, $Product);
 
                 app(ProductGalleryService::class)->syncAfterUpdate($request, $Product);
 
@@ -1935,6 +1939,7 @@ class ProductsController extends BaseController
         $item['size_guide_id'] = $Product->size_guide_id;
         $item['material'] = $Product->material;
         $item['season'] = $Product->season;
+        $item['specs'] = app(\App\Services\Catalog\ProductSpecs::class)->forProduct((int) $Product->id);
 
         $firstimage = explode(',', $Product->image);
         $item['image'] = $firstimage[0];

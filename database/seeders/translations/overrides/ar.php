@@ -25,7 +25,7 @@ return [
     'Product_Attribute_Values' => 'القيم',
     'Product_Attribute_Values_Hint' => 'ترتيبها هنا هو ترتيبها في الشاشات. أي قيمة جديدة بتكتبها في شاشة الصنف بتتضاف هنا لوحدها.',
     'Product_Attribute_Value' => 'القيمة',
-    'Product_Attribute_Value_Used' => 'عدد المتغيرات اللي بتستخدم القيمة دي (مينفعش تتمسح)',
+    'Product_Attribute_Value_Used' => 'عدد الأصناف والمتغيرات اللي بتستخدم القيمة دي (مينفعش تتمسح)',
     'Product_Attribute_Add_Value' => 'اكتب قيمة واضغط Enter (أو كذا قيمة بينهم فاصلة)',
     'Product_Attribute_Products' => 'الأصناف',
     'Move_Up' => 'لفوق',

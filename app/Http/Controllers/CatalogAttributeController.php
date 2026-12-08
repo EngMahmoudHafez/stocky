@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\CatalogAttribute;
 use App\Models\CatalogAttributeValue;
 use App\Models\Product;
+use App\Services\Catalog\ProductSpecs;
 use App\Services\Catalog\VariantAxes;
 use App\Services\StoreSwatches;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -29,14 +31,14 @@ class CatalogAttributeController extends Controller
         abort_unless($user->can('view', Product::class) || $user->can('create', Product::class) || $user->can('update', Product::class), 403);
         abort_unless(VariantAxes::ready(), 404);
 
-        $productCounts = DB::table('product_catalog_attributes as pca')
-            ->join('products as p', 'p.id', '=', 'pca.product_id')->whereNull('p.deleted_at')
-            ->groupBy('pca.catalog_attribute_id')->selectRaw('pca.catalog_attribute_id, count(*) as n')
-            ->pluck('n', 'catalog_attribute_id');
-        $valueCounts = DB::table('product_variant_attribute_values as l')
-            ->join('product_variants as v', 'v.id', '=', 'l.product_variant_id')->whereNull('v.deleted_at')
-            ->groupBy('l.catalog_attribute_value_id')->selectRaw('l.catalog_attribute_value_id, count(*) as n')
-            ->pluck('n', 'catalog_attribute_value_id');
+        // Products using the attribute as a variant axis or a spec.
+        $productCounts = DB::query()->fromSub($this->productUses(), 'u')
+            ->groupBy('attribute_id')->selectRaw('attribute_id, count(distinct product_id) as n')
+            ->pluck('n', 'attribute_id');
+        // Variants and products (specs) using each value.
+        $valueCounts = DB::query()->fromSub($this->valueUses(), 'u')
+            ->groupBy('value_id')->selectRaw('value_id, count(*) as n')
+            ->pluck('n', 'value_id');
 
         $attributes = VariantAxes::catalog()->map(function (CatalogAttribute $attribute) use ($productCounts, $valueCounts) {
             $row = $attribute->toArray();
@@ -96,8 +98,7 @@ class CatalogAttributeController extends Controller
                 'This is a built-in attribute and cannot be deleted. You can rename it.'
             )]]);
         }
-        $used = DB::table('product_catalog_attributes as pca')->join('products as p', 'p.id', '=', 'pca.product_id')
-            ->whereNull('p.deleted_at')->where('pca.catalog_attribute_id', $attribute->id)->count();
+        $used = DB::query()->fromSub($this->productUses(), 'u')->where('attribute_id', $attribute->id)->distinct()->count('product_id');
         if ($used > 0) {
             throw ValidationException::withMessages(['attribute' => [$this->msg(
                 "الخاصية دي مستخدمة في {$used} صنف. شيلها من الأصناف الأول.",
@@ -107,6 +108,9 @@ class CatalogAttributeController extends Controller
 
         DB::transaction(function () use ($attribute) {
             DB::table('product_catalog_attributes')->where('catalog_attribute_id', $attribute->id)->delete();
+            if (ProductSpecs::ready()) {
+                DB::table('product_spec_values')->where('catalog_attribute_id', $attribute->id)->delete(); // deleted products only
+            }
             $attribute->values()->delete();
             $attribute->delete();
         });
@@ -199,9 +203,8 @@ class CatalogAttributeController extends Controller
 
         $removed = $existing->keys()->diff($keep);
         if ($removed->isNotEmpty()) {
-            $used = DB::table('product_variant_attribute_values as l')->join('product_variants as v', 'v.id', '=', 'l.product_variant_id')
-                ->whereNull('v.deleted_at')->whereIn('l.catalog_attribute_value_id', $removed)
-                ->join('catalog_attribute_values as cv', 'cv.id', '=', 'l.catalog_attribute_value_id')
+            $used = DB::query()->fromSub($this->valueUses(), 'u')->whereIn('u.value_id', $removed)
+                ->join('catalog_attribute_values as cv', 'cv.id', '=', 'u.value_id')
                 ->distinct()->pluck('cv.value');
             if ($used->isNotEmpty()) {
                 throw ValidationException::withMessages(['values' => [$this->msg(
@@ -212,12 +215,42 @@ class CatalogAttributeController extends Controller
             // Only deleted variants still point at them: drop those links and the values for good,
             // so the same text can be added again later.
             DB::table('product_variant_attribute_values')->whereIn('catalog_attribute_value_id', $removed)->delete();
+            if (ProductSpecs::ready()) {
+                DB::table('product_spec_values')->whereIn('catalog_attribute_value_id', $removed)->delete();
+            }
             CatalogAttributeValue::whereIn('id', $removed)->forceDelete();
         }
 
         if ($renamed) {
             app(VariantAxes::class)->renameVariantsUsing($renamed);
+            app(ProductSpecs::class)->renameColumnsUsing($renamed);
         }
+    }
+
+    /** (product_id, attribute_id) for live products using an attribute as an axis or a spec. */
+    private function productUses(): Builder
+    {
+        $axes = DB::table('product_catalog_attributes as pca')->join('products as p', 'p.id', '=', 'pca.product_id')
+            ->whereNull('p.deleted_at')->select('pca.product_id', 'pca.catalog_attribute_id as attribute_id');
+        if (ProductSpecs::ready()) {
+            $axes->unionAll(DB::table('product_spec_values as s')->join('products as p', 'p.id', '=', 's.product_id')
+                ->whereNull('p.deleted_at')->select('s.product_id', 's.catalog_attribute_id as attribute_id'));
+        }
+
+        return $axes;
+    }
+
+    /** One row per live variant or product (spec) using a value. */
+    private function valueUses(): Builder
+    {
+        $variants = DB::table('product_variant_attribute_values as l')->join('product_variants as v', 'v.id', '=', 'l.product_variant_id')
+            ->whereNull('v.deleted_at')->select('l.catalog_attribute_value_id as value_id');
+        if (ProductSpecs::ready()) {
+            $variants->unionAll(DB::table('product_spec_values as s')->join('products as p', 'p.id', '=', 's.product_id')
+                ->whereNull('p.deleted_at')->select('s.catalog_attribute_value_id as value_id'));
+        }
+
+        return $variants;
     }
 
     private function msg(string $ar, string $en): string

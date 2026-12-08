@@ -409,7 +409,8 @@ class VariantAxes
         return [$axes, $variants];
     }
 
-    private function valueId(CatalogAttribute $attribute, string $text): int
+    /** The id of the attribute value with this text, adding it (or restoring a deleted one) when missing. */
+    public function valueId(CatalogAttribute $attribute, string $text): int
     {
         $existing = CatalogAttributeValue::withTrashed()->where('catalog_attribute_id', $attribute->id)
             ->where('value', $text)->first();

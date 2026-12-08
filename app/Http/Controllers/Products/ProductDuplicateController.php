@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\product_warehouse;
 use App\Models\ProductImage;
 use App\Models\ProductVariant;
+use App\Services\Catalog\ProductSpecs;
 use App\Services\Catalog\VariantAxes;
 use App\Services\ProductGalleryService;
 use DB;
@@ -117,6 +118,9 @@ class ProductDuplicateController extends BaseController
                 }
                 app(VariantAxes::class)->copy($original, $copy, $variantIdMap);
             }
+
+            // Specs belong to the product, whatever its type.
+            app(ProductSpecs::class)->copy($original, $copy);
 
             if ($original->type === 'is_combo') {
                 $components = CombinedProduct::where('product_id', $original->id)->get(['combined_product_id', 'quantity']);

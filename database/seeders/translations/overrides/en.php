@@ -25,7 +25,7 @@ return [
     'Product_Attribute_Values' => 'Values',
     'Product_Attribute_Values_Hint' => 'This order is the order shown everywhere. New values typed on the product screen are added here automatically.',
     'Product_Attribute_Value' => 'Value',
-    'Product_Attribute_Value_Used' => 'Variants using this value (it cannot be deleted)',
+    'Product_Attribute_Value_Used' => 'Products and variants using this value (it can\'t be deleted)',
     'Product_Attribute_Add_Value' => 'Type a value and press Enter (or several, separated by commas)',
     'Product_Attribute_Products' => 'Products',
     'Move_Up' => 'Move up',

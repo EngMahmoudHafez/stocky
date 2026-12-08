@@ -288,8 +288,9 @@ class ProductImport implements WithHeadingRow
                     }
                     $result['variants']++;
                 }
-                // Link the new colour / size values to the built-in attributes.
+                // Link the new colour / size values and the material / season to the built-in attributes.
                 app(VariantAxes::class)->syncFromColumns($product);
+                app(\App\Services\Catalog\ProductSpecs::class)->syncFromColumns($product);
             }
 
             return $result;

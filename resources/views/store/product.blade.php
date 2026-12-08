@@ -114,9 +114,17 @@
     ->filter(fn ($f) => $f && $f['question'] !== '')->values();
 
   // ----- Specification rows -----
+  // The shop's own specs (الخامة، السعة التخزينية، بلد المنشأ…), then the fixed fields.
+  $attributeSpecs = app(\App\Services\Catalog\ProductSpecs::class)->forStorefront((int) $p->id);
+  if ($attributeSpecs->isEmpty()) {
+    // Not linked yet: the material / season columns.
+    $attributeSpecs = collect(['material', 'season'])->filter(fn ($f) => filled($p->$f))
+      ->map(fn ($f) => ['name' => __('catalog.'.$f), 'value' => $p->$f, 'unit' => null])->values();
+  }
   $specs = [];
   if ($p->code) $specs[] = [__('messages.SKU'), $p->code];
   if ($p->brand) $specs[] = [__('messages.Brand'), $p->brand->name];
+  foreach ($attributeSpecs as $spec) $specs[] = [$spec['name'], trim($spec['value'].' '.($spec['unit'] ?? ''))];
   if ($p->category) $specs[] = [__('messages.Category'), $p->category->name];
   if ($p->subCategory) $specs[] = [__('messages.SubCategory'), $p->subCategory->name];
   if (is_numeric($p->weight) && $p->weight > 0) $specs[] = [__('messages.Weight'), rtrim(rtrim(number_format($p->weight, 3, '.', ''), '0'), '.')];
@@ -427,12 +435,10 @@
         @endif
       </div>
 
-      {{-- Meta: material / season / SKU / Category / Tags --}}
+      {{-- Meta: the first specs / SKU / Category / Tags --}}
       <div class="mt-6 rounded-2xl bg-bg-muted/60 p-4 sm:p-5 space-y-2.5 text-sm">
-        @foreach(['material', 'season'] as $attribute)
-          @if(filled($p->$attribute))
-            <div class="flex gap-2"><span class="text-fg-muted shrink-0">{{ __('catalog.'.$attribute) }}</span> <span class="text-fg-primary font-medium">{{ $p->$attribute }}</span></div>
-          @endif
+        @foreach($attributeSpecs->take(4) as $spec)
+          <div class="flex gap-2"><span class="text-fg-muted shrink-0">{{ $spec['name'] }}:</span> <span class="text-fg-primary font-medium">{{ trim($spec['value'].' '.($spec['unit'] ?? '')) }}</span></div>
         @endforeach
         @if($p->code)
           <div class="flex gap-2"><span class="text-fg-muted shrink-0">{{ __('messages.SKU') }}:</span> <span class="text-fg-primary font-medium break-all" dir="ltr">{{ $p->code }}</span></div>
