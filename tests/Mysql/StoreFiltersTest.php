@@ -91,6 +91,17 @@ class StoreFiltersTest extends MysqlTestCase
         return $this->get('/online_store/shop?'.http_build_query($query))->assertOk()->getContent();
     }
 
+    /** The values the shop offers for one filter (the first matching select). */
+    private function offered(string $html, string $param): array
+    {
+        if (! preg_match('/<select[^>]*data-store-filter="'.preg_quote($param, '/').'"[^>]*>(.*?)<\/select>/su', $html, $select)) {
+            return [];
+        }
+        preg_match_all('/<option value="([^"]+)"/u', $select[1], $values);
+
+        return $values[1];
+    }
+
     public function test_one_variant_must_match_colour_and_size_for_linked_and_older_products(): void
     {
         $this->storeSettings([$this->b['warehouse']]);
@@ -116,6 +127,27 @@ class StoreFiltersTest extends MysqlTestCase
 
         DB::table('store_settings')->update(['hide_out_of_stock' => 0]);
         $this->assertStringContainsString('قميص كتان', $this->shop(['color' => 'أحمر']));
+    }
+
+    public function test_only_values_something_in_stock_carries_are_offered_when_the_store_hides_sold_out_items(): void
+    {
+        $this->storeSettings([$this->b['warehouse']], ['hide_out_of_stock' => 1]);
+        $storage = $this->attribute('السعة التخزينية', 'جيجا');
+        $soldOut = $this->product('فلاشة خلصانة', [], 'is_single');
+        DB::table('product_warehouse')->where('product_id', $soldOut)->update(['qte' => 0]);
+        $this->spec($soldOut, $storage, '128');
+        $this->spec($this->product('فلاشة متوفرة', [], 'is_single'), $storage, '16');
+        $this->product('قميص كتان', [['أحمر', 'M', 0, true], ['أزرق', 'L', 4, true]]);
+
+        $html = $this->shop([]);
+        $this->assertSame(['16'], $this->offered($html, "attr[{$storage}]"));
+        $this->assertSame(['أزرق'], $this->offered($html, 'color'));
+        $this->assertSame(['L'], $this->offered($html, 'size'));
+
+        DB::table('store_settings')->update(['hide_out_of_stock' => 0]);
+        $html = $this->shop([]);
+        $this->assertEqualsCanonicalizing(['16', '128'], $this->offered($html, "attr[{$storage}]"));
+        $this->assertEqualsCanonicalizing(['أحمر', 'أزرق'], $this->offered($html, 'color'));
     }
 
     public function test_a_spec_and_a_variant_attribute_filter_one_product_together(): void

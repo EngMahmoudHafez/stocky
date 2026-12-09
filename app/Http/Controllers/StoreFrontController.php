@@ -303,6 +303,7 @@ class StoreFrontController extends Controller
             );
 
         $storeWarehouseIds = $s->activeWarehouseIds();
+        $inStockIds = null;
         if ($s->hide_out_of_stock && $storeWarehouseIds) {
             $inStockIds = $this->getInStockProductIds($storeWarehouseIds);
             $productsQuery->whereIn('products.id', $inStockIds);
@@ -405,7 +406,7 @@ class StoreFrontController extends Controller
             'sort' => $sort,
             'collection' => $coll,
             'catalogFilters' => $catalogFilters,
-            'filterOptions' => $storeFilters->options($cat ? (int) $cat : null, $catalogFilters),
+            'filterOptions' => $storeFilters->options($cat ? (int) $cat : null, $catalogFilters, $inStockIds !== null ? $storeWarehouseIds : null, $inStockIds),
             'filterParams' => $storeFilters->params(),
             'showCategoryBar' => true,
         ]);

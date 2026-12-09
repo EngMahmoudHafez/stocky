@@ -126,10 +126,16 @@ class StoreFilters
      * products use (in the category when one is open), in the visitor's
      * language.
      *
+     * With hide_out_of_stock, pass the store's warehouses and in-stock product
+     * ids so a value is only offered when something in stock carries it (the
+     * same rule apply() uses).
+     *
      * @param  array<string, string>  $active  fromRequest()
+     * @param  array<int, int>|null  $stockWarehouses
+     * @param  array<int, int>|null  $inStockProductIds
      * @return array<int, array{param: string, name: string, type: string, selected: ?string, values: array<int, array{value: string, label: string, hex: ?string}>}>
      */
-    public function options(?int $categoryId = null, array $active = []): array
+    public function options(?int $categoryId = null, array $active = [], ?array $stockWarehouses = null, ?array $inStockProductIds = null): array
     {
         if (! self::ready()) {
             return $this->columnOptions($active);
@@ -142,8 +148,13 @@ class StoreFilters
         $visible = DB::table('products')->whereNull('products.deleted_at')->where('products.is_active', 1)
             ->where('products.hide_from_online_store', 0)
             ->when($categoryId, fn ($q) => self::whereInCategory($q, (int) $categoryId))
+            ->when($inStockProductIds !== null, fn ($q) => $q->whereIn('products.id', $inStockProductIds ?: [0]))
             ->select('products.id');
-        $visibleVariants = DB::table('product_variants')->whereNull('deleted_at')->whereIn('product_id', $visible)->select('id');
+        $visibleVariants = DB::table('product_variants')->whereNull('product_variants.deleted_at')->whereIn('product_id', $visible)
+            ->when($stockWarehouses !== null, fn ($q) => $q->whereExists(fn ($stock) => $stock->from('product_warehouse')
+                ->whereColumn('product_warehouse.product_variant_id', 'product_variants.id')
+                ->whereIn('warehouse_id', $stockWarehouses)->whereNull('product_warehouse.deleted_at')->where('qte', '>', 0)))
+            ->select('product_variants.id');
         $columns = ['v.catalog_attribute_id', 'v.value', 'v.value_en', 'v.hex', 'v.sort_order'];
 
         $linked = DB::table('product_spec_values as l')->join('catalog_attribute_values as v', 'v.id', '=', 'l.catalog_attribute_value_id')
