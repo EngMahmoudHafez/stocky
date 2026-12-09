@@ -43,12 +43,8 @@
         </div>
 
         <form method="get" action="{{ route('store.shop') }}" class="flex items-center gap-2 w-full sm:w-auto">
-          @foreach(request()->except(['sort','page']) as $k => $v)
-            @if(is_array($v))
-              @foreach($v as $vv)<input type="hidden" name="{{ $k }}[]" value="{{ $vv }}">@endforeach
-            @else
-              <input type="hidden" name="{{ $k }}" value="{{ $v }}">
-            @endif
+          @foreach(\App\Services\Catalog\StoreFilters::hiddenFields(request()->except(['sort', 'page'])) as [$fieldName, $fieldValue])
+            <input type="hidden" name="{{ $fieldName }}" value="{{ $fieldValue }}">
           @endforeach
 
           <button class="btn btn-secondary shrink-0 lg:hidden" type="button"

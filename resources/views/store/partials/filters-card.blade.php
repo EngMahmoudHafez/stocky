@@ -5,14 +5,8 @@
 @endphp
 
 <form method="get" action="{{ route('store.shop') }}" class="space-y-4">
-  @foreach(request()->except(['page']) as $k => $v)
-    @if(!in_array($k, ['q','category','collection','min','max','sort', ...array_keys($catalogOptions)]))
-      @if(is_array($v))
-        @foreach($v as $vv)<input type="hidden" name="{{ $k }}[]" value="{{ $vv }}">@endforeach
-      @else
-        <input type="hidden" name="{{ $k }}" value="{{ $v }}">
-      @endif
-    @endif
+  @foreach(\App\Services\Catalog\StoreFilters::hiddenFields(request()->except(['page', 'q', 'category', 'collection', 'min', 'max', 'sort', ...$filterParams])) as [$fieldName, $fieldValue])
+    <input type="hidden" name="{{ $fieldName }}" value="{{ $fieldValue }}">
   @endforeach
 
   <div class="{{ $isDrawer ? '' : 'rounded-2xl border border-line-subtle bg-bg-surface shadow-sm' }}">
@@ -59,20 +53,18 @@
           </select>
         </div>
 
-        @if(collect($catalogOptions)->filter()->isNotEmpty())
+        @if($filterOptions)
         <div class="grid grid-cols-2 gap-3">
-          @foreach($catalogOptions as $attribute => $values)
-            @if($values)
-              <label class="block min-w-0">
-                <span class="form-label text-xs font-semibold uppercase tracking-wider text-fg-muted">{{ __('catalog.'.$attribute) }}</span>
-                <select name="{{ $attribute }}" class="select">
-                  <option value="">{{ __('catalog.all') }}</option>
-                  @foreach($values as $value)
-                    <option value="{{ $value }}" @selected(($catalogFilters[$attribute] ?? '') === $value)>{{ $value }}</option>
-                  @endforeach
-                </select>
-              </label>
-            @endif
+          @foreach($filterOptions as $filter)
+            <label class="block min-w-0">
+              <span class="form-label text-xs font-semibold uppercase tracking-wider text-fg-muted">{{ $filter['name'] }}</span>
+              <select name="{{ $filter['param'] }}" class="select" data-store-filter="{{ $filter['param'] }}">
+                <option value="">{{ __('catalog.all') }}</option>
+                @foreach($filter['values'] as $option)
+                  <option value="{{ $option['value'] }}" @selected($filter['selected'] === $option['value'])>{{ $option['label'] }}</option>
+                @endforeach
+              </select>
+            </label>
           @endforeach
         </div>
         @endif
