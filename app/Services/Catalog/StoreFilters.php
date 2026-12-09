@@ -185,6 +185,16 @@ class StoreFilters
             }
         }
 
+        // Keep what the visitor picked in the list even if nothing carries it now.
+        foreach ($attributes as $attribute) {
+            $picked = $active[$this->param($attribute)] ?? null;
+            if ($picked !== null) {
+                $linked->push((object) [
+                    'catalog_attribute_id' => $attribute->id, 'value' => $picked, 'value_en' => null, 'hex' => null, 'sort_order' => PHP_INT_MAX,
+                ]);
+            }
+        }
+
         $options = [];
         foreach ($linked->groupBy('catalog_attribute_id') as $attributeId => $values) {
             $attribute = $attributes[$attributeId];

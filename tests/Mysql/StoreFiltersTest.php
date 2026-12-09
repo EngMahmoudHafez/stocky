@@ -144,6 +144,11 @@ class StoreFiltersTest extends MysqlTestCase
         $this->assertSame(['أزرق'], $this->offered($html, 'color'));
         $this->assertSame(['L'], $this->offered($html, 'size'));
 
+        // A value picked earlier stays selected in its list after it sells out.
+        $html = $this->shop(['attr' => [$storage => '128']]);
+        $this->assertEqualsCanonicalizing(['16', '128'], $this->offered($html, "attr[{$storage}]"));
+        $this->assertMatchesRegularExpression('/<option value="128" selected/u', $html);
+
         DB::table('store_settings')->update(['hide_out_of_stock' => 0]);
         $html = $this->shop([]);
         $this->assertEqualsCanonicalizing(['16', '128'], $this->offered($html, "attr[{$storage}]"));
