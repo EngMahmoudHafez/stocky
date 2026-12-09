@@ -447,6 +447,7 @@
                 {{ $t('Add') }}
               </a-button>
             </template>
+            <p class="packs-help">{{ labels.packsHelp }}</p>
             <a-table
               v-if="product.type === 'is_single'"
               :columns="packColumns" :data-source="packs" :pagination="false"
@@ -455,6 +456,10 @@
               <template #bodyCell="{ column, record, index }">
                 <template v-if="column.key === 'name'">
                   <a-input v-model:value="record.name" size="small" :disabled="record.is_default" />
+                </template>
+                <template v-else-if="column.key === 'barcode'">
+                  <span v-if="record.is_default" class="pack-own-code">{{ labels.packBarcodeOwn }}</span>
+                  <a-input v-else v-model:value="record.barcode" size="small" :maxlength="191" :placeholder="labels.packBarcodePlaceholder" :aria-label="labels.packBarcode" />
                 </template>
                 <template v-else-if="column.key === 'multiplier'">
                   <a-input-number v-model:value="record.multiplier" :min="1" size="small" :disabled="record.is_default" style="width: 100%" />
@@ -489,6 +494,10 @@
                   <template #bodyCell="{ column, record, index }">
                     <template v-if="column.key === 'name'">
                       <a-input v-model:value="record.name" size="small" :disabled="record.is_default" />
+                    </template>
+                    <template v-else-if="column.key === 'barcode'">
+                      <span v-if="record.is_default" class="pack-own-code">{{ labels.packBarcodeOwn }}</span>
+                      <a-input v-else v-model:value="record.barcode" size="small" :maxlength="191" :placeholder="labels.packBarcodePlaceholder" :aria-label="labels.packBarcode" />
                     </template>
                     <template v-else-if="column.key === 'multiplier'">
                       <a-input-number v-model:value="record.multiplier" :min="1" size="small" :disabled="record.is_default" style="width: 100%" />
@@ -841,6 +850,8 @@ const labels = computed(() => locale.value === 'ar' ? {
   attributeType: 'نوعها', typeSelect: 'قائمة قيم', typeColor: 'ألوان',
   specs: 'المواصفات', specsHelp: 'حاجات ثابتة في المنتج كله، زي الخامة أو بلد المنشأ أو الوزن. بتظهر في صفحة المنتج وفلاتر المتجر.',
   addSpec: 'إضافة مواصفة', specAttribute: 'الخاصية', specValue: 'القيمة',
+  packBarcode: 'باركود العبوة', packBarcodeOwn: 'كود الصنف', packBarcodePlaceholder: 'امسح أو اكتب باركود الكرتونة',
+  packsHelp: 'العبوة الأساسية هي القطعة. لكل عبوة تانية (علبة، كرتونة) عدد القطع وسعرها، ولو ليها باركود: مسحه في نقطة البيع بيبيع العبوة كلها.',
 } : {
   advanced: 'More settings', hideAdvanced: 'Hide more settings',
   variants: 'Variants', addVariant: 'Add variant', photo: 'Image',
@@ -854,6 +865,8 @@ const labels = computed(() => locale.value === 'ar' ? {
   attributeType: 'Type', typeSelect: 'List of values', typeColor: 'Colors',
   specs: 'Specs', specsHelp: 'Things that are the same for the whole product, like material, country of origin or weight. Shown on the product page and in the store filters.',
   addSpec: 'Add spec', specAttribute: 'Attribute', specValue: 'Value',
+  packBarcode: 'Pack barcode', packBarcodeOwn: 'Item code', packBarcodePlaceholder: 'Scan or type the carton barcode',
+  packsHelp: 'The default pack is one piece. Each other pack (box, carton) has its piece count and price; with a barcode, scanning it at the till sells the whole pack.',
 });
 const route = useRoute();
 const router = useRouter();
@@ -1061,6 +1074,7 @@ const materielColumns = computed(() => [
 ]);
 const packColumns = computed(() => [
   { title: t('Name'), key: 'name' },
+  { title: labels.value.packBarcode, key: 'barcode', width: 190 },
   { title: t('Quantity'), key: 'multiplier', width: 110 },
   { title: t('Price'), key: 'price', width: 130 },
   { title: t('Status'), key: 'is_active', width: 90 },
@@ -1365,7 +1379,7 @@ function ensureDefaultPack() {
 }
 function addPack() {
   ensureDefaultPack();
-  packs.value.push({ id: null, name: '', multiplier: 1, price: 0, is_active: true, is_default: false });
+  packs.value.push({ id: null, name: '', barcode: '', multiplier: 1, price: 0, is_active: true, is_default: false });
 }
 function ensureVariantDefaultPack(v) {
   if (!Array.isArray(v.packs)) v.packs = [];
@@ -1379,7 +1393,7 @@ function ensureVariantDefaultPack(v) {
 }
 function addVariantPack(v) {
   ensureVariantDefaultPack(v);
-  v.packs.push({ id: null, name: '', multiplier: 1, price: 0, is_active: true, is_default: false });
+  v.packs.push({ id: null, name: '', barcode: '', multiplier: 1, price: 0, is_active: true, is_default: false });
 }
 
 /* gallery */
@@ -1723,7 +1737,7 @@ onMounted(async () => {
 
       variants.value = (p.ProductVariant || []).map(v => ({ ...v, options: { ...(v.options || {}) } }));
       const packRows = (p.packs || []).map(x => ({
-        id: x.id, name: x.name, multiplier: Number(x.multiplier), price: Number(x.price),
+        id: x.id, name: x.name, barcode: x.barcode || '', multiplier: Number(x.multiplier), price: Number(x.price),
         is_active: !!x.is_active, is_default: !!x.is_default,
         product_variant_id: x.product_variant_id || null,
       }));
@@ -1840,6 +1854,8 @@ onMounted(async () => {
 .variant-pack-block {
   margin-bottom: 16px;
 }
+.packs-help { margin: 0 0 12px; color: rgba(0, 0, 0, 0.55); font-size: 13px; }
+.pack-own-code { color: rgba(0, 0, 0, 0.45); font-size: 12px; }
 .variant-pack-block:last-child {
   margin-bottom: 0;
 }

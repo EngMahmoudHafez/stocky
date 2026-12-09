@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * One barcode = one thing on the shelf. A product code and every variant
@@ -15,9 +16,15 @@ use Illuminate\Support\Facades\DB;
  * Equality is the database's (codes columns are case-insensitive and ignore
  * trailing spaces), so "abc" and "ABC " are the same code here too.
  *
+ * Pack barcodes (box, carton…) are scanned too, so they share the rule: a
+ * pack barcode may not be any live product / variant code or another pack's
+ * barcode, and a product / variant code may not be another product's pack
+ * barcode.
+ *
  * Used by ProductsController store/update validation; the unique indexes on
- * products.active_code / product_variants.active_code back it up at DB level
- * (migration 2026_12_07_200002).
+ * products.active_code / product_variants.active_code / product_packs.
+ * active_barcode back it up at DB level (migrations 2026_12_07_200002 and
+ * 2026_12_12_100005).
  */
 final class ProductCodes
 {
@@ -34,6 +41,9 @@ final class ProductCodes
         }
         if (self::liveVariants([$code], $productId)) {
             $errors[] = self::msg("الكود {$code} مستخدم باركود لمتغير في صنف تاني.", "Code {$code} is already used by a variant of another product.");
+        }
+        if (self::livePacks([$code], $productId)) {
+            $errors[] = self::msg("الكود {$code} مستخدم باركود لعبوة في صنف تاني.", "Code {$code} is already used by a pack of another product.");
         }
 
         return $errors;
@@ -71,13 +81,67 @@ final class ProductCodes
             }
         }
 
-        $taken = array_unique(array_merge(self::liveVariants($codes, $productId), self::liveProducts($codes, $productId)));
+        $taken = array_unique(array_merge(self::liveVariants($codes, $productId), self::liveProducts($codes, $productId), self::livePacks($codes, $productId)));
         if ($taken) {
             $errors[] = self::msg('الكود '.implode('، ', $taken).' مستخدم قبل كده في صنف تاني.', 'Code '.implode(', ', $taken).' is already used by another product.');
         }
 
         if ($productId) {
             $errors = array_merge($errors, self::swapErrors($variants, $productId));
+        }
+
+        return $errors;
+    }
+
+    /**
+     * Errors for the pack barcodes of one product (store: $productId null).
+     * The default pack has no barcode of its own and is skipped.
+     *
+     * @param  mixed  $packs  the request's "packs" (JSON string or array)
+     * @param  string[]  $ownCodes  the product code and its variant codes in this request
+     * @return string[]
+     */
+    public static function packBarcodeErrors(mixed $packs, array $ownCodes, ?int $productId): array
+    {
+        $packs = is_array($packs) ? $packs : json_decode((string) $packs, true);
+        if (! is_array($packs)) {
+            return [];
+        }
+        $barcodes = [];
+        foreach ($packs as $pack) {
+            $barcode = is_array($pack) && empty($pack['is_default']) ? trim((string) ($pack['barcode'] ?? '')) : '';
+            if ($barcode !== '') {
+                $barcodes[] = $barcode;
+            }
+        }
+        if (! $barcodes) {
+            return [];
+        }
+        $errors = [];
+
+        $seen = [];
+        $repeated = [];
+        foreach ($barcodes as $barcode) {
+            if (mb_strlen($barcode) > 191) {
+                $errors[] = self::msg("باركود العبوة {$barcode} طويل قوي.", "Pack barcode {$barcode} is too long.");
+            }
+            $key = self::key($barcode);
+            isset($seen[$key]) ? $repeated[$key] = $barcode : $seen[$key] = true;
+        }
+        if ($repeated) {
+            $errors[] = self::msg('فيه باركود متكرر في العبوات: '.implode('، ', $repeated).'.', 'Duplicate pack barcodes: '.implode(', ', $repeated).'.');
+        }
+
+        $own = array_map(fn ($c) => self::key((string) $c), array_filter($ownCodes, fn ($c) => trim((string) $c) !== ''));
+        $same = array_values(array_filter($barcodes, fn ($b) => in_array(self::key($b), $own, true)));
+        if ($same) {
+            $errors[] = self::msg('باركود العبوة '.implode('، ', array_unique($same)).' هو نفس كود الصنف أو كود متغير فيه. العبوة محتاجة باركود خاص بيها.',
+                'Pack barcode '.implode(', ', array_unique($same)).' is the same as the product or variant code.');
+        }
+
+        $taken = array_unique(array_merge(self::liveProducts($barcodes, $productId), self::liveVariants($barcodes, $productId), self::livePacks($barcodes, $productId)));
+        if ($taken) {
+            $errors[] = self::msg('الباركود '.implode('، ', $taken).' مستخدم قبل كده في صنف تاني.', 'Barcode '.implode(', ', $taken).' is already used by another product.');
         }
 
         return $errors;
@@ -149,6 +213,26 @@ final class ProductCodes
         return DB::table('product_variants')->whereNull('deleted_at')->whereIn('code', $codes)
             ->when($exceptProductId, fn ($q) => $q->where('product_id', '!=', $exceptProductId))
             ->pluck('code')->unique()->values()->all();
+    }
+
+    /** Live pack barcodes among $codes that belong to products other than $exceptProductId. */
+    private static function livePacks(array $codes, ?int $exceptProductId): array
+    {
+        if (! self::packsHaveBarcodes()) {
+            return [];
+        }
+
+        return DB::table('product_packs as pk')->join('products as p', 'p.id', '=', 'pk.product_id')
+            ->whereNull('pk.deleted_at')->whereNull('p.deleted_at')->whereIn('pk.barcode', $codes)
+            ->when($exceptProductId, fn ($q) => $q->where('pk.product_id', '!=', $exceptProductId))
+            ->pluck('pk.barcode')->unique()->values()->all();
+    }
+
+    private static function packsHaveBarcodes(): bool
+    {
+        static $ready = null;
+
+        return $ready ??= Schema::hasColumn('product_packs', 'barcode');
     }
 
     /** Comparison key matching the column collation (case-insensitive, trailing spaces ignored). */

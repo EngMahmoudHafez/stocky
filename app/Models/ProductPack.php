@@ -24,6 +24,7 @@ class ProductPack extends Model
         'product_id',
         'product_variant_id',
         'name',
+        'barcode',
         'multiplier',
         'price',
         'is_active',
@@ -38,6 +39,19 @@ class ProductPack extends Model
         'is_active' => 'boolean',
         'is_default' => 'boolean',
     ];
+
+    /** What the POS / sale screens need of an active pack. */
+    public function payload(): array
+    {
+        return [
+            'id' => $this->id,
+            'name' => $this->name,
+            'barcode' => $this->barcode,
+            'multiplier' => (float) $this->multiplier,
+            'price' => (float) $this->price,
+            'is_default' => (bool) $this->is_default,
+        ];
+    }
 
     public function product()
     {

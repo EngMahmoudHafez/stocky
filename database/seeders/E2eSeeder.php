@@ -13,7 +13,8 @@ use RuntimeException;
 /**
  * Data for the Playwright smoke tests (tests/e2e). Runs on top of the Iraqi
  * demo seed: gives the demo cashier and manager known test passwords, and the
- * cashier a cash drawer with an open shift, so a cash sale can go through from the POS.
+ * cashier a cash drawer with an open shift, so a cash sale can go through from the POS,
+ * and turns on multi-pack selling with one scannable pack of three.
  *
  * Refuses to run unless the database name ends in "_e2e", so it can never
  * touch a real or development database.
@@ -28,6 +29,10 @@ class E2eSeeder extends Seeder
     public const CASHIER_PASSWORD = 'e2e-cashier-only';
 
     public const MANAGER_PASSWORD = 'e2e-manager-only';
+
+    public const PACK_VARIANT = 'IQ-TEE-CRM-L';
+
+    public const PACK_BARCODE = 'IQ-TEE-CRM-L-PK3';
 
     public function run(): void
     {
@@ -46,6 +51,15 @@ class E2eSeeder extends Seeder
             ->forceFill(['password' => Hash::make(self::MANAGER_PASSWORD)])->save();
 
         $warehouseId = (int) DB::table('user_warehouse')->where('user_id', $cashier->id)->value('warehouse_id');
+
+        // Multi-pack selling with a scannable pack (tests/e2e/packs.spec.js).
+        DB::table('settings')->update(['enable_multi_pack_selling' => 1]);
+        $variant = DB::table('product_variants')->where('code', self::PACK_VARIANT)->whereNull('deleted_at')->first(['id', 'product_id', 'price']);
+        $now = now();
+        DB::table('product_packs')->insert([
+            ['product_id' => $variant->product_id, 'product_variant_id' => $variant->id, 'name' => 'قطعة', 'barcode' => null, 'multiplier' => 1, 'price' => $variant->price, 'is_active' => 1, 'is_default' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['product_id' => $variant->product_id, 'product_variant_id' => $variant->id, 'name' => 'باكت 3', 'barcode' => self::PACK_BARCODE, 'multiplier' => 3, 'price' => 990, 'is_active' => 1, 'is_default' => 0, 'created_at' => $now, 'updated_at' => $now],
+        ]);
 
         $drawer = Account::create([
             'account_num' => 'E2E-DRAWER', 'account_name' => 'درج الكاشير (اختبار)',

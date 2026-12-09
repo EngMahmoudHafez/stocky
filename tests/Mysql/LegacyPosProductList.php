@@ -90,6 +90,7 @@ final class LegacyPosProductList
                 $packsByKey[$pr->product_id.':'.($pr->product_variant_id ?? 0)][] = [
                     'id' => $pr->id,
                     'name' => $pr->name,
+                    'barcode' => $pr->barcode, // added with pack barcodes (2026-12)
                     'multiplier' => (float) $pr->multiplier,
                     'price' => (float) $pr->price,
                     'is_default' => (bool) $pr->is_default,

@@ -316,8 +316,9 @@ trait SavesProductDetails
      * Only runs when the global feature toggle is on; otherwise existing packs
      * are left untouched so turning the feature off never destroys config. The
      * incoming "packs" payload is a JSON array of
-     * { id?, name, multiplier, price, is_active, is_default,
-     *   product_variant_id?, variant_name? }.
+     * { id?, name, barcode?, multiplier, price, is_active, is_default,
+     *   product_variant_id?, variant_name? }. The default pack has no barcode
+     * (it sells under the item's own code); ProductCodes validated the rest.
      *
      * Single products keep one flat pack list (product_variant_id NULL).
      * Variant products carry one pack list per variant: each row is resolved to
@@ -399,10 +400,12 @@ trait SavesProductDetails
                 continue;
             }
 
+            $barcode = $isDefault ? '' : trim((string) ($p['barcode'] ?? ''));
             $groups[$scope][] = [
                 'id' => ! empty($p['id']) ? (int) $p['id'] : null,
                 'product_variant_id' => $variantId,
                 'name' => $name,
+                'barcode' => $barcode !== '' ? mb_substr($barcode, 0, 191) : null,
                 'multiplier' => $multiplier,
                 'price' => max(0, $price),
                 'is_active' => $isActive,
@@ -422,6 +425,7 @@ trait SavesProductDetails
                     'id' => null,
                     'product_variant_id' => $variantId,
                     'name' => 'Default',
+                    'barcode' => null,
                     'multiplier' => 1.0,
                     'price' => max(0, $variantId !== null
                         ? (float) ($variantPriceById[$variantId] ?? 0)
@@ -433,6 +437,10 @@ trait SavesProductDetails
         }
 
         // Reconcile against existing rows by id.
+        // Packs are saved one by one: clear the old barcodes first (before
+        // loading, so an unchanged barcode is still written back) so two packs
+        // can swap barcodes without tripping the unique index.
+        ProductPack::where('product_id', $product->id)->whereNull('deleted_at')->whereNotNull('barcode')->update(['barcode' => null]);
         $existing = ProductPack::where('product_id', $product->id)->whereNull('deleted_at')->get()->keyBy('id');
         $keptIds = [];
 
@@ -446,6 +454,7 @@ trait SavesProductDetails
                 }
                 $pack->product_variant_id = $row['product_variant_id'];
                 $pack->name = $row['name'];
+                $pack->barcode = $row['barcode'];
                 $pack->multiplier = $row['multiplier'];
                 $pack->price = $row['price'];
                 $pack->is_active = $row['is_active'];

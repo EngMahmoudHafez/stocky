@@ -2713,13 +2713,7 @@ if ((int) $user_auth->is_all_warehouses === 1) {
                         ->orderBy('is_default', 'desc')
                         ->orderBy('id')
                         ->get() as $pk) {
-                        $mpPacksByKey[$pk->product_id.':'.($pk->product_variant_id ?? 0)][] = [
-                            'id' => $pk->id,
-                            'name' => $pk->name,
-                            'multiplier' => (float) $pk->multiplier,
-                            'price' => (float) $pk->price,
-                            'is_default' => (bool) $pk->is_default,
-                        ];
+                        $mpPacksByKey[$pk->product_id.':'.($pk->product_variant_id ?? 0)][] = $pk->payload();
                     }
                 }
             }

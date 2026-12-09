@@ -785,19 +785,27 @@ async function onScan(code) {
     return;
   }
   const p = hit.product;
-  await onProductPicked(p);
+  await onProductPicked(p, hit.packId ?? null);
   if (hit.weight != null) {
     const line = lines.value.find(l => l.product_id === p.id);
     if (line) setQty(line, hit.weight);
   }
 }
 
-async function onProductPicked(p) {
+/** The line's pack for merging: null for the default pack (one piece). */
+function packKeyOf(line) {
+  const pack = getSelectedPack(line);
+  return pack && !pack.is_default ? String(pack.id) : null;
+}
+
+async function onProductPicked(p, packId = null) {
   if (!p) return;
   const variantId = p.product_variant_id ?? 0;
+  const wantedPack = packId ? String(packId) : null;
 
+  // A carton line and a piece line of the same item stay separate lines.
   const existing = lines.value.find(
-    l => l.product_id === p.id && (l.product_variant_id ?? 0) === (variantId || 0)
+    l => l.product_id === p.id && (l.product_variant_id ?? 0) === (variantId || 0) && packKeyOf(l) === wantedPack
   );
   if (existing) {
     setQty(existing, Number(existing.quantity) + 1);
@@ -861,6 +869,10 @@ async function onProductPicked(p) {
     }
     if (clientTier.value && !(getSelectedPack(line) && !getSelectedPack(line).is_default)) applyPriceType(line);
     lines.value.push(line);
+    // Scanned box / carton barcode: start the line on that pack.
+    if (wantedPack && (line.packs || []).some(pk => String(pk.id) === wantedPack && !pk.is_default)) {
+      onChangePack(lines.value[lines.value.length - 1], Number(packId));
+    }
   } catch (e) {
     message.error(apiError(e));
   }

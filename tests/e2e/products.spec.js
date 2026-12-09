@@ -93,4 +93,10 @@ test('an existing colour/size product opens on «اللون» × «المقاس�
     await expect(axes).toHaveCount(2);
     await expect(axes.nth(1).locator('.pdp-opt')).toHaveText(['S', 'M', 'L', 'XL']);
     await expect(axes.nth(0).locator('.pdp-opt')).toHaveCount(2);
+
+    // The seeded pack (E2eSeeder) kept its barcode through the save.
+    await page.goto('/next/products/1/edit');
+    await page.getByRole('button', { name: 'إعدادات إضافية' }).click();
+    const packBlock = page.locator('.variant-pack-block').filter({ hasText: 'أوف وايت / L' });
+    await expect(packBlock.getByRole('textbox', { name: 'باركود العبوة' })).toHaveValue('IQ-TEE-CRM-L-PK3');
 });

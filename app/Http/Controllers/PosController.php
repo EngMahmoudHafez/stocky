@@ -1270,13 +1270,7 @@ class PosController extends BaseController
                     ->orderBy('is_default', 'desc')
                     ->orderBy('id')
                     ->get() as $pk) {
-                    $mpPacksByKey[$pk->product_id.':'.($pk->product_variant_id ?? 0)][] = [
-                        'id' => $pk->id,
-                        'name' => $pk->name,
-                        'multiplier' => (float) $pk->multiplier,
-                        'price' => (float) $pk->price,
-                        'is_default' => (bool) $pk->is_default,
-                    ];
+                    $mpPacksByKey[$pk->product_id.':'.($pk->product_variant_id ?? 0)][] = $pk->payload();
                 }
             }
         }
@@ -1534,13 +1528,7 @@ class PosController extends BaseController
                     ->orderBy('id')
                     ->get();
                 foreach ($packRows as $pr) {
-                    $packsByKey[$pr->product_id.':'.($pr->product_variant_id ?? 0)][] = [
-                        'id' => $pr->id,
-                        'name' => $pr->name,
-                        'multiplier' => (float) $pr->multiplier,
-                        'price' => (float) $pr->price,
-                        'is_default' => (bool) $pr->is_default,
-                    ];
+                    $packsByKey[$pr->product_id.':'.($pr->product_variant_id ?? 0)][] = $pr->payload();
                 }
             }
         }

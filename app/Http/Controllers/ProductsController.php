@@ -547,6 +547,20 @@ class ProductsController extends BaseController
                 ];
             }
 
+            // Pack barcodes (box, carton…): unique like any code (Arabic messages).
+            if ($request->has('packs') && (bool) (Setting::whereNull('deleted_at')->value('enable_multi_pack_selling') ?? false)) {
+                $productRules['packs'] = [
+                    function ($attribute, $value, $fail) use ($request) {
+                        $variants = $request->type === 'is_variant' ? $request->variants : [];
+                        $variants = is_array($variants) ? $variants : json_decode((string) $variants, true);
+                        $ownCodes = array_merge([(string) $request['code']], array_map(fn ($v) => (string) ($v['code'] ?? ''), is_array($variants) ? $variants : []));
+                        foreach (\App\Services\ProductCodes::packBarcodeErrors($value, $ownCodes, null) as $error) {
+                            $fail($error);
+                        }
+                    },
+                ];
+            }
+
             // validate the request data
             $validatedData = $request->validate($productRules, [
                 'code.unique' => 'Product code already used.',
@@ -1114,6 +1128,20 @@ class ProductsController extends BaseController
                 ];
             }
 
+            // Pack barcodes (box, carton…): unique like any code (Arabic messages).
+            if ($request->has('packs') && (bool) (Setting::whereNull('deleted_at')->value('enable_multi_pack_selling') ?? false)) {
+                $productRules['packs'] = [
+                    function ($attribute, $value, $fail) use ($request, $id) {
+                        $variants = $request->type === 'is_variant' ? $request->variants : [];
+                        $variants = is_array($variants) ? $variants : json_decode((string) $variants, true);
+                        $ownCodes = array_merge([(string) $request['code']], array_map(fn ($v) => (string) ($v['code'] ?? ''), is_array($variants) ? $variants : []));
+                        foreach (\App\Services\ProductCodes::packBarcodeErrors($value, $ownCodes, (int) $id) as $error) {
+                            $fail($error);
+                        }
+                    },
+                ];
+            }
+
             // validate the request data
             $validatedData = $request->validate($productRules, [
                 'code.unique' => 'Product code already used.',
@@ -1653,6 +1681,8 @@ class ProductsController extends BaseController
             ProductVariant::where('product_id', $id)->update([
                 'deleted_at' => Carbon::now(),
             ]);
+            // Its packs go too, so their barcodes can be used again.
+            ProductPack::where('product_id', $id)->whereNull('deleted_at')->update(['deleted_at' => Carbon::now()]);
 
         }, 10);
 
@@ -1703,6 +1733,8 @@ class ProductsController extends BaseController
                 ProductVariant::where('product_id', $product_id)->update([
                     'deleted_at' => Carbon::now(),
                 ]);
+                // Its packs go too, so their barcodes can be used again.
+                ProductPack::where('product_id', $product_id)->whereNull('deleted_at')->update(['deleted_at' => Carbon::now()]);
             }
 
         }, 10);
@@ -1988,6 +2020,7 @@ class ProductsController extends BaseController
             $item['packs'][] = [
                 'id' => $pack->id,
                 'name' => $pack->name,
+                'barcode' => $pack->barcode,
                 'multiplier' => (float) $pack->multiplier,
                 'price' => (float) $pack->price,
                 'is_active' => (bool) $pack->is_active,

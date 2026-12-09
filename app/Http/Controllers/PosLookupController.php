@@ -16,6 +16,7 @@ use App\Services\StockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * POS lookups (read-only):
@@ -226,13 +227,14 @@ class PosLookupController extends Controller
         // then partial name / code matches (same rules as the product picker).
         $exact = fn ($rows) => $rows->each(fn ($r) => $r->exact = true);
         $found = collect()
+            ->concat($exact($this->packBarcodeHits($q)))
             ->concat($exact($variantQuery()->where(fn ($w) => $w->where('v.code', $q)->orWhere('v.gtin', $q))->limit(10)->get()))
             ->concat($exact($productQuery()->where(fn ($w) => $w->where('p.code', $q)->orWhere('p.gtin', $q))->limit(10)->get()))
             ->concat($productQuery()->where(fn ($w) => $w->where('p.name', 'like', $like)->orWhere('p.code', 'like', $like))
                 ->orderBy('p.name')->limit(10)->get())
             ->concat($variantQuery()->where(fn ($w) => $w->where('v.code', 'like', $like)->orWhere('v.name', 'like', $like))
                 ->orderBy('p.name')->orderBy('v.id')->limit(10)->get())
-            ->unique(fn ($r) => $r->product_id.':'.($r->variant_id ?? 'p'))
+            ->unique(fn ($r) => $r->product_id.':'.($r->variant_id ?? 'p').':'.($r->pack_id ?? ''))
             ->take(10);
 
         // Product rows of a variant product: the parent price is 0, show its variants' range.
@@ -246,6 +248,21 @@ class PosLookupController extends Controller
         return response()->json(['results' => $found->map(function ($r) use ($units, $variantPrices) {
             $factor = $this->unitFactor($r->unit_sale_id ? $units->get($r->unit_sale_id) : null);
             $range = $r->variant_id === null ? $variantPrices->get($r->product_id) : null;
+            if (isset($r->pack_id)) {
+                // A box / carton barcode: the pack's own fixed price.
+                $name = $r->variant_name !== null ? '['.$r->variant_name.']'.$r->product_name : $r->product_name;
+
+                return [
+                    'product_id' => (int) $r->product_id,
+                    'variant_id' => $r->variant_id !== null ? (int) $r->variant_id : null,
+                    'name' => $name.' — '.$r->pack_name.' (×'.rtrim(rtrim(number_format((float) $r->pack_multiplier, 3, '.', ''), '0'), '.').')',
+                    'code' => $r->code,
+                    'image' => explode(',', (string) $r->image)[0] ?: 'no-image.png',
+                    'price' => round((float) $r->price, 2),
+                    'price_max' => round((float) $r->price, 2),
+                    'exact' => true,
+                ];
+            }
 
             return [
                 'product_id' => (int) $r->product_id,
@@ -258,6 +275,25 @@ class PosLookupController extends Controller
                 'exact' => (bool) ($r->exact ?? false),
             ];
         })->values()->all()]);
+    }
+
+    /** Active packs whose barcode is exactly $q (Multi-Pack Selling on). */
+    private function packBarcodeHits(string $q): Collection
+    {
+        if (! Schema::hasColumn('product_packs', 'barcode')
+            || ! (bool) (DB::table('settings')->whereNull('deleted_at')->value('enable_multi_pack_selling') ?? false)) {
+            return collect();
+        }
+
+        return DB::table('product_packs as pk')
+            ->join('products as p', 'p.id', '=', 'pk.product_id')
+            ->leftJoin('product_variants as v', 'v.id', '=', 'pk.product_variant_id')
+            ->whereNull('pk.deleted_at')->where('pk.is_active', 1)->where('pk.barcode', $q)
+            ->whereNull('p.deleted_at')->where('p.is_active', 1)
+            ->where(fn ($w) => $w->whereNull('pk.product_variant_id')->orWhereNull('v.deleted_at'))
+            ->limit(5)
+            ->get(['p.id as product_id', 'pk.product_variant_id as variant_id', 'p.name as product_name', 'v.name as variant_name',
+                'pk.barcode as code', 'p.image', 'pk.price', 'p.unit_sale_id', 'pk.id as pack_id', 'pk.name as pack_name', 'pk.multiplier as pack_multiplier']);
     }
 
     public function priceCheckShow(Request $request, int $productId)

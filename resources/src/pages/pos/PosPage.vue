@@ -5639,6 +5639,15 @@ export default {
         this.product.product_pack_id    = _defPack ? _defPack.id : null;
         this.product.pack_multiplier    = 1;
         this.product.pack_name          = _defPack ? _defPack.name : null;
+        const _scanPackId = this.product.scan_pack_id;
+        delete this.product.scan_pack_id;
+        const _scanPack = _scanPackId ? this.product.packs.find(p => String(p.id) === String(_scanPackId) && !p.is_default) : null;
+        if (_scanPack) {
+          this.product.product_pack_id = _scanPack.id;
+          this.product.pack_multiplier = Number(_scanPack.multiplier) || 1;
+          this.product.pack_name       = _scanPack.name;
+          this.product.quantity        = 1;
+        }
 
         // Set current stock quantity from warehouse data (already adjusted for shadow stock if applied below)
         this.product.current = data.qte_sale || 0;
@@ -5841,10 +5850,13 @@ export default {
       const targetVariantId = (this.product.product_variant_id === undefined || this.product.product_variant_id === null)
         ? null
         : this.product.product_variant_id;
+      const targetPack = this.packKeyOf(this.product);
       const existingIndex = this.details.findIndex(d => {
         const dVariant = (d.product_variant_id === undefined || d.product_variant_id === null) ? null : d.product_variant_id;
         const rowHasId = d.product_id !== undefined && d.product_id !== null;
         // Prefer strict match by ids when both sides have ids
+        // A carton line and a piece line of the same item stay separate lines.
+        if (this.packKeyOf(d) !== targetPack) return false;
         if (hasProductIds && rowHasId) {
           return (d.product_id === this.product.product_id) && (dVariant === targetVariantId) && (d.sale_unit_id === this.product.sale_unit_id);
         }
@@ -5949,6 +5961,8 @@ export default {
       } catch(e) {}
       this.applyTierToLine(newItem); // Phase 4 – W2-A: customer price tier
       this.details.unshift(newItem);
+      // Scanned box / carton: its fixed pack price and the per-pack stock guard.
+      if (this.packKeyOf(newItem) !== null) this.onChangePack(this.details[0]);
       setTimeout(() => {
         this.load_product = true;
       }, 300);
@@ -6163,6 +6177,12 @@ export default {
     },
 
     //--------------------------- Multi-Pack Selling helpers ---------------------------\\
+    /** The line's pack for merging: null for the default pack (one piece). */
+    packKeyOf(detail){
+      const pack = this.getSelectedPack(detail);
+      return pack && !pack.is_default ? String(pack.id) : null;
+    },
+
     getSelectedPack(detail){
       if (!detail || !detail.packs || !detail.product_pack_id) return null;
       return detail.packs.find(p => String(p.id) === String(detail.product_pack_id)) || null;
@@ -6376,6 +6396,12 @@ export default {
         this.productFitsVehicle(product) &&
         (product.product_type === 'is_service' || this.isOversellingAllowed || Number(product.qte_sale) > 0)
       );
+      // Multi-Pack Selling: a box / carton barcode adds that pack, not one piece.
+      const packHit = this.findPackByBarcode(available, term);
+      if (packHit) {
+        this.addScannedProduct(packHit.product, null, packHit.pack);
+        return;
+      }
       const matches = available.filter(product => this.catalogSearchFields(product).some(field => field.includes(term)));
       const exact = matches.filter(product => this.catalogSearchFields(product).slice(0, 2).includes(term));
       if (exact.length === 1) {
@@ -6401,9 +6427,21 @@ export default {
       return [product.code, product.barcode, product.name].map(field => String(field ?? '').toLowerCase());
     },
 
-    addScannedProduct(product, weight = null) {
+    addScannedProduct(product, weight = null, pack = null) {
       if (this.pos_settings.barcode_scanning_sound) this.audio.play().catch(() => {});
-      this.Check_Product_Exist(product, product.id, weight);
+      this.Check_Product_Exist(product, product.id, weight, pack);
+    },
+
+    /** The (product, pack) whose pack barcode is exactly the scanned term. */
+    findPackByBarcode(list, term) {
+      for (const product of list) {
+        for (const pack of (product.packs || [])) {
+          if (!pack.is_default && pack.barcode && String(pack.barcode).trim().toLowerCase() === term) {
+            return { product, pack };
+          }
+        }
+      }
+      return null;
     },
 
     addWeightedBarcode(barcode, available) {
@@ -6417,7 +6455,7 @@ export default {
       return true;
     },
 
-    Check_Product_Exist(product, id, weight = null) {
+    Check_Product_Exist(product, id, weight = null, pack = null) {
       // Vehicle Fitment purchase guard: incompatible parts cannot be added.
       if (product && !this.productFitsVehicle(product)) {
         this.makeToast(
@@ -6432,6 +6470,8 @@ export default {
         NProgress.start();
         NProgress.set(0.1);
         this.product = {};
+        // A scanned pack barcode: the line starts on that pack (applyDetail).
+        if (pack) this.product.scan_pack_id = pack.id;
 
         if( product.product_type == 'is_service'){
           this.product.quantity = 1;
