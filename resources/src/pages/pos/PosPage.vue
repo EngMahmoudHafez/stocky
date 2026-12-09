@@ -5613,6 +5613,7 @@ export default {
         this.product.min_price             = data.min_price || 0;
         this.product.retail_unit_price     = data.Unit_price;
         this.product.wholesale_unit_price  = data.Unit_price_wholesale;
+        this.product.tier_prices           = data.tier_prices || {};
         // Phase 4 – W2-A: the product's own discount is not the cashier's (role limits).
         this.product.catalogue_discount        = data.discount;
         this.product.catalogue_discount_method = data.discount_method;
@@ -5711,6 +5712,7 @@ export default {
           pack_multiplier: 1,
           pack_name: null,
           retail_unit_price: p.Unit_price != null ? p.Unit_price : (p.Net_price != null ? p.Net_price : (p.price != null ? p.price : 0)),
+          tier_prices: p.tier_prices || {},
         };
 
         // Ensure price fields (Net_price, taxe, Total_price) are consistent,
@@ -6676,7 +6678,7 @@ export default {
           // Phase 4 – W2-A: the draft's customer tier applies to items added from now on.
           this.clientTier = null;
           if (this.selectedClientId) {
-            axios.get(`customer-tiers/client/${this.selectedClientId}`)
+            axios.get(`customer-tiers/client/${this.selectedClientId}`, { params: { warehouse_id: this.sale.warehouse_id || undefined } })
               .then(r => { this.clientTier = (r.data && r.data.tier) || null; })
               .catch(() => { this.clientTier = null; });
           }
@@ -7005,6 +7007,8 @@ export default {
       this.category_id = '';
       this.brand_id = '';
       this.getProducts();
+      // Price levels: a branch may have its own level.
+      this.refreshClientTier();
 
       // Refresh batch availability on existing batch-tracked cart lines (warehouse-specific).
       if (Array.isArray(this.details)) {
@@ -7291,7 +7295,7 @@ export default {
 
       if (!selectedClientId) {
         this.selectedClientId = "";
-        this.setClientTier(null);
+        this.refreshClientTier();
         this.CalculTotal();
         return;
       }
@@ -7305,7 +7309,7 @@ export default {
         const [pointsRes, briefRes, tierRes] = await Promise.allSettled([
           axios.get(`/get_points_client/${client.id}`),
           axios.get(`/clients/${client.id}/brief`),
-          axios.get(`customer-tiers/client/${client.id}`),
+          axios.get(`customer-tiers/client/${client.id}`, { params: { warehouse_id: this.sale.warehouse_id || undefined } }),
         ]);
         if (seq !== this._clientSelectSeq) return;
 
@@ -7329,7 +7333,7 @@ export default {
         this.selectedClientId = "";
         this.selectedClientCreditLimit = 0;
         this.selectedClientNetBalance = 0;
-        this.setClientTier(null);
+        this.refreshClientTier();
       }
 
       this.CalculTotal();
@@ -7966,19 +7970,44 @@ export default {
       return { over, linePct: round(linePct), invoicePct: round(Math.min(invoicePct, 100)) };
     },
     // ===== Phase 4 – W2-A: customer price tiers =====
+    /**
+     * Re-read the level for the current customer at the current branch: the
+     * customer's own level, else the branch's (also for the walk-in customer).
+     */
+    async refreshClientTier() {
+      const seq = this._tierSeq = (this._tierSeq || 0) + 1;
+      let tier = null;
+      try {
+        const r = await axios.get(`customer-tiers/client/${Number(this.selectedClientId) || 0}`, { params: { warehouse_id: this.sale.warehouse_id || undefined } });
+        tier = (r.data && r.data.tier) || null;
+      } catch (e) { tier = null; }
+      if (seq !== this._tierSeq) return;
+      this.setClientTier(tier);
+    },
     setClientTier(tier) {
+      this._tierSeq = (this._tierSeq || 0) + 1; // an older refresh must not override this
       const changed = JSON.stringify(this.clientTier) !== JSON.stringify(tier);
       this.clientTier = tier;
       for (const d of this.details || []) this.applyTierToLine(d);
-      if (changed && tier) {
+      // The branch's level is the usual price there: no notice for it.
+      if (changed && tier && tier.source !== 'branch') {
         this.makeToast('info', this.$t('Tier_prices_applied', { name: tier.name }), this.$t('Customer_tier'));
       }
       this.CalculTotal();
     },
-    /** Same formula as the server: base (retail / wholesale) − tier %, never below the minimum price. */
+    /**
+     * Same rule as the server: the item's own price for the level when set,
+     * else base (retail / wholesale) − level %; never below the minimum price.
+     */
     tierUnitPrice(d) {
       const tier = this.clientTier;
       if (!tier) return null;
+      const own = d.tier_prices ? d.tier_prices[tier.id] : undefined;
+      if (own !== undefined && own !== null && own !== '') {
+        const ownMin = Number(d.min_price) || 0;
+        const ownPrice = Math.round(Number(own) * 100) / 100;
+        return ownMin > 0 && ownPrice < ownMin ? Math.round(ownMin * 100) / 100 : ownPrice;
+      }
       const retail = Number(d.retail_unit_price) || 0;
       const wholesale = Number(d.wholesale_unit_price) || 0;
       const base = tier.price_type === 'wholesale' && wholesale > 0 ? wholesale : retail;

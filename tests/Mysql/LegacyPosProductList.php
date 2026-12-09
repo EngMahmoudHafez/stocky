@@ -295,6 +295,7 @@ final class LegacyPosProductList
         $item['wholesale_Net_price'] = $wholesale_net_price;
         // Return raw min price from DB without discount/tax/unit conversion
         $item['min_price'] = $baseMinPrice;
+        $item['tier_prices'] = []; // added with price levels (2026-12); no level prices in this fixture
 
         $data[] = $item;
     }

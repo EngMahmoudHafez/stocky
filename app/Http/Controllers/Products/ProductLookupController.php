@@ -294,6 +294,9 @@ class ProductLookupController extends BaseController
             }
         }
 
+        $tierPricing = app(\App\Services\CustomerTierPricing::class);
+        $tierPricing->preloadItemPrices($product_warehouse_data->pluck('product_id')->map(fn ($id) => (int) $id)->all());
+
         foreach ($product_warehouse_data as $product_warehouse) {
 
             if ($product_warehouse->product_variant_id) {
@@ -444,6 +447,7 @@ class ProductLookupController extends BaseController
             $item['wholesale_Net_price'] = $wholesale_net_price;
             // return raw min price from DB without discount/tax/unit conversion
             $item['min_price'] = $product_warehouse['product']->min_price ?? 0;
+            $item['tier_prices'] = $tierPricing->saleUnitPrices((int) $product_warehouse->product_id, $product_warehouse->product_variant_id ? (int) $product_warehouse->product_variant_id : null, $product_warehouse['product']['unitSale']);
 
             $data[] = $item;
         }
@@ -728,6 +732,7 @@ class ProductLookupController extends BaseController
 
         $item['Unit_price_wholesale'] = $wholesale_unit_price;
         $item['wholesale_Net_price'] = $wholesale_total_price;
+        $item['tier_prices'] = app(\App\Services\CustomerTierPricing::class)->saleUnitPrices((int) $Product_data->id, $Product_data['type'] == 'is_variant' ? (int) $variant_id : null, $Product_data['unitSale']);
 
         // Compute min price per sale unit (no discount/tax), to compare with Net_price
         $min_price_raw = ($Product_data['type'] == 'is_variant' && isset($product_variant_data))

@@ -24,7 +24,7 @@ class ProductsEndpointsSmokeTest extends FinanceTestCase
 
     private const DETAIL_TAIL = ['CountQTY_variants', 'CountQTY', 'image', 'images', 'packs'];
 
-    private const LINE_KEYS = ['id', 'image', 'product_type', 'Type_barcode', 'unit_id', 'unit', 'purchase_unit_id', 'unitPurchase', 'sale_unit_id', 'unitSale', 'tax_method', 'tax_percent', 'discount_method', 'discount', 'is_imei', 'not_selling', 'hide_from_online_store', 'is_batch_tracked', 'code', 'name', 'Unit_cost', 'fix_cost', 'Unit_price', 'fix_price', 'DiscountNet', 'Total_cost', 'Total_price', 'Net_cost', 'Net_price', 'tax_price', 'tax_cost', 'Unit_price_wholesale', 'wholesale_Net_price', 'min_price', 'qte', 'qte_sale', 'warehouse_location', 'packs'];
+    private const LINE_KEYS = ['id', 'image', 'product_type', 'Type_barcode', 'unit_id', 'unit', 'purchase_unit_id', 'unitPurchase', 'sale_unit_id', 'unitSale', 'tax_method', 'tax_percent', 'discount_method', 'discount', 'is_imei', 'not_selling', 'hide_from_online_store', 'is_batch_tracked', 'code', 'name', 'Unit_cost', 'fix_cost', 'Unit_price', 'fix_price', 'DiscountNet', 'Total_cost', 'Total_price', 'Net_cost', 'Net_price', 'tax_price', 'tax_cost', 'Unit_price_wholesale', 'wholesale_Net_price', 'tier_prices', 'min_price', 'qte', 'qte_sale', 'warehouse_location', 'packs'];
 
     private array $b;
 

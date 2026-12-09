@@ -437,6 +437,43 @@
 
           <!-- Multi-pack selling (single products: one flat list; variant
                products: one pack list per variant) -->
+          <!-- Price levels: each level's own price for this item (empty = the level's formula). -->
+          <a-card
+            v-if="advanced && priceTiers.length && (product.type === 'is_single' || (product.type === 'is_variant' && variants.length))"
+            size="small" :title="labels.tierPrices" style="margin-bottom: 16px" data-testid="tier-prices"
+          >
+            <p class="packs-help">{{ labels.tierPricesHelp }}</p>
+            <a-row v-if="product.type === 'is_single'" :gutter="16">
+              <a-col v-for="t in priceTiers" :key="t.id" :xs="12" :md="6">
+                <a-form-item :label="t.name">
+                  <a-input-number
+                    :value="tierPrices[t.id]" :min="0" style="width: 100%"
+                    :placeholder="tierPlaceholder(t, product.price, product.wholesale_price, product.min_price)"
+                    :aria-label="t.name"
+                    @update:value="val => setTierPrice(tierPrices, t.id, val)"
+                  />
+                </a-form-item>
+              </a-col>
+            </a-row>
+            <a-table
+              v-else
+              :columns="tierColumns" :data-source="variants" :pagination="false" size="small"
+              :row-key="(v, i) => v.id || `n-${i}`" :scroll="{ x: 'max-content' }"
+            >
+              <template #bodyCell="{ column, record }">
+                <template v-if="column.key === 'variant'">{{ record.text || record.name }}</template>
+                <template v-else-if="column.tierId">
+                  <a-input-number
+                    :value="(record.tier_prices || {})[column.tierId]" :min="0" style="width: 120px"
+                    :placeholder="tierPlaceholder(column.tier, record.price, record.wholesale, record.min_price || product.min_price)"
+                    :aria-label="`${column.title} — ${record.text || record.name}`"
+                    @update:value="val => setTierPrice(record.tier_prices || (record.tier_prices = {}), column.tierId, val)"
+                  />
+                </template>
+              </template>
+            </a-table>
+          </a-card>
+
           <a-card
             v-if="advanced && enableMultiPack && (product.type === 'is_single' || (product.type === 'is_variant' && variants.length))"
             size="small" :title="$t('Multi_Pack_Selling')" style="margin-bottom: 16px"
@@ -852,6 +889,9 @@ const labels = computed(() => locale.value === 'ar' ? {
   addSpec: 'إضافة مواصفة', specAttribute: 'الخاصية', specValue: 'القيمة',
   packBarcode: 'باركود العبوة', packBarcodeOwn: 'كود الصنف', packBarcodePlaceholder: 'امسح أو اكتب باركود الكرتونة',
   packsHelp: 'العبوة الأساسية هي القطعة. لكل عبوة تانية (علبة، كرتونة) عدد القطع وسعرها، ولو ليها باركود: مسحه في نقطة البيع بيبيع العبوة كلها.',
+  tierPrices: 'أسعار الشرائح',
+  tierPricesHelp: 'سعر خاص للصنف ده لكل شريحة (جملة، موزعين…). سيبه فاضي والشريحة تحسب سعرها من الخصم بتاعها (الرقم الباهت). ميقلش عن أقل سعر بيع. العبوات (كرتونة…) بتفضل بسعرها.',
+  tierAuto: 'تلقائي', variant: 'المتغير',
 } : {
   advanced: 'More settings', hideAdvanced: 'Hide more settings',
   variants: 'Variants', addVariant: 'Add variant', photo: 'Image',
@@ -867,6 +907,9 @@ const labels = computed(() => locale.value === 'ar' ? {
   addSpec: 'Add spec', specAttribute: 'Attribute', specValue: 'Value',
   packBarcode: 'Pack barcode', packBarcodeOwn: 'Item code', packBarcodePlaceholder: 'Scan or type the carton barcode',
   packsHelp: 'The default pack is one piece. Each other pack (box, carton) has its piece count and price; with a barcode, scanning it at the till sells the whole pack.',
+  tierPrices: 'Price levels',
+  tierPricesHelp: 'This item\'s own price for each level (wholesale, dealers…). Leave it empty and the level works its price out from its discount (the grey number). Not below the minimum price. Packs (carton…) keep their own price.',
+  tierAuto: 'Auto', variant: 'Variant',
 });
 const route = useRoute();
 const router = useRouter();
@@ -982,6 +1025,42 @@ const materiels = ref([]);
 const comboProducts = ref([]);
 const comboQuery = ref('');
 const packs = ref([]);
+
+// ===== Price levels (شرائح الأسعار): the item's own price per level =====
+const priceTiers = ref([]);
+const tierPrices = ref({}); // single product: { tierId: price }; variants keep row.tier_prices
+const tierColumns = computed(() => [
+  { title: labels.value.variant, key: 'variant', fixed: 'left' },
+  ...priceTiers.value.map(t => ({ title: t.name, key: `tier-${t.id}`, tierId: t.id, tier: t, width: 140 })),
+]);
+function setTierPrice(target, tierId, val) {
+  if (val === null || val === undefined || val === '') delete target[tierId];
+  else target[tierId] = val;
+}
+/** The level's formula price (what an empty field means), like the server. */
+function tierPlaceholder(tier, retail, wholesale, min) {
+  const base = tier.price_type === 'wholesale' && Number(wholesale) > 0 ? Number(wholesale) : Number(retail) || 0;
+  if (!(base > 0)) return labels.value.tierAuto;
+  let price = Math.round(base * (1 - Math.min(100, Math.max(0, Number(tier.discount_pct) || 0)) / 100) * 100) / 100;
+  if (Number(min) > 0 && price < Number(min)) price = Number(min);
+  return `${labels.value.tierAuto}: ${price}`;
+}
+function tierPriceRows() {
+  const rows = [];
+  if (product.value.type === 'is_single') {
+    Object.entries(tierPrices.value).forEach(([tierId, price]) => rows.push({ tier_id: Number(tierId), price }));
+  } else if (product.value.type === 'is_variant') {
+    variants.value.forEach(v => Object.entries(v.tier_prices || {}).forEach(([tierId, price]) =>
+      rows.push({ tier_id: Number(tierId), price, product_variant_id: v.id || null, variant_name: v.text })));
+  }
+  return rows;
+}
+async function loadPriceTiers() {
+  try {
+    const data = await http.get('customer-tiers');
+    priceTiers.value = (data?.tiers || []).filter(t => t.is_active);
+  } catch (e) { priceTiers.value = []; }
+}
 const tags = ref([]);
 const faqs = ref([]);
 const warehouseRows = ref({});
@@ -1573,7 +1652,7 @@ async function submit() {
     if (isEdit.value) {
       variants.value.forEach((v, i) => {
         Object.entries(v).forEach(([k, val]) => {
-          if (k === 'imageFile' || k === 'imagePreview' || k === 'packs' || k === 'opening') return;
+          if (k === 'imageFile' || k === 'imagePreview' || k === 'packs' || k === 'opening' || k === 'tier_prices') return;
           // Every bracket field counts against PHP's max_input_vars, and fields
           // past the limit are dropped silently — which would DELETE the
           // variants at the end of the list. Skip what the server never reads
@@ -1590,7 +1669,7 @@ async function submit() {
         if (v.imageFile) fd.append(`variant_images[${i}]`, v.imageFile);
       });
     } else {
-      fd.append('variants', JSON.stringify(variants.value.map(({ imageFile, imagePreview, packs: _p, opening: _o, ...r }) => r)));
+      fd.append('variants', JSON.stringify(variants.value.map(({ imageFile, imagePreview, packs: _p, opening: _o, tier_prices: _t, ...r }) => r)));
       variants.value.forEach((v, i) => {
         if (v.imageFile) fd.append(`variant_images[${i}]`, v.imageFile);
       });
@@ -1612,6 +1691,11 @@ async function submit() {
       });
       fd.append('packs', JSON.stringify(rows));
     }
+  }
+
+  // Price levels: the whole list (an emptied field removes that price).
+  if (priceTiers.value.length && ['is_single', 'is_variant'].includes(product.value.type)) {
+    fd.append('tier_prices', JSON.stringify(tierPriceRows()));
   }
 
   fd.append('tags', JSON.stringify(tags.value || []));
@@ -1700,6 +1784,7 @@ function indexLocations(list) {
 }
 
 onMounted(async () => {
+  loadPriceTiers();
   try {
     if (isEdit.value) {
       const data = await http.get(`products/${id.value}/edit`);
@@ -1741,6 +1826,12 @@ onMounted(async () => {
         is_active: !!x.is_active, is_default: !!x.is_default,
         product_variant_id: x.product_variant_id || null,
       }));
+      const tierRows = Array.isArray(p.tier_prices) ? p.tier_prices : [];
+      delete product.value.tier_prices;
+      tierPrices.value = Object.fromEntries(tierRows.filter(r => !r.product_variant_id).map(r => [r.tier_id, Number(r.price)]));
+      variants.value.forEach(v => {
+        v.tier_prices = Object.fromEntries(tierRows.filter(r => r.product_variant_id === v.id).map(r => [r.tier_id, Number(r.price)]));
+      });
       if (product.value.type === 'is_variant') {
         // Per-variant lists: hang each pack on its variant row.
         variants.value.forEach(v => {

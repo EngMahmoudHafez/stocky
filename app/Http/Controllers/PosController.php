@@ -148,7 +148,7 @@ class PosController extends BaseController
         $guard = app(SaleGuard::class);
         $guard->assertWarehouse($request->user('api'), (int) $request->warehouse_id);
         $lines = array_values((array) $request->details);
-        $guard->forClient((int) $request->client_id); // Phase 4 – W2-A: customer price tier
+        $guard->forClient((int) $request->client_id, (int) $request->warehouse_id); // Phase 4 – W2-A: customer (or branch) price level
         $guard->assertLinePrices($request->user('api'), $lines);
         $auditOverrides = $guard->priceOverrides($lines);
         $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']));
@@ -1533,6 +1533,10 @@ class PosController extends BaseController
             }
         }
 
+        // Price levels: the items' own level prices (one query for the page).
+        $tierPricing = app(\App\Services\CustomerTierPricing::class);
+        $tierPricing->preloadItemPrices($product_warehouse_data->pluck('product_id')->map(fn ($id) => (int) $id)->all());
+
         foreach ($product_warehouse_data as $product_warehouse) {
             if ($product_warehouse->product_variant_id) {
                 $productsVariants = $variantsById->get($product_warehouse->product_variant_id);
@@ -1730,6 +1734,7 @@ class PosController extends BaseController
             $item['wholesale_Net_price'] = $wholesale_net_price;
             // Return raw min price from DB without discount/tax/unit conversion
             $item['min_price'] = $baseMinPrice;
+            $item['tier_prices'] = $tierPricing->saleUnitPrices((int) $product_warehouse->product_id, $item['product_variant_id'] ? (int) $item['product_variant_id'] : null, $product_warehouse['product']['unitSale']);
 
             $data[] = $item;
         }

@@ -613,7 +613,7 @@ async function onClientChange(clientId) {
   selectedClientCreditLimit.value = 0;
   selectedClientNetBalance.value = 0;
   if (!clientId) {
-    setClientTier(null);
+    refreshClientTier(null);
     return;
   }
 
@@ -633,21 +633,40 @@ async function onClientChange(clientId) {
   } catch (e) { /* treated as no limit */ }
 
   // Phase 4 – W2-A: customer price tier → tier prices on the lines.
+  await refreshClientTier(clientId);
+}
+
+/**
+ * The level for this customer at this branch: their own, else the branch's
+ * (POS parity). A newer call wins.
+ */
+let tierSeq = 0;
+async function refreshClientTier(clientId) {
+  const seq = ++tierSeq;
+  let tier = null;
   try {
-    const data = await http.get(`customer-tiers/client/${clientId}`);
-    setClientTier(data?.tier || null);
-  } catch (e) {
-    setClientTier(null);
-  }
+    const data = await http.get(`customer-tiers/client/${Number(clientId) || 0}`, { warehouse_id: sale.value.warehouse_id || undefined });
+    tier = data?.tier || null;
+  } catch (e) { tier = null; }
+  if (seq === tierSeq) setClientTier(tier);
 }
 
 // ===== Phase 4 – W2-A: customer price tiers =====
 const clientTier = ref(null);
 
-/** Same formula as the server: base (retail / wholesale) − tier %, never below the minimum price. */
+/**
+ * Same rule as the server: the item's own price for the level when set,
+ * else base (retail / wholesale) − level %; never below the minimum price.
+ */
 function tierUnitPrice(line) {
   const tier = clientTier.value;
   if (!tier) return null;
+  const own = line.tier_prices ? line.tier_prices[tier.id] : undefined;
+  if (own !== undefined && own !== null && own !== '') {
+    const min = Number(line.min_price) || 0;
+    const price = Math.round(Number(own) * 100) / 100;
+    return min > 0 && price < min ? Math.round(min * 100) / 100 : price;
+  }
   const retail = Number(line.retail_unit_price) || 0;
   const wholesale = Number(line.wholesale_unit_price) || 0;
   const base = tier.price_type === 'wholesale' && wholesale > 0 ? wholesale : retail;
@@ -766,6 +785,8 @@ const lineColumns = computed(() => [
 function onWarehouseChange() {
   // Prices/stock are per-warehouse; existing lines would be stale.
   lines.value = [];
+  // Price levels: a branch may have its own level.
+  refreshClientTier(sale.value.client_id);
 }
 
 // Camera / handheld scan (and Enter on a typed code): match the code exactly
@@ -849,6 +870,8 @@ async function onProductPicked(p, packId = null) {
       // Immutable baselines the retail/wholesale switch reprices from.
       retail_unit_price: d.Unit_price,
       wholesale_unit_price: d.Unit_price_wholesale,
+      // Price levels: the item's own price per level (per sale unit).
+      tier_prices: d.tier_prices || {},
       packs: d.packs || [],
       product_pack_id: null,
       pack_multiplier: 1,

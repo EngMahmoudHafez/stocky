@@ -547,6 +547,17 @@ class ProductsController extends BaseController
                 ];
             }
 
+            // Price levels: each level's own price, not below the minimum price.
+            if ($request->has('tier_prices')) {
+                $productRules['tier_prices'] = [
+                    function ($attribute, $value, $fail) use ($request) {
+                        foreach (\App\Services\ProductTierPrices::errors($request) as $error) {
+                            $fail($error);
+                        }
+                    },
+                ];
+            }
+
             // Pack barcodes (box, carton…): unique like any code (Arabic messages).
             if ($request->has('packs') && (bool) (Setting::whereNull('deleted_at')->value('enable_multi_pack_selling') ?? false)) {
                 $productRules['packs'] = [
@@ -786,6 +797,7 @@ class ProductsController extends BaseController
                 // variants are inserted so variant pack rows can resolve their
                 // freshly created variant ids by name.
                 $this->syncProductPacks($request, $Product);
+                \App\Services\ProductTierPrices::sync($request, $Product);
                 $this->syncVariantAxes($request, $Product);
                 $this->syncProductSpecs($request, $Product);
 
@@ -1122,6 +1134,17 @@ class ProductsController extends BaseController
                         // another product / variant, or a code swap between own
                         // variants (Arabic messages).
                         foreach (\App\Services\ProductCodes::variantCodeErrors($variants, trim((string) $request['code']), (int) $id) as $error) {
+                            $fail($error);
+                        }
+                    },
+                ];
+            }
+
+            // Price levels: each level's own price, not below the minimum price.
+            if ($request->has('tier_prices')) {
+                $productRules['tier_prices'] = [
+                    function ($attribute, $value, $fail) use ($request) {
+                        foreach (\App\Services\ProductTierPrices::errors($request) as $error) {
                             $fail($error);
                         }
                     },
@@ -1602,6 +1625,7 @@ class ProductsController extends BaseController
 
                 // Multi-Pack Selling: reconcile per-product selling packs
                 $this->syncProductPacks($request, $Product);
+                \App\Services\ProductTierPrices::sync($request, $Product);
                 $this->syncVariantAxes($request, $Product);
                 $this->syncProductSpecs($request, $Product);
 
@@ -1683,6 +1707,7 @@ class ProductsController extends BaseController
             ]);
             // Its packs go too, so their barcodes can be used again.
             ProductPack::where('product_id', $id)->whereNull('deleted_at')->update(['deleted_at' => Carbon::now()]);
+            \App\Services\ProductTierPrices::forget([(int) $id]);
 
         }, 10);
 
@@ -1735,6 +1760,7 @@ class ProductsController extends BaseController
                 ]);
                 // Its packs go too, so their barcodes can be used again.
                 ProductPack::where('product_id', $product_id)->whereNull('deleted_at')->update(['deleted_at' => Carbon::now()]);
+                \App\Services\ProductTierPrices::forget([(int) $product_id]);
             }
 
         }, 10);
@@ -2029,6 +2055,8 @@ class ProductsController extends BaseController
                 'variant_name' => $pack->product_variant_id ? ($packVariantNames[$pack->product_variant_id] ?? null) : null,
             ];
         }
+
+        $item['tier_prices'] = \App\Services\ProductTierPrices::forEdit((int) $id);
 
         $item['is_imei'] = $Product->is_imei ? true : false;
         $item['not_selling'] = $Product->not_selling ? true : false;

@@ -121,6 +121,8 @@ class ProductDuplicateController extends BaseController
 
             // Specs belong to the product, whatever its type.
             app(ProductSpecs::class)->copy($original, $copy);
+            // Price levels: the same price per level (variants mapped to their copies).
+            \App\Services\ProductTierPrices::copy((int) $original->id, (int) $copy->id, $variantIdMap);
 
             if ($original->type === 'is_combo') {
                 $components = CombinedProduct::where('product_id', $original->id)->get(['combined_product_id', 'quantity']);

@@ -74,8 +74,8 @@ class PosLookupController extends Controller
             ->mapWithKeys(fn ($r) => [(int) ($r->product_variant_id ?? 0) => (float) $r->qte]);
 
         $clientId = $request->filled('client_id') ? (int) $request->client_id : null;
-        $tier = $this->tiers->tierForClient($clientId);
-        $guard = app(SaleGuard::class)->forClient($clientId);
+        $tier = $this->tiers->effectiveTier($clientId, $warehouseId);
+        $guard = app(SaleGuard::class)->forClient($clientId, $warehouseId);
         $factor = $this->stock->toBaseUnits(1.0, $product->unitSale) ?: 1.0;
         $isService = $product->type === 'is_service';
 
@@ -401,7 +401,7 @@ class PosLookupController extends Controller
                     'wholesale' => $wholesale > 0 ? round($wholesale * $factor, 2) : null,
                     'min_price' => $min > 0 ? round($min * $factor, 2) : null,
                     'tiers' => $tiers->mapWithKeys(fn ($t) => [
-                        $t->id => $this->tiers->price($t, $retail * $factor, $wholesale * $factor, $min * $factor),
+                        $t->id => $this->tiers->priceFor($t, (int) $product->id, $v?->id, $retail, $wholesale, $min, $factor),
                     ])->all(),
                 ];
             })->values();

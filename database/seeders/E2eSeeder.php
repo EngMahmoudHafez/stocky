@@ -34,6 +34,11 @@ class E2eSeeder extends Seeder
 
     public const PACK_BARCODE = 'IQ-TEE-CRM-L-PK3';
 
+    /** A wholesale customer and the piece's own wholesale price (tests/e2e/price-levels.spec.js). */
+    public const LEVEL_CLIENT = 'سلمى ياسر';
+
+    public const LEVEL_PRICE = 280;
+
     public function run(): void
     {
         $database = (string) DB::connection()->getDatabaseName();
@@ -59,6 +64,14 @@ class E2eSeeder extends Seeder
         DB::table('product_packs')->insert([
             ['product_id' => $variant->product_id, 'product_variant_id' => $variant->id, 'name' => 'قطعة', 'barcode' => null, 'multiplier' => 1, 'price' => $variant->price, 'is_active' => 1, 'is_default' => 1, 'created_at' => $now, 'updated_at' => $now],
             ['product_id' => $variant->product_id, 'product_variant_id' => $variant->id, 'name' => 'باكت 3', 'barcode' => self::PACK_BARCODE, 'multiplier' => 3, 'price' => 990, 'is_active' => 1, 'is_default' => 0, 'created_at' => $now, 'updated_at' => $now],
+        ]);
+
+        // Price levels: a «جملة» customer and the piece's own «جملة» price.
+        $wholesale = (int) DB::table('customer_tiers')->whereNull('deleted_at')->where('name', 'جملة')->value('id');
+        DB::table('clients')->where('name', self::LEVEL_CLIENT)->update(['customer_tier_id' => $wholesale]);
+        DB::table('product_tier_prices')->insert([
+            'customer_tier_id' => $wholesale, 'product_id' => $variant->product_id, 'product_variant_id' => $variant->id,
+            'price' => self::LEVEL_PRICE, 'created_at' => $now, 'updated_at' => $now,
         ]);
 
         $drawer = Account::create([
