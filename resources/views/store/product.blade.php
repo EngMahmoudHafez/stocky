@@ -25,6 +25,8 @@
   // the same unit-price function as display_price (CheckoutService).
   $original = round((float) ($p->list_display_price ?? $minPrice), 2);
   $compareAt = isset($p->compare_at_price) ? (float) $p->compare_at_price : ($original > $minPrice + 0.01 ? $original : null);
+  // The unit an online order sells in (قطعة، كيلو، متر…), shown next to the price.
+  $saleUnitName = trim((string) optional($p->unitSale)->name);
 
   // ----- Variants -----
   $variants = collect($p->relationLoaded('variants') ? $p->variants : collect($p->variants ?? []));
@@ -210,6 +212,7 @@
       @unless($hidePrices)
         <div class="mt-5 flex items-baseline gap-3 flex-wrap">
           <span id="pdpPrice" class="price text-3xl lg:text-[2rem] font-extrabold tracking-tight">{{ $currency }}{{ number_format($minPrice, $dec, '.', ',') }}</span>
+          @if($saleUnitName !== '')<span class="pdp-unit text-sm text-fg-muted font-medium">/ {{ $saleUnitName }}</span>@endif
           @if($compareAt)
             <span id="pdpCompare" class="price-compare text-base lg:text-lg">{{ $currency }}{{ number_format($compareAt, $dec, '.', ',') }}</span>
             <span class="chip chip-danger text-xs font-bold">-{{ $discountPct }}%</span>

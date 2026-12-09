@@ -40,3 +40,11 @@ test('a variant product shows its price range and stock as variants × branches'
     await expect(stock.locator('tbody tr.ant-table-row').last()).toContainText('الإجمالي');
     await expect(page.getByTestId('pd-variants').locator('thead th')).toContainText(['اللون', 'المقاس']);
 });
+
+test('the store page of a non-clothing item shows its sale unit and specs', async ({ page }) => {
+    await page.goto(`/online_store/product/${WATER_ID}`);
+    await expect(page.locator('.pdp-unit')).toHaveText('/ قطعة');
+    await page.locator('.pdp-tab[data-tab="specification"]').click();
+    await expect(page.locator('#pdpTabs')).toContainText('بلد المنشأ');
+    await expect(page.locator('#pdpTabs')).toContainText('600 مل');
+});
