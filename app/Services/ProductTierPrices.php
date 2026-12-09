@@ -53,7 +53,7 @@ class ProductTierPrices
         if (! $rows) {
             return [];
         }
-        $tiers = DB::table('customer_tiers')->whereNull('deleted_at')->pluck('name', 'id');
+        $tiers = DB::table('customer_tiers')->whereNull('deleted_at')->get(['id', 'name', 'is_active'])->keyBy('id');
         $isVariant = $request->type === 'is_variant';
         $variants = $isVariant ? $request->input('variants') : [];
         $variants = is_array($variants) ? $variants : json_decode((string) $variants, true);
@@ -70,12 +70,16 @@ class ProductTierPrices
         $errors = [];
         $seen = [];
         foreach ($rows as $r) {
-            $tierName = $tiers[$r['tier_id']] ?? null;
-            if ($tierName === null) {
+            $tier = $tiers[$r['tier_id']] ?? null;
+            if ($tier === null) {
                 $errors[] = self::msg('شريحة أسعار مش موجودة.', 'Unknown price level.');
 
                 continue;
             }
+            if (! $tier->is_active) {
+                continue; // the form hides stopped levels: their saved prices are kept as they are
+            }
+            $tierName = $tier->name;
             if ($r['price'] < 0) {
                 $errors[] = self::msg("سعر «{$tierName}» لازم يكون رقم صفر أو أكتر.", "The «{$tierName}» price must be zero or more.");
 

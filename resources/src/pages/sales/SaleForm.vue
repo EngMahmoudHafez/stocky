@@ -641,14 +641,18 @@ async function onClientChange(clientId) {
  * (POS parity). A newer call wins.
  */
 let tierSeq = 0;
-async function refreshClientTier(clientId) {
+async function refreshClientTier(clientId, { quiet = false } = {}) {
   const seq = ++tierSeq;
   let tier = null;
   try {
     const data = await http.get(`customer-tiers/client/${Number(clientId) || 0}`, { warehouse_id: sale.value.warehouse_id || undefined });
     tier = data?.tier || null;
   } catch (e) { tier = null; }
-  if (seq === tierSeq) setClientTier(tier);
+  if (seq !== tierSeq) return;
+  // quiet: a saved sale / quotation keeps its lines' prices; the level only
+  // prices items added from now on.
+  if (quiet) clientTier.value = tier;
+  else setClientTier(tier);
 }
 
 // ===== Phase 4 – W2-A: customer price tiers =====
@@ -1408,6 +1412,7 @@ onMounted(async () => {
         discount_Method: '2',
         shipping: Number(q.shipping) || 0,
       };
+      refreshClientTier(sale.value.client_id, { quiet: true });
       lines.value = (conv.details || []).map(d => {
         const line = {
           ...d,
@@ -1454,6 +1459,7 @@ onMounted(async () => {
         discount_from_points: Number(s.discount_from_points) || 0,
         used_points: Number(s.used_points) || 0,
       };
+      refreshClientTier(sale.value.client_id, { quiet: true });
       lines.value = (data.details || []).map(d => {
         const line = {
           ...d,

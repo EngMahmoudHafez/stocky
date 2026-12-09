@@ -39,6 +39,9 @@ class E2eSeeder extends Seeder
 
     public const LEVEL_PRICE = 280;
 
+    /** A branch whose walk-in customers buy at «VIP» (retail − 5 %). */
+    public const LEVEL_BRANCH = 'فرع المنصورة';
+
     public function run(): void
     {
         $database = (string) DB::connection()->getDatabaseName();
@@ -73,6 +76,8 @@ class E2eSeeder extends Seeder
             'customer_tier_id' => $wholesale, 'product_id' => $variant->product_id, 'product_variant_id' => $variant->id,
             'price' => self::LEVEL_PRICE, 'created_at' => $now, 'updated_at' => $now,
         ]);
+        $vip = (int) DB::table('customer_tiers')->whereNull('deleted_at')->where('name', 'VIP')->value('id');
+        DB::table('warehouses')->where('name', self::LEVEL_BRANCH)->update(['customer_tier_id' => $vip]);
 
         $drawer = Account::create([
             'account_num' => 'E2E-DRAWER', 'account_name' => 'درج الكاشير (اختبار)',

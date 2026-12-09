@@ -122,6 +122,25 @@ class PriceLevelsTest extends MysqlTestCase
         $this->assertEqualsWithDelta(140, $row['tier_prices'][$this->tier('جملة')], 0.001);
     }
 
+    public function test_an_items_level_price_scales_with_the_sale_unit(): void
+    {
+        // Sold by the carton of 12: the browser's level price and the server's agree.
+        $carton = DB::table('units')->insertGetId(['name' => 'كرتونة', 'ShortName' => 'ك', 'base_unit' => $this->b['unit'], 'operator' => '*', 'operator_value' => 12]);
+        DB::table('products')->where('id', $this->item['product'])->update(['unit_sale_id' => $carton]);
+        DB::table('product_variants')->where('id', $this->item['variant'])->update(['price' => 20, 'wholesale' => 0, 'min_price' => 0]);
+        DB::table('product_warehouse')->where('product_variant_id', $this->item['variant'])->update(['qte' => 240]);
+        $this->itemPrice('جملة', 15); // per piece
+        $this->cashier();
+        DB::table('clients')->where('id', $this->b['client'])->update(['customer_tier_id' => $this->tier('جملة')]);
+
+        $rows = $this->getJson("/api/pos/get_products_pos?warehouse_id={$this->b['warehouse']}&stock=1&product_service=1&product_combo=1")->assertOk()->json('products');
+        $shown = collect($rows)->firstWhere('product_variant_id', $this->item['variant'])['tier_prices'][$this->tier('جملة')];
+        $this->assertEqualsWithDelta(180, $shown, 0.001); // 15 × 12
+
+        $line = $this->line($this->item, $carton, 1, $shown);
+        $this->postJson('/api/pos/create_pos', $this->posPayload($this->b, [$line], $shown, [$this->cardPayment($this->b, $shown)]))->assertOk();
+    }
+
     public function test_a_branch_level_applies_to_customers_without_their_own(): void
     {
         DB::table('warehouses')->where('id', $this->b['warehouse'])->update(['customer_tier_id' => $this->tier('VIP')]); // 190
@@ -197,6 +216,11 @@ class PriceLevelsTest extends MysqlTestCase
             ->pluck('price', 'customer_tier_id')->map(fn ($p) => (float) $p)->all());
         $this->putJson("/api/products/{$product}", $this->productPayload('W-1'))->assertOk();
         $this->assertSame(1, DB::table('product_tier_prices')->where('product_id', $product)->count());
+
+        // A stopped level's saved price (hidden on the form) does not block raising the minimum price.
+        DB::table('customer_tiers')->where('id', $vip)->update(['is_active' => 0]);
+        $this->putJson("/api/products/{$product}", $this->productPayload('W-1', ['min_price' => 9.5, 'tier_prices' => json_encode([['tier_id' => $vip, 'price' => 9]])]))->assertOk();
+        $this->assertEqualsWithDelta(9, (float) DB::table('product_tier_prices')->where('product_id', $product)->value('price'), 0.001);
     }
 
     public function test_variant_level_prices_follow_their_variant(): void
