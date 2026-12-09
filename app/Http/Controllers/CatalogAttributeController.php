@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\CatalogAttribute;
 use App\Models\CatalogAttributeValue;
 use App\Models\Product;
+use App\Services\Catalog\CategoryTemplates;
 use App\Services\Catalog\ProductSpecs;
 use App\Services\Catalog\VariantAxes;
 use App\Services\StoreSwatches;
@@ -111,7 +112,7 @@ class CatalogAttributeController extends Controller
             if (ProductSpecs::ready()) {
                 DB::table('product_spec_values')->where('catalog_attribute_id', $attribute->id)->delete(); // deleted products only
             }
-            app(\App\Services\Catalog\CategoryTemplates::class)->forgetAttribute((int) $attribute->id);
+            app(CategoryTemplates::class)->forgetAttribute((int) $attribute->id);
             $attribute->values()->delete();
             $attribute->delete();
         });
