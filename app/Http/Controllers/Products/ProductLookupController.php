@@ -130,6 +130,7 @@ class ProductLookupController extends BaseController
                 ->where('deleted_at', null)
                 ->get();
             foreach ($productsVariants as $variant) {
+                $ProductVariant['id'] = (int) $variant->id;
                 $ProductVariant['code'] = $variant->code;
                 $ProductVariant['gtin'] = $variant->gtin ?? null;
                 $ProductVariant['image'] = $variant->image ?: 'no-image.png';
@@ -218,6 +219,9 @@ class ProductLookupController extends BaseController
                 ];
             }
         }
+
+        // Axes, specs, price range, stock as variants × branches, price levels.
+        $item += app(\App\Services\Catalog\ProductOverview::class)->build($Product, $warehouses);
 
         $data[] = $item;
 

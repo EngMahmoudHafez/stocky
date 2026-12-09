@@ -42,6 +42,11 @@ class E2eSeeder extends Seeder
     /** A branch whose walk-in customers buy at «VIP» (retail − 5 %). */
     public const LEVEL_BRANCH = 'فرع المنصورة';
 
+    /** A non-clothing single product: specs, a carton of 12 with a barcode, a «جملة» price. */
+    public const SINGLE_CODE = 'IQ-WTR-600';
+
+    public const SINGLE_CARTON = 'IQ-WTR-600-CTN';
+
     public function run(): void
     {
         $database = (string) DB::connection()->getDatabaseName();
@@ -79,6 +84,8 @@ class E2eSeeder extends Seeder
         $vip = (int) DB::table('customer_tiers')->whereNull('deleted_at')->where('name', 'VIP')->value('id');
         DB::table('warehouses')->where('name', self::LEVEL_BRANCH)->update(['customer_tier_id' => $vip]);
 
+        $this->singleProduct($now);
+
         $drawer = Account::create([
             'account_num' => 'E2E-DRAWER', 'account_name' => 'درج الكاشير (اختبار)',
             'initial_balance' => 0, 'balance' => 0, 'note' => 'e2e',
@@ -88,5 +95,33 @@ class E2eSeeder extends Seeder
         app(CashRegisterService::class)->open($cashier, [
             'warehouse_id' => $warehouseId, 'account_id' => $drawer->id, 'opening_balance' => 0,
         ]);
+    }
+
+    /** «مياه معدنية 600 مل»: a single product sold by the piece or the carton of 12, stocked in every branch. */
+    private function singleProduct($now): void
+    {
+        $unit = (int) DB::table('units')->whereNull('deleted_at')->where('ShortName', 'قطعة')->value('id')
+            ?: (int) DB::table('units')->whereNull('deleted_at')->value('id');
+        $category = DB::table('categories')->insertGetId(['name' => 'مشروبات', 'code' => 'DRK', 'created_at' => $now, 'updated_at' => $now]);
+        $product = DB::table('products')->insertGetId([
+            'type' => 'is_single', 'code' => self::SINGLE_CODE, 'name' => 'مياه معدنية 600 مل', 'Type_barcode' => 'CODE128',
+            'category_id' => $category, 'cost' => 4, 'price' => 6, 'wholesale_price' => 5.5, 'min_price' => 5,
+            'unit_id' => $unit, 'unit_sale_id' => $unit, 'unit_purchase_id' => $unit, 'TaxNet' => 0, 'tax_method' => '1',
+            'stock_alert' => 24, 'is_variant' => 0, 'is_active' => 1, 'image' => 'no-image.png',
+            'note' => 'مياه طبيعية معبأة من المصدر.', 'created_at' => $now, 'updated_at' => $now,
+        ]);
+        foreach (DB::table('warehouses')->whereNull('deleted_at')->pluck('id') as $i => $warehouse) {
+            DB::table('product_warehouse')->insert(['product_id' => $product, 'warehouse_id' => $warehouse, 'product_variant_id' => null, 'qte' => 120 - 24 * $i, 'manage_stock' => 1]);
+        }
+        DB::table('product_packs')->insert([
+            ['product_id' => $product, 'product_variant_id' => null, 'name' => 'زجاجة', 'barcode' => null, 'multiplier' => 1, 'price' => 6, 'is_active' => 1, 'is_default' => 1, 'created_at' => $now, 'updated_at' => $now],
+            ['product_id' => $product, 'product_variant_id' => null, 'name' => 'كرتونة 12', 'barcode' => self::SINGLE_CARTON, 'multiplier' => 12, 'price' => 65, 'is_active' => 1, 'is_default' => 0, 'created_at' => $now, 'updated_at' => $now],
+        ]);
+        $wholesale = (int) DB::table('customer_tiers')->whereNull('deleted_at')->where('name', 'جملة')->value('id');
+        DB::table('product_tier_prices')->insert(['customer_tier_id' => $wholesale, 'product_id' => $product, 'product_variant_id' => 0, 'price' => 5.25, 'created_at' => $now, 'updated_at' => $now]);
+
+        $volume = \App\Models\CatalogAttribute::create(['name' => 'الحجم', 'name_en' => 'Volume', 'type' => 'select', 'unit' => 'مل', 'is_filterable' => 1, 'sort_order' => 10]);
+        $origin = \App\Models\CatalogAttribute::create(['name' => 'بلد المنشأ', 'name_en' => 'Origin', 'type' => 'select', 'is_filterable' => 1, 'sort_order' => 11]);
+        app(\App\Services\Catalog\ProductSpecs::class)->sync(\App\Models\Product::findOrFail($product), [$volume->id => '600', $origin->id => 'مصر']);
     }
 }
