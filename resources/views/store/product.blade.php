@@ -25,6 +25,8 @@
   // the same unit-price function as display_price (CheckoutService).
   $original = round((float) ($p->list_display_price ?? $minPrice), 2);
   $compareAt = isset($p->compare_at_price) ? (float) $p->compare_at_price : ($original > $minPrice + 0.01 ? $original : null);
+  // The unit an online order sells in (قطعة، كيلو، متر…), shown next to the price.
+  $saleUnitName = trim((string) optional($p->unitSale)->name);
 
   // ----- Variants -----
   $variants = collect($p->relationLoaded('variants') ? $p->variants : collect($p->variants ?? []));
@@ -42,7 +44,6 @@
       'stock' => (int) max(0, $v->stock ?? $v->qty ?? 0),
     ];
   })->values();
-  $structuredVariants = $variantPayload->isNotEmpty() && $variantPayload->every(fn ($v) => filled($v['color']) && filled($v['size']));
   $productStock = $variants->isEmpty() ? (int) max(0, $p->stock ?? 0) : null;
 
   // ----- Availability -----
@@ -66,34 +67,37 @@
     if ($preorderAlways || $outOfStock) { $isPreorderActive = true; $isAvailable = true; }
   }
 
-  // ----- Colour swatches + size buttons (W2-C) -----
+  // ----- Variant picker: one row per attribute (colour swatches, buttons for the rest) -----
   // A variant can be bought when its AVAILABLE stock (store warehouses minus
   // reservations, attached by the controller) is > 0, or when overselling /
-  // pre-order makes stock irrelevant. Every colour is listed (a sold-out one
+  // pre-order makes stock irrelevant. Every value is listed (a sold-out one
   // is crossed out, not hidden) so "notify me" can target it.
   $sellsWithoutStock = $allowOverselling || $isPreorderActive;
   $variantPayload = $variantPayload->map(fn ($v) => $v + ['buyable' => $sellsWithoutStock || $v['stock'] > 0])->values();
-  $colorOptions = collect();
-  $sizeOptions = collect();
-  $selColor = null;
-  $selSize = null;
-  if ($structuredVariants) {
-    $swatchMap = \App\Services\StoreSwatches::sanitize($s->color_swatches ?? []);
-    $colorOptions = $variantPayload->groupBy('color')->map(function ($group, $color) use ($swatchMap) {
-      return [
-        'name' => (string) $color,
-        'hex' => \App\Services\StoreSwatches::hexFor((string) $color, $swatchMap),
-        'image' => optional($group->first(fn ($v) => ! empty($v['image'])))['image'],
-        'buyable' => $group->contains(fn ($v) => $v['buyable']),
-      ];
-    })->values();
-    $sizeOptions = $variantPayload->pluck('size')->map(fn ($x) => (string) $x)->unique()->values();
-    $selColor = optional($colorOptions->firstWhere('buyable', true) ?? $colorOptions->first())['name'];
-    $selSize = optional($variantPayload->first(fn ($v) => $v['color'] === $selColor && $v['buyable']))['size'];
-  }
+  $picker = \App\Services\Catalog\StorefrontVariants::build($variantPayload, \App\Services\StoreSwatches::sanitize($s->color_swatches ?? []));
+  $pickerAxes = $picker['axes'];
+  $variantPayload = $picker['variants'];
+  $structuredVariants = count($pickerAxes) > 0;
   $firstVariant = $structuredVariants
-    ? $variantPayload->first(fn ($v) => $v['color'] === $selColor && $v['size'] === $selSize)
+    ? $variantPayload->first(fn ($v) => $v['buyable'])
     : $variantPayload->first();
+  // Selected value per axis: the first buyable variant's, else the first value of the first axis only.
+  $selOpts = $structuredVariants
+    ? ($firstVariant['opts'] ?? [optional($pickerAxes[0]['values'][0] ?? null)['value']])
+    : [];
+  // First paint matches what the script draws: a value with no variant under the
+  // choices above is hidden, one with nothing buyable is crossed out.
+  $optionState = function (int $axis, string $value) use ($variantPayload, $selOpts) {
+    $list = $variantPayload->filter(function ($v) use ($axis, $value, $selOpts) {
+      for ($i = 0; $i < $axis; $i++) {
+        if (($selOpts[$i] ?? null) !== null && (string) $v['opts'][$i] !== (string) $selOpts[$i]) {
+          return false;
+        }
+      }
+      return (string) $v['opts'][$axis] === $value;
+    });
+    return ['hidden' => $list->isEmpty(), 'ok' => $list->contains(fn ($v) => $v['buyable'])];
+  };
 
   // "Notify me when available" (W2-C)
   $notifyEmail = optional(optional(Auth::guard('store')->user())->client)->email ?? optional(Auth::guard('store')->user())->email;
@@ -112,9 +116,17 @@
     ->filter(fn ($f) => $f && $f['question'] !== '')->values();
 
   // ----- Specification rows -----
+  // The shop's own specs (الخامة، السعة التخزينية، بلد المنشأ…), then the fixed fields.
+  $attributeSpecs = app(\App\Services\Catalog\ProductSpecs::class)->forStorefront((int) $p->id);
+  if ($attributeSpecs->isEmpty()) {
+    // Not linked yet: the material / season columns.
+    $attributeSpecs = collect(['material', 'season'])->filter(fn ($f) => filled($p->$f))
+      ->map(fn ($f) => ['name' => __('catalog.'.$f), 'value' => $p->$f, 'unit' => null])->values();
+  }
   $specs = [];
   if ($p->code) $specs[] = [__('messages.SKU'), $p->code];
   if ($p->brand) $specs[] = [__('messages.Brand'), $p->brand->name];
+  foreach ($attributeSpecs as $spec) $specs[] = [$spec['name'], trim($spec['value'].' '.($spec['unit'] ?? ''))];
   if ($p->category) $specs[] = [__('messages.Category'), $p->category->name];
   if ($p->subCategory) $specs[] = [__('messages.SubCategory'), $p->subCategory->name];
   if (is_numeric($p->weight) && $p->weight > 0) $specs[] = [__('messages.Weight'), rtrim(rtrim(number_format($p->weight, 3, '.', ''), '0'), '.')];
@@ -200,6 +212,7 @@
       @unless($hidePrices)
         <div class="mt-5 flex items-baseline gap-3 flex-wrap">
           <span id="pdpPrice" class="price text-3xl lg:text-[2rem] font-extrabold tracking-tight">{{ $currency }}{{ number_format($minPrice, $dec, '.', ',') }}</span>
+          @if($saleUnitName !== '')<span class="pdp-unit text-sm text-fg-muted font-medium">/ {{ $saleUnitName }}</span>@endif
           @if($compareAt)
             <span id="pdpCompare" class="price-compare text-base lg:text-lg">{{ $currency }}{{ number_format($compareAt, $dec, '.', ',') }}</span>
             <span class="chip chip-danger text-xs font-bold">-{{ $discountPct }}%</span>
@@ -219,54 +232,51 @@
       {{-- Variants --}}
       @if($structuredVariants)
         <div class="mb-6 space-y-5" id="pdpSwatches">
-          <div>
-            <div class="text-sm text-fg-secondary mb-2.5" id="pdpColorLabel">{{ __('catalog.color') }}: <span id="pdpColorName" class="font-bold text-fg-primary">{{ $selColor }}</span></div>
-            <div class="flex flex-wrap gap-2.5" role="group" aria-labelledby="pdpColorLabel">
-              @foreach($colorOptions as $c)
-                @php $isSel = $c['name'] === $selColor; @endphp
-                <button type="button"
-                        class="pdp-swatch pdp-color {{ $c['hex'] ? 'pdp-swatch-hex' : ($c['image'] ? 'pdp-swatch-img' : 'pdp-swatch-chip') }} {{ $isSel ? 'is-selected' : '' }} {{ $c['buyable'] ? '' : 'is-unavailable' }}"
-                        data-color="{{ $c['name'] }}"
-                        aria-pressed="{{ $isSel ? 'true' : 'false' }}"
-                        aria-label="{{ $c['name'] }}{{ $c['buyable'] ? '' : ' — '.__('storefront.sold_out') }}"
-                        title="{{ $c['name'] }}{{ $c['buyable'] ? '' : ' — '.__('storefront.sold_out') }}">
-                  @if($c['hex'])
-                    <span class="pdp-swatch-dot" style="background-color: {{ $c['hex'] }}" aria-hidden="true"></span>
-                  @elseif($c['image'])
-                    <img src="{{ $c['image'] }}" alt="" loading="lazy" class="pdp-swatch-thumb">
+          @foreach($pickerAxes as $ai => $axis)
+            @php
+              $selValue = $selOpts[$ai] ?? null;
+              $axisTitle = $axis['name'].($axis['unit'] ? ' ('.$axis['unit'].')' : '');
+              $selLabel = optional(collect($axis['values'])->firstWhere('value', $selValue))['label'];
+            @endphp
+            <div class="pdp-axis" data-axis="{{ $ai }}">
+              <div class="flex items-center justify-between gap-3 mb-2.5">
+                <div class="text-sm text-fg-secondary" id="pdpAxisLabel{{ $ai }}">{{ $axisTitle }}: <span class="pdp-axis-name font-bold text-fg-primary" data-choose="{{ __('storefront.choose_attribute', ['name' => $axis['name']]) }}">{{ $selLabel ?? __('storefront.choose_attribute', ['name' => $axis['name']]) }}</span></div>
+                @if($sizeGuide && $axis['code'] === 'size')
+                  <button type="button" id="pdpSizeGuideBtn" class="inline-flex items-center gap-1.5 text-sm font-semibold text-fg-secondary hover:text-accent-fg underline-offset-4 hover:underline">
+                    <x-store.icon name="ruler" class="w-4 h-4" /><span>{{ __('messages.SizeGuide') }}</span>
+                  </button>
+                @endif
+              </div>
+              <div class="flex flex-wrap {{ $axis['type'] === 'color' ? 'gap-2.5' : 'gap-2' }}" role="group" aria-labelledby="pdpAxisLabel{{ $ai }}">
+                @foreach($axis['values'] as $val)
+                  @php
+                    $isSel = $val['value'] === $selValue;
+                    $state = $optionState($ai, (string) $val['value']);
+                    $optLabel = $val['label'].($state['ok'] ? '' : ' — '.__('storefront.sold_out'));
+                  @endphp
+                  @if($axis['type'] === 'color')
+                    <button type="button"
+                            class="pdp-opt pdp-swatch {{ $val['hex'] ? 'pdp-swatch-hex' : ($val['image'] ? 'pdp-swatch-img' : 'pdp-swatch-chip') }} {{ $isSel ? 'is-selected' : '' }} {{ $state['ok'] ? '' : 'is-unavailable' }}"
+                            data-axis="{{ $ai }}" data-value="{{ $val['value'] }}" data-label="{{ $val['label'] }}" @if($state['hidden']) hidden @endif
+                            aria-pressed="{{ $isSel ? 'true' : 'false' }}" aria-disabled="{{ $state['ok'] ? 'false' : 'true' }}" aria-label="{{ $optLabel }}" title="{{ $val['label'] }}">
+                      @if($val['hex'])
+                        <span class="pdp-swatch-dot" style="background-color: {{ $val['hex'] }}" aria-hidden="true"></span>
+                      @elseif($val['image'])
+                        <img src="{{ $val['image'] }}" alt="" loading="lazy" class="pdp-swatch-thumb">
+                      @else
+                        <span>{{ $val['label'] }}</span>
+                      @endif
+                    </button>
                   @else
-                    <span>{{ $c['name'] }}</span>
+                    <button type="button"
+                            class="pdp-opt pdp-size {{ $isSel ? 'is-selected' : '' }} {{ $state['ok'] ? '' : 'is-unavailable' }}"
+                            data-axis="{{ $ai }}" data-value="{{ $val['value'] }}" data-label="{{ $val['label'] }}" @if($state['hidden']) hidden @endif
+                            aria-pressed="{{ $isSel ? 'true' : 'false' }}" aria-disabled="{{ $state['ok'] ? 'false' : 'true' }}" aria-label="{{ $optLabel }}">{{ $val['label'] }}</button>
                   @endif
-                </button>
-              @endforeach
+                @endforeach
+              </div>
             </div>
-          </div>
-          <div>
-            <div class="flex items-center justify-between gap-3 mb-2.5">
-              <div class="text-sm text-fg-secondary" id="pdpSizeLabel">{{ __('catalog.size') }}: <span id="pdpSizeName" class="font-bold text-fg-primary">{{ $selSize ?? __('storefront.choose_size') }}</span></div>
-              @if($sizeGuide)
-                <button type="button" id="pdpSizeGuideBtn" class="inline-flex items-center gap-1.5 text-sm font-semibold text-fg-secondary hover:text-accent-fg underline-offset-4 hover:underline">
-                  <x-store.icon name="ruler" class="w-4 h-4" /><span>{{ __('messages.SizeGuide') }}</span>
-                </button>
-              @endif
-            </div>
-            <div class="flex flex-wrap gap-2" role="group" aria-labelledby="pdpSizeLabel" id="pdpSizeList">
-              @foreach($sizeOptions as $size)
-                @php
-                  $sv = $variantPayload->first(fn ($v) => $v['color'] === $selColor && (string) $v['size'] === $size);
-                  $sizeBuyable = $sv && $sv['buyable'];
-                  $isSel = $size === (string) $selSize;
-                @endphp
-                <button type="button"
-                        class="pdp-size {{ $isSel ? 'is-selected' : '' }} {{ $sizeBuyable ? '' : 'is-unavailable' }} {{ $sv ? '' : 'is-missing' }}"
-                        data-size="{{ $size }}"
-                        aria-pressed="{{ $isSel ? 'true' : 'false' }}"
-                        aria-disabled="{{ $sizeBuyable ? 'false' : 'true' }}"
-                        aria-label="{{ $size }}{{ $sizeBuyable ? '' : ' — '.__('storefront.sold_out') }}"
-                        @unless($sv) hidden @endunless>{{ $size }}</button>
-              @endforeach
-            </div>
-          </div>
+          @endforeach
         </div>
       @elseif($variants->isNotEmpty())
         <div class="mb-6">
@@ -428,12 +438,10 @@
         @endif
       </div>
 
-      {{-- Meta: material / season / SKU / Category / Tags --}}
+      {{-- Meta: the first specs / SKU / Category / Tags --}}
       <div class="mt-6 rounded-2xl bg-bg-muted/60 p-4 sm:p-5 space-y-2.5 text-sm">
-        @foreach(['material', 'season'] as $attribute)
-          @if(filled($p->$attribute))
-            <div class="flex gap-2"><span class="text-fg-muted shrink-0">{{ __('catalog.'.$attribute) }}</span> <span class="text-fg-primary font-medium">{{ $p->$attribute }}</span></div>
-          @endif
+        @foreach($attributeSpecs->take(4) as $spec)
+          <div class="flex gap-2"><span class="text-fg-muted shrink-0">{{ $spec['name'] }}:</span> <span class="text-fg-primary font-medium">{{ trim($spec['value'].' '.($spec['unit'] ?? '')) }}</span></div>
         @endforeach
         @if($p->code)
           <div class="flex gap-2"><span class="text-fg-muted shrink-0">{{ __('messages.SKU') }}:</span> <span class="text-fg-primary font-medium break-all" dir="ltr">{{ $p->code }}</span></div>
@@ -634,7 +642,7 @@
   .pdp-swatch-thumb { width: 100%; height: 100%; border-radius: 9999px; object-fit: cover; }
   .pdp-swatch-chip { min-height: 44px; padding: 0 18px; font-size: .875rem; font-weight: 600; }
   .pdp-size, .pdp-variant { min-width: 52px; min-height: 44px; padding: 0 16px; font-size: .875rem; font-weight: 600; }
-  .pdp-size[hidden] { display: none; }
+  .pdp-opt[hidden] { display: none; }
   .pdp-swatch.is-selected { border-color: rgb(var(--color-fg-primary)); box-shadow: 0 0 0 1px rgb(var(--color-fg-primary)); }
   .pdp-size.is-selected, .pdp-variant.is-selected { background: rgb(var(--color-fg-primary)); border-color: rgb(var(--color-fg-primary)); color: rgb(var(--color-bg-surface)); }
   .pdp-size.is-unavailable, .pdp-variant.is-unavailable { background: rgb(var(--color-bg-muted)); border-style: dashed; color: rgb(var(--color-fg-muted)); text-decoration: line-through; cursor: not-allowed; }
@@ -738,73 +746,79 @@
   }
   var swatchBox = document.getElementById('pdpSwatches');
   if (swatchBox) {
-    var colorBtns = swatchBox.querySelectorAll('.pdp-color');
-    var sizeBtns = swatchBox.querySelectorAll('.pdp-size');
-    var colorNameEl = document.getElementById('pdpColorName');
-    var sizeNameEl = document.getElementById('pdpSizeName');
-    var CHOOSE_SIZE = @json(__('storefront.choose_size'));
+    // One row per attribute. A value is hidden when no variant has it with the
+    // values picked in the rows above, and crossed out when none of those can
+    // be bought. Picking a value keeps the rows below when that still matches
+    // a buyable variant, else moves them to the first buyable one.
     var SOLD_OUT = @json(__('storefront.sold_out'));
-    var curColor = @json($selColor);
-    var curSize = @json($selSize !== null ? (string) $selSize : null);
-    function variantFor(color, size){
-      return VARIANTS.find(function(v){ return String(v.color) === String(color) && String(v.size) === String(size); }) || null;
+    var axisEls = swatchBox.querySelectorAll('.pdp-axis');
+    var AXES = axisEls.length;
+    var cur = @json(array_map(fn ($x) => $x === null ? null : (string) $x, $selOpts));
+    while (cur.length < AXES) cur.push(null);
+    function matches(v, upto, values){
+      for (var i = 0; i < upto; i++) { if (values[i] !== null && String(v.opts[i]) !== String(values[i])) return false; }
+      return true;
     }
-    function paintSizes(){
-      sizeBtns.forEach(function(b){
-        var size = b.getAttribute('data-size');
-        var v = variantFor(curColor, size);
-        var ok = !!(v && v.buyable);
-        b.hidden = !v;
-        b.classList.toggle('is-missing', !v);
-        b.classList.toggle('is-unavailable', !ok);
-        b.setAttribute('aria-disabled', ok ? 'false' : 'true');
-        b.setAttribute('aria-label', size + (ok ? '' : ' — ' + SOLD_OUT));
-        setPressed(b, size === curSize && ok);
+    function candidates(axis, value){
+      var probe = cur.slice(0, axis); probe[axis] = value;
+      return VARIANTS.filter(function(v){ return matches(v, axis + 1, probe); });
+    }
+    function exact(){
+      if (cur.some(function(x){ return x === null; })) return null;
+      return VARIANTS.find(function(v){ return matches(v, AXES, cur); }) || null;
+    }
+    function settleBelow(axis){
+      for (var j = axis + 1; j < AXES; j++) {
+        var keep = cur[j] !== null && candidates(j, cur[j]).some(function(v){ return v.buyable; });
+        if (!keep) {
+          var prefix = cur.slice(0, j);
+          var ok = VARIANTS.find(function(v){ return matches(v, j, prefix) && v.buyable; });
+          cur[j] = ok ? String(ok.opts[j]) : null;
+        }
+      }
+    }
+    function paint(){
+      axisEls.forEach(function(row, axis){
+        var nameEl = row.querySelector('.pdp-axis-name');
+        row.querySelectorAll('.pdp-opt').forEach(function(b){
+          var value = b.getAttribute('data-value');
+          var list = candidates(axis, value);
+          var ok = list.some(function(v){ return v.buyable; });
+          b.hidden = !list.length;
+          b.classList.toggle('is-unavailable', !ok);
+          b.setAttribute('aria-disabled', ok ? 'false' : 'true');
+          b.setAttribute('aria-label', b.getAttribute('data-label') + (ok ? '' : ' — ' + SOLD_OUT));
+          setPressed(b, cur[axis] !== null && value === String(cur[axis]));
+        });
+        if (nameEl) {
+          var on = row.querySelector('.pdp-opt.is-selected');
+          nameEl.textContent = on ? on.getAttribute('data-label') : nameEl.getAttribute('data-choose');
+        }
       });
-      if (sizeNameEl) sizeNameEl.textContent = curSize !== null ? curSize : CHOOSE_SIZE;
     }
-    colorBtns.forEach(function(btn){
+    swatchBox.querySelectorAll('.pdp-opt').forEach(function(btn){
       btn.addEventListener('click', function(){
-        curColor = btn.getAttribute('data-color');
-        colorBtns.forEach(function(b){ setPressed(b, b === btn); });
-        if (colorNameEl) colorNameEl.textContent = curColor;
-        // Keep the size when it can be bought in the new colour, else the first buyable one.
-        var keep = curSize !== null ? variantFor(curColor, curSize) : null;
-        if (!keep || !keep.buyable) {
-          var firstOk = VARIANTS.find(function(v){ return String(v.color) === String(curColor) && v.buyable; });
-          curSize = firstOk ? String(firstOk.size) : null;
-        }
-        paintSizes();
-        var v = curSize !== null ? variantFor(curColor, curSize) : null;
-        if (v) { selectVariant(v); }
-        else {
-          // Whole colour sold out: nothing to buy until a size is picked for "notify me".
-          var anyV = VARIANTS.find(function(x){ return String(x.color) === String(curColor); });
-          selected = { id: null, price: selected.price, stock: 0, image: (anyV && anyV.image) || IMG, name: '', buyable: false };
-          if (mainImg) { mainImg.removeAttribute('srcset'); mainImg.src = selected.image; }
-          refreshAvailability();
-          hideNotify();
-        }
+        var axis = Number(btn.getAttribute('data-axis'));
+        var value = btn.getAttribute('data-value');
+        var list = candidates(axis, value);
+        if (!list.length) return;
+        cur[axis] = value;
+        settleBelow(axis);
+        paint();
+        var v = exact();
+        if (v && v.buyable) { selectVariant(v); return; }
+        // Not buyable: show it (and "notify me" for exactly this variant) when the
+        // choice is complete; otherwise nothing can be added until the rest is picked.
+        var target = v || (axis === AXES - 1 ? list[0] : null);
+        var img = (target && target.image) || (list[0] && list[0].image) || IMG;
+        selected = { id: target ? target.id : null, price: target ? target.display_price : selected.price, stock: 0, image: img, name: target ? target.name : '', buyable: false };
+        if (target && priceEl) priceEl.textContent = target.display_price_formatted || fmt(selected.price);
+        if (mainImg) { mainImg.removeAttribute('srcset'); mainImg.src = img; }
+        refreshAvailability();
+        if (!target) hideNotify();
       });
     });
-    sizeBtns.forEach(function(btn){
-      btn.addEventListener('click', function(){
-        var size = btn.getAttribute('data-size');
-        var v = variantFor(curColor, size);
-        if (!v) return;
-        if (!v.buyable) {
-          // Not selectable for purchase: offer "notify me" for exactly this colour + size.
-          sizeBtns.forEach(function(b){ setPressed(b, false); });
-          selected = { id: v.id, price: v.display_price, stock: 0, image: v.image || IMG, name: v.name, buyable: false };
-          if (sizeNameEl) sizeNameEl.textContent = size + ' — ' + SOLD_OUT;
-          refreshAvailability();
-          return;
-        }
-        curSize = size;
-        paintSizes();
-        selectVariant(v);
-      });
-    });
+    paint();
   }
   document.querySelectorAll('.pdp-variant').forEach(function(btn){
     btn.addEventListener('click', function(){

@@ -18,6 +18,7 @@ use App\Services\Inventory\WarehouseAccess;
 use App\utils\helpers;
 use DB;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\Paginator;
 
@@ -129,6 +130,7 @@ class ProductLookupController extends BaseController
                 ->where('deleted_at', null)
                 ->get();
             foreach ($productsVariants as $variant) {
+                $ProductVariant['id'] = (int) $variant->id;
                 $ProductVariant['code'] = $variant->code;
                 $ProductVariant['gtin'] = $variant->gtin ?? null;
                 $ProductVariant['image'] = $variant->image ?: 'no-image.png';
@@ -208,6 +210,7 @@ class ProductLookupController extends BaseController
                 $item['packs'][] = [
                     'id' => $pack->id,
                     'name' => $pack->name,
+                    'barcode' => $pack->barcode,
                     'multiplier' => (float) $pack->multiplier,
                     'price' => number_format((float) $pack->price, helpers::price_decimals(), '.', ','),
                     'is_active' => (bool) $pack->is_active,
@@ -216,6 +219,9 @@ class ProductLookupController extends BaseController
                 ];
             }
         }
+
+        // Axes, specs, price range, stock as variants × branches, price levels.
+        $item += app(\App\Services\Catalog\ProductOverview::class)->build($Product, $warehouses);
 
         $data[] = $item;
 
@@ -283,6 +289,18 @@ class ProductLookupController extends BaseController
 
         $product_warehouse_data = $product_warehouse_query->get();
 
+        // The scanned text is a pack barcode: tell the form which pack to start on.
+        $scanPacks = [];
+        $search = trim((string) $request->query('search', ''));
+        if ($search !== '' && $this->packScanOn($request)) {
+            foreach (ProductPack::whereNull('deleted_at')->where('is_active', 1)->where('is_default', 0)->where('barcode', $search)->get() as $pack) {
+                $scanPacks[$pack->product_id.':'.($pack->product_variant_id ?? 0)] = $pack->id;
+            }
+        }
+
+        $tierPricing = app(\App\Services\CustomerTierPricing::class);
+        $tierPricing->preloadItemPrices($product_warehouse_data->pluck('product_id')->map(fn ($id) => (int) $id)->all());
+
         foreach ($product_warehouse_data as $product_warehouse) {
 
             if ($product_warehouse->product_variant_id) {
@@ -309,6 +327,7 @@ class ProductLookupController extends BaseController
             // variant code above, so without this searching by the main code
             // could never match a variant.
             $item['product_code'] = $product_warehouse['product']->code;
+            $item['scan_pack_id'] = $scanPacks[$product_warehouse->product_id.':'.($product_warehouse->product_variant_id ?? 0)] ?? null;
 
             $item['id'] = $product_warehouse->product_id;
             $item['product_type'] = $product_warehouse['product']->type;
@@ -432,6 +451,7 @@ class ProductLookupController extends BaseController
             $item['wholesale_Net_price'] = $wholesale_net_price;
             // return raw min price from DB without discount/tax/unit conversion
             $item['min_price'] = $product_warehouse['product']->min_price ?? 0;
+            $item['tier_prices'] = $tierPricing->saleUnitPrices((int) $product_warehouse->product_id, $product_warehouse->product_variant_id ? (int) $product_warehouse->product_variant_id : null, $product_warehouse['product']['unitSale']);
 
             $data[] = $item;
         }
@@ -445,6 +465,13 @@ class ProductLookupController extends BaseController
      * first (a scanned barcode must never be cut off by the limit), then rows
      * of a product whose parent code matches exactly, then the rest by name.
      */
+    /** Pack barcodes are scanned on sale forms when Multi-Pack Selling is on. */
+    private function packScanOn(Request $request): bool
+    {
+        return $request->is_sale == '1' && Schema::hasColumn('product_packs', 'barcode')
+            && (bool) (Setting::whereNull('deleted_at')->value('enable_multi_pack_selling') ?? false);
+    }
+
     private function applyProductPickerSearch($query, Request $request): void
     {
         $search = trim((string) $request->query('search', ''));
@@ -457,7 +484,8 @@ class ProductLookupController extends BaseController
 
         if ($search !== '') {
             $like = '%'.addcslashes($search, '\\%_').'%';
-            $query->where(function ($q) use ($like, $search) {
+            $packScan = $this->packScanOn($request);
+            $query->where(function ($q) use ($like, $search, $packScan) {
                 $q->whereHas('product', function ($p) use ($like, $search) {
                     $p->where('name', 'like', $like)
                         ->orWhere('code', 'like', $like)
@@ -467,6 +495,14 @@ class ProductLookupController extends BaseController
                         ->orWhere('name', 'like', $like)
                         ->orWhere('gtin', $search);
                 });
+                // A box / carton barcode (sale forms): the row of that pack's item.
+                if ($packScan) {
+                    $q->orWhereExists(fn ($pk) => $pk->from('product_packs')
+                        ->whereColumn('product_packs.product_id', 'product_warehouse.product_id')
+                        ->whereRaw('(product_packs.product_variant_id = product_warehouse.product_variant_id OR (product_packs.product_variant_id IS NULL AND product_warehouse.product_variant_id IS NULL))')
+                        ->whereNull('product_packs.deleted_at')->where('product_packs.is_active', 1)
+                        ->where('product_packs.is_default', 0)->where('product_packs.barcode', $search));
+                }
             });
 
             $query->orderByRaw(
@@ -700,6 +736,7 @@ class ProductLookupController extends BaseController
 
         $item['Unit_price_wholesale'] = $wholesale_unit_price;
         $item['wholesale_Net_price'] = $wholesale_total_price;
+        $item['tier_prices'] = app(\App\Services\CustomerTierPricing::class)->saleUnitPrices((int) $Product_data->id, $Product_data['type'] == 'is_variant' ? (int) $variant_id : null, $Product_data['unitSale']);
 
         // Compute min price per sale unit (no discount/tax), to compare with Net_price
         $min_price_raw = ($Product_data['type'] == 'is_variant' && isset($product_variant_data))
@@ -793,13 +830,7 @@ class ProductLookupController extends BaseController
                     ->orderBy('id')
                     ->get();
                 foreach ($packs as $pack) {
-                    $item['packs'][] = [
-                        'id' => $pack->id,
-                        'name' => $pack->name,
-                        'multiplier' => (float) $pack->multiplier,
-                        'price' => (float) $pack->price,
-                        'is_default' => (bool) $pack->is_default,
-                    ];
+                    $item['packs'][] = $pack->payload();
                 }
             }
         }

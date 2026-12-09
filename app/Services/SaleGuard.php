@@ -33,6 +33,9 @@ final class SaleGuard
     /** Phase 4 – W2-A: the customer whose price tier applies to the lines checked next. */
     private ?int $tierClientId = null;
 
+    /** The branch whose level applies when the customer has none. */
+    private ?int $tierWarehouseId = null;
+
     private ?CustomerTierPricing $tierPricing = null;
 
     public function __construct(private SaleStock $saleStock, private CashRegisterAccess $access) {}
@@ -42,9 +45,10 @@ final class SaleGuard
      * tier may be sold at the tier price (accepted like a catalogue price and
      * not counted as the cashier's discount). Null = no tier (today's rules).
      */
-    public function forClient(?int $clientId): static
+    public function forClient(?int $clientId, ?int $warehouseId = null): static
     {
         $this->tierClientId = $clientId ?: null;
+        $this->tierWarehouseId = $warehouseId ?: null;
 
         return $this;
     }
@@ -53,7 +57,7 @@ final class SaleGuard
     public function tierPrice(array $line, Product $product, ?ProductVariant $variant): ?float
     {
         $this->tierPricing ??= app(CustomerTierPricing::class);
-        $tier = $this->tierPricing->tierForClient($this->tierClientId);
+        $tier = $this->tierPricing->effectiveTier($this->tierClientId, $this->tierWarehouseId);
         if (! $tier) {
             return null;
         }
@@ -62,7 +66,7 @@ final class SaleGuard
         $wholesale = $variant && (float) $variant->wholesale > 0 ? (float) $variant->wholesale : (float) ($product->wholesale_price ?? 0);
         $min = $variant && (float) $variant->min_price > 0 ? (float) $variant->min_price : (float) ($product->min_price ?? 0);
 
-        return $this->tierPricing->price($tier, $retail * $factor, $wholesale * $factor, $min * $factor);
+        return $this->tierPricing->priceFor($tier, (int) $product->id, $variant?->id, $retail, $wholesale, $min, $factor);
     }
 
     // ------------------------------------------------------------------ totals

@@ -74,6 +74,7 @@ class WarehouseController extends Controller
             $Warehouse->zip = $request['zip'];
             $Warehouse->email = $request['email'];
             $Warehouse->save();
+            $this->saveBranchTier($request, (int) $Warehouse->id);
 
             $products = Product::where('deleted_at', '=', null)->get(['id', 'type']);
 
@@ -138,8 +139,35 @@ class WarehouseController extends Controller
             'zip' => $request['zip'],
             'email' => $request['email'],
         ]);
+        $this->saveBranchTier($request, (int) $id);
 
         return response()->json(['success' => true]);
+    }
+
+    /**
+     * The branch's price level (customers without their own level pay it at
+     * this branch). It changes selling prices, so it needs the same right as
+     * editing the levels (setting_system); without it the field is ignored.
+     */
+    private function saveBranchTier(Request $request, int $warehouseId): void
+    {
+        if (! $request->exists('customer_tier_id') || ! \App\Services\CustomerTierPricing::branchReady()) {
+            return;
+        }
+        $user = $request->user('api');
+        if (! app(\App\Services\SaleGuard::class)->can($user, 'setting_system')) {
+            return;
+        }
+        $tierId = $request->integer('customer_tier_id') ?: null;
+        if ($tierId && ! \DB::table('customer_tiers')->whereNull('deleted_at')->where('id', $tierId)->exists()) {
+            abort(422, app()->getLocale() === 'en' ? 'Unknown price level.' : 'شريحة الأسعار دي مش موجودة.');
+        }
+        $before = \DB::table('warehouses')->where('id', $warehouseId)->value('customer_tier_id');
+        if ((int) $before === (int) $tierId) {
+            return;
+        }
+        \DB::table('warehouses')->where('id', $warehouseId)->update(['customer_tier_id' => $tierId]);
+        \App\Services\AuditLog::record('warehouse.customer_tier', ['warehouse', $warehouseId], ['before' => ['customer_tier_id' => $before], 'after' => ['customer_tier_id' => $tierId]]);
     }
 
     // ----------- Delete  Warehouse --------------\\

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Category;
-use App\Services\CatalogAttributes;
 use App\Services\CheckoutService;
 use App\Models\Collection;
 use App\Models\FlashSale;
@@ -277,7 +276,8 @@ class StoreFrontController extends Controller
         $maxPrice = $request->get('max');
         $sort = $request->get('sort', 'latest');   // latest|price_asc|price_desc
         $coll = $request->get('collection');       // id or slug
-        $catalogFilters = CatalogAttributes::filters($request);
+        $storeFilters = app(\App\Services\Catalog\StoreFilters::class);
+        $catalogFilters = $storeFilters->fromRequest($request);
 
         // Listing SQL (sort/filter only); displayed prices come from
         // CheckoutService::unitPrice() via applyDisplayPrices().
@@ -303,11 +303,12 @@ class StoreFrontController extends Controller
             );
 
         $storeWarehouseIds = $s->activeWarehouseIds();
+        $inStockIds = null;
         if ($s->hide_out_of_stock && $storeWarehouseIds) {
             $inStockIds = $this->getInStockProductIds($storeWarehouseIds);
             $productsQuery->whereIn('products.id', $inStockIds);
         }
-        CatalogAttributes::filterProducts($productsQuery, $catalogFilters, $s->hide_out_of_stock && $storeWarehouseIds ? $storeWarehouseIds : null);
+        $storeFilters->apply($productsQuery, $catalogFilters, $s->hide_out_of_stock && $storeWarehouseIds ? $storeWarehouseIds : null);
 
         // Vehicle Fitment: with a vehicle selected, only compatible (or
         // universal) parts are listed.
@@ -322,20 +323,7 @@ class StoreFrontController extends Controller
                 $qb->where('products.name', 'like', "%{$q}%");
             })
             // Category (legacy column OR category_product pivot)
-            ->when($cat, function ($qb) use ($cat) {
-                $cid = (int) $cat;
-                $qb->where(function ($q) use ($cid) {
-                    $q->where('products.category_id', $cid);
-                    if (Schema::hasTable('category_product')) {
-                        $q->orWhereExists(function ($sub) use ($cid) {
-                            $sub->select(DB::raw(1))
-                                ->from('category_product')
-                                ->whereColumn('category_product.product_id', 'products.id')
-                                ->where('category_product.category_id', $cid);
-                        });
-                    }
-                });
-            })
+            ->when($cat, fn ($qb) => \App\Services\Catalog\StoreFilters::whereInCategory($qb, (int) $cat))
             // Sub Category (legacy column OR product_subcategory pivot)
             ->when($subCat, function ($qb) use ($subCat) {
                 $sid = (int) $subCat;
@@ -418,7 +406,8 @@ class StoreFrontController extends Controller
             'sort' => $sort,
             'collection' => $coll,
             'catalogFilters' => $catalogFilters,
-            'catalogOptions' => CatalogAttributes::options(storefront: true),
+            'filterOptions' => $storeFilters->options($cat ? (int) $cat : null, $catalogFilters, $inStockIds !== null ? $storeWarehouseIds : null, $inStockIds),
+            'filterParams' => $storeFilters->params(),
             'showCategoryBar' => true,
         ]);
     }
@@ -642,7 +631,8 @@ class StoreFrontController extends Controller
         return view('store.product', [
             's' => $s,
             'product' => $product,
-            'sizeGuide' => $sizeGuide?->status ? $sizeGuide : null,
+            // The size guide belongs to the clothing add-on (System Settings → Features).
+            'sizeGuide' => $sizeGuide?->status && \App\Services\Catalog\ProductAddons::on('clothing') ? $sizeGuide : null,
             'related' => $related,
             'reviewStats' => $reviewStats,
             'inWishlist' => $inWishlist,

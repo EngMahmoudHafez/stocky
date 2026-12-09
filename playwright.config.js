@@ -18,6 +18,11 @@ const env = {
     CACHE_STORE: 'array',
     QUEUE_CONNECTION: 'sync',
     SESSION_DRIVER: 'file',
+    MAIL_MAILER: 'log', // never send real mail from the tests
+    // PHP's built-in server answers one request at a time by default; a few
+    // workers let the page's parallel asset and API requests run together.
+    // (Needs --no-reload, which the command below passes.)
+    PHP_CLI_SERVER_WORKERS: '4',
 };
 
 export default defineConfig({

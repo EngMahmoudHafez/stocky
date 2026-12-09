@@ -105,22 +105,22 @@ class CheckoutService
         $this->tierItems[$id] ??= [
             'product' => \Illuminate\Support\Facades\DB::table('products')->where('id', $id)->first(['wholesale_price', 'min_price']),
             'variants' => \Illuminate\Support\Facades\DB::table('product_variants')->where('product_id', $id)->whereNull('deleted_at')
-                ->get(['price', 'wholesale', 'min_price']),
+                ->get(['id', 'price', 'wholesale', 'min_price']),
         ];
         $item = $this->tierItems[$id];
+        $productWholesale = (float) ($item['product']->wholesale_price ?? 0);
+        $productMin = (float) ($item['product']->min_price ?? 0);
         $matches = $item['variants']->filter(fn ($v) => abs((float) $v->price - $list) < 0.005);
-        if ($matches->isNotEmpty()) {
-            // Several variants at this price: the safest (highest) wholesale and minimum.
-            $wholesale = (float) $matches->max(fn ($v) => (float) $v->wholesale);
-            $min = (float) $matches->max(fn ($v) => (float) $v->min_price);
-            $wholesale = $wholesale > 0 ? $wholesale : (float) ($item['product']->wholesale_price ?? 0);
-            $min = $min > 0 ? $min : (float) ($item['product']->min_price ?? 0);
-        } else {
-            $wholesale = (float) ($item['product']->wholesale_price ?? 0);
-            $min = (float) ($item['product']->min_price ?? 0);
+        if ($matches->isEmpty()) {
+            return $this->tierPricing->priceFor($tier, $id, null, $list, $productWholesale, $productMin);
         }
 
-        return $this->tierPricing->price($tier, $list, $wholesale, $min);
+        // Several variants at this price: the safest (highest) level price among them.
+        return (float) $matches->max(fn ($v) => $this->tierPricing->priceFor(
+            $tier, $id, (int) $v->id, $list,
+            (float) $v->wholesale > 0 ? (float) $v->wholesale : $productWholesale,
+            (float) $v->min_price > 0 ? (float) $v->min_price : $productMin,
+        ));
     }
 
     private function afterProductDiscount(object $product, float $list): float

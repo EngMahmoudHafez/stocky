@@ -241,6 +241,21 @@
 
           <!-- ============================== Features ============================== -->
           <template v-else-if="activeTab === 'features'">
+            <!-- Business type: which specialist product fields show. Visibility only. -->
+            <div class="setting-row business-type">
+              <div>
+                <div class="setting-label">{{ $t('Business_Type') }}</div>
+                <div class="setting-help">{{ $t('Business_Type_Help') }}</div>
+              </div>
+              <div class="business-type-options">
+                <a-checkbox v-model:checked="addons.clothing">{{ $t('Business_Type_Clothing') }}</a-checkbox>
+                <a-checkbox v-model:checked="setting.pharmacy_mode">{{ $t('Business_Type_Pharmacy') }}</a-checkbox>
+                <a-checkbox v-model:checked="addons.electronics">{{ $t('Business_Type_Electronics') }}</a-checkbox>
+                <a-checkbox v-if="auth.adminPathEnabled('/products/vehicle-fitment')" v-model:checked="setting.vehicle_fitment_enabled">
+                  {{ $t('Business_Type_Auto_Parts') }}
+                </a-checkbox>
+              </div>
+            </div>
             <div class="setting-row">
               <div>
                 <div class="setting-label">{{ $t('Enable_3_Decimal_Pricing') }}</div>
@@ -292,13 +307,6 @@
                 <div class="setting-help">{{ $t('Enable_Multi_Pack_Selling_Hint') }}</div>
               </div>
               <a-switch v-model:checked="setting.enable_multi_pack_selling" />
-            </div>
-            <div v-if="auth.adminPathEnabled('/products/vehicle-fitment')" class="setting-row">
-              <div>
-                <div class="setting-label">{{ $t('SysSettings_Vehicle_Fitment') }}</div>
-                <div class="setting-help">{{ $t('SysSettings_Vehicle_Fitment_Help') }}</div>
-              </div>
-              <a-switch v-model:checked="setting.vehicle_fitment_enabled" />
             </div>
             <div class="setting-row">
               <div>
@@ -1028,6 +1036,8 @@ const currentSection = computed(() => ({
 }[activeTab.value] || { title: '', desc: '' }));
 
 const setting = ref({});
+// Business-type add-ons kept in settings.product_addons (missing = shown).
+const addons = ref({ clothing: true, electronics: true });
 const pos_settings = ref({});
 const clients = ref([]);
 const warehouses = ref([]);
@@ -1213,6 +1223,7 @@ async function save() {
   fd.append('enable_multi_pack_selling', s.enable_multi_pack_selling ? 1 : 0);
   fd.append('allow_overselling', s.allow_overselling ? 1 : 0);
   fd.append('vehicle_fitment_enabled', s.vehicle_fitment_enabled ? 1 : 0);
+  fd.append('product_addons', JSON.stringify({ clothing: addons.value.clothing !== false, electronics: addons.value.electronics !== false }));
   fd.append('auto_journal_enabled', s.auto_journal_enabled ? 1 : 0);
   fd.append('sale_prefix', s.sale_prefix || '');
   fd.append('purchase_prefix', s.purchase_prefix || '');
@@ -1354,6 +1365,7 @@ onMounted(() => {
   const main = http.get('get_Settings_data_api', { include_secrets: 1 })
     .then(data => {
       setting.value = { ...(data.settings || {}) };
+      addons.value = { clothing: data.settings?.product_addons?.clothing !== false, electronics: data.settings?.product_addons?.electronics !== false };
       loadedFeatures.value = { zatca: !!setting.value.zatca_enabled, pharmacy: !!setting.value.pharmacy_mode };
       clients.value = data.clients || [];
       warehouses.value = data.warehouses || [];
@@ -1395,6 +1407,8 @@ onMounted(() => {
 .setting-label {
   font-weight: 500;
 }
+.business-type { align-items: flex-start; }
+.business-type-options { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: flex-end; max-width: 420px; }
 .setting-help {
   font-size: 12px;
   color: #8c8c8c;

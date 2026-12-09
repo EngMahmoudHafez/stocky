@@ -9,6 +9,7 @@ use App\Models\ProductVariant;
 use App\Models\SubCategory;
 use App\Models\Unit;
 use App\Models\Warehouse;
+use App\Services\Catalog\VariantAxes;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -287,6 +288,9 @@ class ProductImport implements WithHeadingRow
                     }
                     $result['variants']++;
                 }
+                // Link the new colour / size values and the material / season to the built-in attributes.
+                app(VariantAxes::class)->syncFromColumns($product);
+                app(\App\Services\Catalog\ProductSpecs::class)->syncFromColumns($product);
             }
 
             return $result;

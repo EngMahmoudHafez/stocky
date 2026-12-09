@@ -66,7 +66,8 @@
             <div class="pd-code">{{ product.code }}</div>
 
             <div class="pd-tags">
-              <a-tag color="purple">{{ product.type_name || product.type }}</a-tag>
+              <a-tag color="purple">{{ typeLabel }}</a-tag>
+              <a-tag v-for="axis in product.axes || []" :key="axis.id" color="blue">{{ axis.name }}</a-tag>
               <a-tag v-if="product.category">{{ product.category }}</a-tag>
               <a-tag v-if="product.brand && product.brand !== 'N/D'">{{ product.brand }}</a-tag>
               <a-tag v-if="product.unit && product.unit !== '----'">{{ product.unit }}</a-tag>
@@ -78,14 +79,14 @@
                 <div class="pd-stat-icon" style="background: rgba(82, 196, 26, 0.12); color: #52c41a"><DollarOutlined /></div>
                 <div class="pd-stat-meta">
                   <div class="pd-stat-label">{{ $t('Price') }}</div>
-                  <div class="pd-stat-value">{{ money(product.price) }}</div>
+                  <div class="pd-stat-value">{{ priceText }}</div>
                 </div>
               </div>
               <div class="pd-stat">
                 <div class="pd-stat-icon" style="background: rgba(22, 119, 255, 0.12); color: #1677ff"><TagOutlined /></div>
                 <div class="pd-stat-meta">
                   <div class="pd-stat-label">{{ $t('Cost') }}</div>
-                  <div class="pd-stat-value">{{ money(product.cost) }}</div>
+                  <div class="pd-stat-value">{{ costText }}</div>
                 </div>
               </div>
               <div v-if="product.wholesale_price" class="pd-stat">
@@ -149,48 +150,40 @@
         </a-col>
       </a-row>
 
-      <!-- Warehouse stock (single products) -->
-      <a-card
-        v-if="product.type === 'is_single' && (product.CountQTY || []).length"
-        size="small" :title="$t('Warehouse_Stock')" style="margin-bottom: 16px" :body-style="{ padding: 0 }"
-      >
-        <a-table
-          :columns="[
-            { title: t('warehouse'), dataIndex: 'mag', key: 'mag' },
-            { title: t('Quantity'), dataIndex: 'qte', key: 'qte', align: 'right' },
-          ]"
-          :data-source="product.CountQTY" :pagination="false" size="middle" :row-key="(r, i) => i"
-        />
+      <!-- Specs (the shop's own: الخامة، الحجم، بلد المنشأ…) -->
+      <a-card v-if="(product.specs || []).length" size="small" :title="L.specs" style="margin-bottom: 16px" data-testid="pd-specs">
+        <a-descriptions :column="{ xs: 1, sm: 2, lg: 3 }" size="small" bordered>
+          <a-descriptions-item v-for="spec in product.specs" :key="spec.name" :label="spec.name">
+            {{ specValue(spec) }}
+          </a-descriptions-item>
+        </a-descriptions>
       </a-card>
 
-      <!-- Warehouse stock per variant -->
+      <!-- Stock: the product or each variant × the branches, with totals -->
       <a-card
-        v-if="product.type === 'is_variant' && (product.CountQTY_variants || []).length"
-        size="small" :title="$t('Warehouse_Stock')" style="margin-bottom: 16px" :body-style="{ padding: 0 }"
+        v-if="stockTable"
+        size="small" :title="$t('Warehouse_Stock')" style="margin-bottom: 16px" :body-style="{ padding: 0 }" data-testid="pd-stock"
       >
         <a-table
-          :columns="[
-            { title: t('warehouse'), dataIndex: 'mag', key: 'mag' },
-            { title: t('Variant'), dataIndex: 'variant', key: 'variant' },
-            { title: t('Quantity'), dataIndex: 'qte', key: 'qte', align: 'right' },
-          ]"
-          :data-source="product.CountQTY_variants" :pagination="false" size="middle" :row-key="(r, i) => i"
-        />
+          :columns="stockTable.columns" :data-source="stockTable.rows" :pagination="false" size="middle"
+          :row-key="r => r.key" :scroll="{ x: 'max-content' }" :row-class-name="r => (r.isTotal ? 'pd-total-row' : '')"
+        >
+          <template #bodyCell="{ column, record, text }">
+            <template v-if="column.isQty">
+              <span :class="{ 'pd-zero': !record.isTotal && Number(text) <= 0 }">{{ qty(text) }}</span>
+            </template>
+          </template>
+        </a-table>
       </a-card>
 
       <!-- Variants -->
       <a-card
-        v-if="(product.products_variants_data || []).length"
-        size="small" :title="$t('Variants')" style="margin-bottom: 16px" :body-style="{ padding: 0 }"
+        v-if="variantsTable"
+        size="small" :title="$t('Variants')" style="margin-bottom: 16px" :body-style="{ padding: 0 }" data-testid="pd-variants"
       >
         <a-table
-          :columns="[
-            { title: t('Name'), dataIndex: 'name', key: 'name' },
-            { title: t('Code'), dataIndex: 'code', key: 'code' },
-            { title: t('Cost'), dataIndex: 'cost', key: 'cost', align: 'right' },
-            { title: t('Price'), dataIndex: 'price', key: 'price', align: 'right' },
-          ]"
-          :data-source="product.products_variants_data" :pagination="false" size="middle" :row-key="(r, i) => i"
+          :columns="variantsTable.columns" :data-source="variantsTable.rows" :pagination="false" size="middle"
+          :row-key="r => r.key" :scroll="{ x: 'max-content' }"
         />
       </a-card>
 
@@ -208,24 +201,48 @@
         />
       </a-card>
 
-      <!-- Packs -->
+      <!-- Packs: box / carton (the piece itself sells under the item's code) -->
       <a-card
-        v-if="(product.packs || []).length"
-        size="small" :title="$t('Multi_Pack_Selling')" style="margin-bottom: 16px" :body-style="{ padding: 0 }"
+        v-if="packsTable"
+        size="small" :title="$t('Multi_Pack_Selling')" style="margin-bottom: 16px" :body-style="{ padding: 0 }" data-testid="pd-packs"
       >
+        <p class="pd-card-help">{{ L.packsHelp }}</p>
         <a-table
-          :columns="[
-            ...((product.packs || []).some(p => p.variant_name) ? [{ title: t('Variant'), dataIndex: 'variant_name', key: 'variant_name' }] : []),
-            { title: t('Pack_Name'), dataIndex: 'name', key: 'name' },
-            { title: t('Quantity_Multiplier'), dataIndex: 'multiplier', key: 'multiplier', align: 'right' },
-            { title: t('Selling_Price'), dataIndex: 'price', key: 'price', align: 'right' },
-            { title: t('Default'), key: 'is_default', align: 'center' },
-          ]"
-          :data-source="product.packs" :pagination="false" size="middle" :row-key="(r, i) => i"
+          :columns="packsTable.columns" :data-source="packsTable.rows" :pagination="false" size="middle"
+          :row-key="r => r.key" :scroll="{ x: 'max-content' }"
         >
           <template #bodyCell="{ column, record }">
-            <template v-if="column.key === 'is_default'">
-              <a-tag v-if="record.is_default" color="success">{{ $t('Default') }}</a-tag>
+            <template v-if="column.key === 'barcode'">
+              <code v-if="record.barcode" class="pd-code-chip">{{ record.barcode }}</code>
+              <span v-else class="muted">—</span>
+            </template>
+            <template v-else-if="column.key === 'status'">
+              <a-tag :color="record.is_active ? 'success' : 'default'">{{ record.is_active ? L.active : L.inactive }}</a-tag>
+            </template>
+          </template>
+        </a-table>
+      </a-card>
+
+      <!-- Price levels: what each level pays (own price or the level's formula) -->
+      <a-card
+        v-if="levelsTable"
+        size="small" :title="L.levels" style="margin-bottom: 16px" :body-style="{ padding: 0 }" data-testid="pd-levels"
+      >
+        <p class="pd-card-help">{{ L.levelsHelp }}</p>
+        <a-table
+          :columns="levelsTable.columns" :data-source="levelsTable.rows" :pagination="false" size="middle"
+          :row-key="r => r.key" :scroll="{ x: 'max-content' }"
+        >
+          <template #headerCell="{ column }">
+            <template v-if="column.level">
+              <div>{{ column.level.name }}</div>
+              <div class="pd-level-rule">{{ levelRule(column.level) }}</div>
+            </template>
+          </template>
+          <template #bodyCell="{ column, record }">
+            <template v-if="column.level">
+              <span>{{ money(record.cells[column.level.id].price) }}</span>
+              <a-tag v-if="record.cells[column.level.id].own" color="green" class="pd-own-tag">{{ L.own }}</a-tag>
             </template>
           </template>
         </a-table>
@@ -287,7 +304,7 @@ import { useFormat } from '../../composables/useFormat';
 import http from '../../lib/http';
 import { apiError } from '../../lib/apiError';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const { money } = useFormat();
 const auth = useAuthStore();
 const route = useRoute();
@@ -329,13 +346,139 @@ function onImgError(e) {
   if (e?.target) e.target.src = NO_IMAGE;
 }
 
-// ---- stock summary ----
+// ---- labels for the newer sections ----
+const L = computed(() => locale.value === 'ar' ? {
+  specs: 'المواصفات', levels: 'أسعار الشرائح', own: 'سعر خاص', total: 'الإجمالي', perPiece: 'سعر القطعة',
+  pieces: 'عدد القطع', packBarcode: 'باركود العبوة', status: 'الحالة', active: 'شغالة', inactive: 'موقوفة',
+  item: 'الصنف', wholesale: 'الجملة', min: 'أقل سعر', stock: 'المخزون',
+  packsHelp: 'القطعة بتتباع بكود الصنف نفسه. العبوات دي ليها سعرها، ولو ليها باركود: مسحه في نقطة البيع بيبيع العبوة كلها.',
+  levelsHelp: 'السعر اللي كل شريحة بتدفعه في القطعة. «سعر خاص» = متحدد للصنف ده؛ غير كده محسوب من قاعدة الشريحة. ميقلش عن أقل سعر بيع.',
+  retail: 'القطاعي', wholesaleBase: 'الجملة',
+  types: { is_single: 'صنف عادي', is_variant: 'بمتغيرات', is_service: 'خدمة', is_combo: 'مجموعة' },
+} : {
+  specs: 'Specs', levels: 'Price levels', own: 'Own price', total: 'Total', perPiece: 'Per piece',
+  pieces: 'Pieces', packBarcode: 'Pack barcode', status: 'Status', active: 'Active', inactive: 'Stopped',
+  item: 'Item', wholesale: 'Wholesale', min: 'Min. price', stock: 'Stock',
+  packsHelp: 'The piece sells under the item\'s own code. These packs have their own price; with a barcode, scanning it at the till sells the whole pack.',
+  levelsHelp: 'What each level pays per piece. «Own price» is set for this item; otherwise it follows the level\'s rule. Never below the minimum price.',
+  retail: 'retail', wholesaleBase: 'wholesale',
+  types: { is_single: 'Standard', is_variant: 'With variants', is_service: 'Service', is_combo: 'Combo' },
+});
+const typeLabel = computed(() => L.value.types[product.value.type] || product.value.type_name || product.value.type);
+const num = v => Number(String(v ?? '').replace(/,/g, '')) || 0;
+const qty = v => {
+  const n = Number(v) || 0;
+  return Number.isInteger(n) ? String(n) : n.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
+};
+const range = (lo, hi) => (Math.abs(lo - hi) < 0.005 ? money(lo) : `${money(lo)} – ${money(hi)}`);
+const priceText = computed(() => {
+  const r = product.value.price_range;
+  return r ? range(r.price_min, r.price_max) : money(product.value.price);
+});
+const costText = computed(() => {
+  const r = product.value.price_range;
+  return r ? range(r.cost_min, r.cost_max) : money(product.value.cost);
+});
+const specValue = spec => [spec.value, spec.unit].filter(Boolean).join(' ');
+function levelRule(level) {
+  const base = level.price_type === 'wholesale' ? L.value.wholesaleBase : L.value.retail;
+  return Number(level.discount_pct) > 0 ? `${base} − ${Number(level.discount_pct)}%` : base;
+}
+
+// ---- stock: rows = the product or each variant, columns = branches ----
+const stockTable = computed(() => {
+  const m = product.value.stock_matrix;
+  if (!m || !(m.rows || []).length || !(m.warehouses || []).length) return null;
+  const isVariant = product.value.type === 'is_variant';
+  const columns = [
+    { title: isVariant ? t('Variant') : L.value.item, dataIndex: 'name', key: 'name', fixed: 'left' },
+    ...m.warehouses.map(w => ({ title: w.name, dataIndex: `w${w.id}`, key: `w${w.id}`, align: 'right', isQty: true })),
+    ...(m.warehouses.length > 1 ? [{ title: L.value.total, dataIndex: 'total', key: 'total', align: 'right', isQty: true }] : []),
+  ];
+  const rows = m.rows.map(r => ({
+    key: `v${r.id}`, name: isVariant ? r.name : (r.code || r.name), total: r.total,
+    ...Object.fromEntries(m.warehouses.map(w => [`w${w.id}`, r.qty[w.id] ?? 0])),
+  }));
+  if (rows.length > 1) {
+    rows.push({
+      key: 'total', isTotal: true, name: L.value.total, total: m.total,
+      ...Object.fromEntries(m.warehouses.map(w => [`w${w.id}`, m.totals[w.id] ?? 0])),
+    });
+  }
+  return { columns, rows };
+});
 const showStock = computed(() => ['is_single', 'is_variant'].includes(product.value.type));
 const totalStock = computed(() => {
+  if (product.value.stock_matrix) return qty(product.value.stock_matrix.total);
   const rows = product.value.type === 'is_variant'
     ? (product.value.CountQTY_variants || [])
     : (product.value.CountQTY || []);
   return rows.reduce((s, r) => s + (Number(r.qte) || 0), 0);
+});
+
+// ---- variants: their axis values, prices and stock ----
+const variantsTable = computed(() => {
+  const list = product.value.products_variants_data || [];
+  if (!list.length) return null;
+  const axes = product.value.axes || [];
+  const stock = Object.fromEntries(((product.value.stock_matrix || {}).rows || []).map(r => [r.id, r.total]));
+  const showWholesale = list.some(v => num(v.wholesale) > 0);
+  const showMin = list.some(v => num(v.min_price) > 0);
+  const columns = [
+    ...(axes.length
+      ? axes.map(a => ({ title: a.name, dataIndex: `a${a.id}`, key: `a${a.id}` }))
+      : [{ title: t('Name'), dataIndex: 'name', key: 'name' }]),
+    { title: t('Code'), dataIndex: 'code', key: 'code' },
+    { title: t('Cost'), dataIndex: 'cost', key: 'cost', align: 'right' },
+    { title: t('Price'), dataIndex: 'price', key: 'price', align: 'right' },
+    ...(showWholesale ? [{ title: L.value.wholesale, dataIndex: 'wholesale', key: 'wholesale', align: 'right' }] : []),
+    ...(showMin ? [{ title: L.value.min, dataIndex: 'min_price', key: 'min_price', align: 'right' }] : []),
+    ...(product.value.stock_matrix ? [{ title: L.value.stock, dataIndex: 'stock', key: 'stock', align: 'right' }] : []),
+  ];
+  const rows = list.map((v, i) => ({
+    ...v, key: v.id || i, stock: qty(stock[v.id] ?? 0),
+    wholesale: num(v.wholesale) > 0 ? v.wholesale : '—', min_price: num(v.min_price) > 0 ? v.min_price : '—',
+    ...Object.fromEntries(axes.map(a => [`a${a.id}`, (a.values || {})[v.id] || '—'])),
+  }));
+  return { columns, rows };
+});
+
+// ---- packs: only real packs (box, carton); the default one is the piece itself ----
+const packsTable = computed(() => {
+  const list = (product.value.packs || []).filter(x => !x.is_default);
+  if (!list.length) return null;
+  const withVariant = list.some(x => x.variant_name);
+  const columns = [
+    ...(withVariant ? [{ title: t('Variant'), dataIndex: 'variant_name', key: 'variant_name' }] : []),
+    { title: t('Pack_Name'), dataIndex: 'name', key: 'name' },
+    { title: L.value.packBarcode, dataIndex: 'barcode', key: 'barcode' },
+    { title: L.value.pieces, dataIndex: 'multiplier', key: 'multiplier', align: 'right' },
+    { title: t('Selling_Price'), dataIndex: 'priceText', key: 'priceText', align: 'right' },
+    { title: L.value.perPiece, dataIndex: 'perPiece', key: 'perPiece', align: 'right' },
+    { title: L.value.status, key: 'status', align: 'center' },
+  ];
+  const rows = list.map((x, i) => ({
+    ...x, key: x.id || i, priceText: money(num(x.price)),
+    perPiece: Number(x.multiplier) > 0 ? money(num(x.price) / Number(x.multiplier)) : '—',
+  }));
+  return { columns, rows };
+});
+
+// ---- price levels: rows = the product or each variant, columns = levels ----
+const levelsTable = computed(() => {
+  const levels = product.value.price_levels || [];
+  if (!levels.length || !(levels[0].items || []).length) return null;
+  const isVariant = product.value.type === 'is_variant';
+  const columns = [
+    { title: isVariant ? t('Variant') : L.value.item, dataIndex: 'name', key: 'name', fixed: 'left' },
+    ...levels.map(level => ({ title: level.name, key: `l${level.id}`, level, align: 'right' })),
+  ];
+  const rows = levels[0].items.map((item, i) => ({
+    key: item.variant_id || `p${i}`,
+    name: isVariant ? item.name : (product.value.code || product.value.name),
+    cells: Object.fromEntries(levels.map(level => [level.id, level.items[i]])),
+  }));
+  return { columns, rows };
 });
 const lowStock = computed(() => showStock.value && totalStock.value <= Number(product.value.stock_alert || 0));
 const batches = ref([]);
@@ -357,13 +500,13 @@ const infoRows = computed(() => {
   const rows = [
     { label: t('CodeProduct'), value: p.code },
     { label: t('Barcode_GTIN'), value: p.gtin },
-    { label: t('Type'), value: p.type_name || p.type },
+    { label: t('Type'), value: typeLabel.value },
     { label: t('Brand'), value: p.brand === 'N/D' ? '' : p.brand },
     { label: t('Categories'), value: joinList(p.categories, p.category) },
     { label: t('SubCategorie'), value: joinList(p.subcategories, p.sub_category) },
     { label: t('Unit'), value: p.unit === '----' ? '' : p.unit },
-    { label: t('Cost'), value: money(p.cost) },
-    { label: t('Price'), value: money(p.price) },
+    { label: t('Cost'), value: costText.value },
+    { label: t('Price'), value: priceText.value },
     { label: t('Wholesale_Price'), value: p.wholesale_price ? money(p.wholesale_price) : '' },
     { label: t('Min_Selling_Price'), value: p.min_price ? money(p.min_price) : '' },
     { label: t('Discount'), value: parseFloat(p.discount) ? p.discount : '' },
@@ -386,27 +529,20 @@ const infoRows = computed(() => {
 function buildSections() {
   const p = product.value;
   const secs = [];
-  if (p.type === 'is_single' && (p.CountQTY || []).length) {
-    secs.push({
-      title: t('Warehouse_Stock'),
-      head: [t('warehouse'), t('Quantity')],
-      rows: p.CountQTY.map(r => [r.mag, r.qte ?? 0]),
-    });
+  // A table section from one of the page's tables (same columns and rows).
+  const fromTable = (title, table, cell = (col, row) => row[col.dataIndex]) => table && secs.push({
+    title,
+    head: table.columns.map(c => (c.level ? `${c.level.name} (${levelRule(c.level)})` : c.title)),
+    rows: table.rows.map(row => table.columns.map(col => {
+      const v = cell(col, row);
+      return col.isQty ? qty(v) : (v ?? '');
+    })),
+  });
+  if ((p.specs || []).length) {
+    secs.push({ title: L.value.specs, head: [t('Name'), t('Value') || ''], rows: p.specs.map(s => [s.name, specValue(s)]) });
   }
-  if (p.type === 'is_variant' && (p.CountQTY_variants || []).length) {
-    secs.push({
-      title: t('Warehouse_Stock'),
-      head: [t('warehouse'), t('Variant'), t('Quantity')],
-      rows: p.CountQTY_variants.map(r => [r.mag, r.variant, r.qte ?? 0]),
-    });
-  }
-  if ((p.products_variants_data || []).length) {
-    secs.push({
-      title: t('Variants'),
-      head: [t('Name'), t('Code'), t('Cost'), t('Price')],
-      rows: p.products_variants_data.map(v => [v.name, v.code, v.cost, v.price]),
-    });
-  }
+  fromTable(t('Warehouse_Stock'), stockTable.value);
+  fromTable(t('Variants'), variantsTable.value);
   if ((p.products_combo_data || []).length) {
     secs.push({
       title: t('Combined_Products'),
@@ -414,14 +550,12 @@ function buildSections() {
       rows: p.products_combo_data.map(c => [c.name, c.code, c.quantity]),
     });
   }
-  if ((p.packs || []).length) {
-    const withVariant = p.packs.some(x => x.variant_name);
-    secs.push({
-      title: t('Multi_Pack_Selling'),
-      head: [...(withVariant ? [t('Variant')] : []), t('Pack_Name'), t('Quantity_Multiplier'), t('Selling_Price')],
-      rows: p.packs.map(x => [...(withVariant ? [x.variant_name || ''] : []), x.name, x.multiplier, x.price]),
-    });
-  }
+  fromTable(t('Multi_Pack_Selling'), packsTable.value, (col, row) => (
+    col.key === 'status' ? (row.is_active ? L.value.active : L.value.inactive) : (col.key === 'barcode' ? (row.barcode || '—') : row[col.dataIndex])
+  ));
+  fromTable(L.value.levels, levelsTable.value, (col, row) => (
+    col.level ? `${money(row.cells[col.level.id].price)}${row.cells[col.level.id].own ? ` (${L.value.own})` : ''}` : row[col.dataIndex]
+  ));
   if (p.is_batch_tracked && batches.value.length) {
     secs.push({
       title: t('Batches'),
@@ -877,4 +1011,10 @@ onMounted(async () => {
     font-size: 19px;
   }
 }
+.pd-card-help { margin: 0; padding: 10px 16px; color: rgba(0, 0, 0, 0.55); font-size: 13px; border-bottom: 1px solid #f0f0f0; }
+.pd-level-rule { font-size: 11px; font-weight: 400; color: rgba(0, 0, 0, 0.45); }
+.pd-own-tag { margin-inline-start: 6px; margin-inline-end: 0; }
+.pd-code-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; padding: 1px 6px; border-radius: 4px; background: rgba(0, 0, 0, 0.04); }
+.pd-zero { color: rgba(0, 0, 0, 0.3); }
+:deep(.pd-total-row) td { font-weight: 600; background: #fafafa; }
 </style>

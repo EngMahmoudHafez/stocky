@@ -5613,6 +5613,7 @@ export default {
         this.product.min_price             = data.min_price || 0;
         this.product.retail_unit_price     = data.Unit_price;
         this.product.wholesale_unit_price  = data.Unit_price_wholesale;
+        this.product.tier_prices           = data.tier_prices || {};
         // Phase 4 – W2-A: the product's own discount is not the cashier's (role limits).
         this.product.catalogue_discount        = data.discount;
         this.product.catalogue_discount_method = data.discount_method;
@@ -5639,6 +5640,15 @@ export default {
         this.product.product_pack_id    = _defPack ? _defPack.id : null;
         this.product.pack_multiplier    = 1;
         this.product.pack_name          = _defPack ? _defPack.name : null;
+        const _scanPackId = this.product.scan_pack_id;
+        delete this.product.scan_pack_id;
+        const _scanPack = _scanPackId ? this.product.packs.find(p => String(p.id) === String(_scanPackId) && !p.is_default) : null;
+        if (_scanPack) {
+          this.product.product_pack_id = _scanPack.id;
+          this.product.pack_multiplier = Number(_scanPack.multiplier) || 1;
+          this.product.pack_name       = _scanPack.name;
+          this.product.quantity        = 1;
+        }
 
         // Set current stock quantity from warehouse data (already adjusted for shadow stock if applied below)
         this.product.current = data.qte_sale || 0;
@@ -5702,6 +5712,7 @@ export default {
           pack_multiplier: 1,
           pack_name: null,
           retail_unit_price: p.Unit_price != null ? p.Unit_price : (p.Net_price != null ? p.Net_price : (p.price != null ? p.price : 0)),
+          tier_prices: p.tier_prices || {},
         };
 
         // Ensure price fields (Net_price, taxe, Total_price) are consistent,
@@ -5841,10 +5852,13 @@ export default {
       const targetVariantId = (this.product.product_variant_id === undefined || this.product.product_variant_id === null)
         ? null
         : this.product.product_variant_id;
+      const targetPack = this.packKeyOf(this.product);
       const existingIndex = this.details.findIndex(d => {
         const dVariant = (d.product_variant_id === undefined || d.product_variant_id === null) ? null : d.product_variant_id;
         const rowHasId = d.product_id !== undefined && d.product_id !== null;
         // Prefer strict match by ids when both sides have ids
+        // A carton line and a piece line of the same item stay separate lines.
+        if (this.packKeyOf(d) !== targetPack) return false;
         if (hasProductIds && rowHasId) {
           return (d.product_id === this.product.product_id) && (dVariant === targetVariantId) && (d.sale_unit_id === this.product.sale_unit_id);
         }
@@ -5949,6 +5963,8 @@ export default {
       } catch(e) {}
       this.applyTierToLine(newItem); // Phase 4 – W2-A: customer price tier
       this.details.unshift(newItem);
+      // Scanned box / carton: its fixed pack price and the per-pack stock guard.
+      if (this.packKeyOf(newItem) !== null) this.onChangePack(this.details[0]);
       setTimeout(() => {
         this.load_product = true;
       }, 300);
@@ -6163,6 +6179,12 @@ export default {
     },
 
     //--------------------------- Multi-Pack Selling helpers ---------------------------\\
+    /** The line's pack for merging: null for the default pack (one piece). */
+    packKeyOf(detail){
+      const pack = this.getSelectedPack(detail);
+      return pack && !pack.is_default ? String(pack.id) : null;
+    },
+
     getSelectedPack(detail){
       if (!detail || !detail.packs || !detail.product_pack_id) return null;
       return detail.packs.find(p => String(p.id) === String(detail.product_pack_id)) || null;
@@ -6376,6 +6398,12 @@ export default {
         this.productFitsVehicle(product) &&
         (product.product_type === 'is_service' || this.isOversellingAllowed || Number(product.qte_sale) > 0)
       );
+      // Multi-Pack Selling: a box / carton barcode adds that pack, not one piece.
+      const packHit = this.findPackByBarcode(available, term);
+      if (packHit) {
+        this.addScannedProduct(packHit.product, null, packHit.pack);
+        return;
+      }
       const matches = available.filter(product => this.catalogSearchFields(product).some(field => field.includes(term)));
       const exact = matches.filter(product => this.catalogSearchFields(product).slice(0, 2).includes(term));
       if (exact.length === 1) {
@@ -6401,9 +6429,21 @@ export default {
       return [product.code, product.barcode, product.name].map(field => String(field ?? '').toLowerCase());
     },
 
-    addScannedProduct(product, weight = null) {
+    addScannedProduct(product, weight = null, pack = null) {
       if (this.pos_settings.barcode_scanning_sound) this.audio.play().catch(() => {});
-      this.Check_Product_Exist(product, product.id, weight);
+      this.Check_Product_Exist(product, product.id, weight, pack);
+    },
+
+    /** The (product, pack) whose pack barcode is exactly the scanned term. */
+    findPackByBarcode(list, term) {
+      for (const product of list) {
+        for (const pack of (product.packs || [])) {
+          if (!pack.is_default && pack.barcode && String(pack.barcode).trim().toLowerCase() === term) {
+            return { product, pack };
+          }
+        }
+      }
+      return null;
     },
 
     addWeightedBarcode(barcode, available) {
@@ -6417,7 +6457,7 @@ export default {
       return true;
     },
 
-    Check_Product_Exist(product, id, weight = null) {
+    Check_Product_Exist(product, id, weight = null, pack = null) {
       // Vehicle Fitment purchase guard: incompatible parts cannot be added.
       if (product && !this.productFitsVehicle(product)) {
         this.makeToast(
@@ -6432,6 +6472,8 @@ export default {
         NProgress.start();
         NProgress.set(0.1);
         this.product = {};
+        // A scanned pack barcode: the line starts on that pack (applyDetail).
+        if (pack) this.product.scan_pack_id = pack.id;
 
         if( product.product_type == 'is_service'){
           this.product.quantity = 1;
@@ -6636,7 +6678,7 @@ export default {
           // Phase 4 – W2-A: the draft's customer tier applies to items added from now on.
           this.clientTier = null;
           if (this.selectedClientId) {
-            axios.get(`customer-tiers/client/${this.selectedClientId}`)
+            axios.get(`customer-tiers/client/${this.selectedClientId}`, { params: { warehouse_id: this.sale.warehouse_id || undefined } })
               .then(r => { this.clientTier = (r.data && r.data.tier) || null; })
               .catch(() => { this.clientTier = null; });
           }
@@ -6965,6 +7007,8 @@ export default {
       this.category_id = '';
       this.brand_id = '';
       this.getProducts();
+      // Price levels: a branch may have its own level.
+      this.refreshClientTier();
 
       // Refresh batch availability on existing batch-tracked cart lines (warehouse-specific).
       if (Array.isArray(this.details)) {
@@ -7251,7 +7295,7 @@ export default {
 
       if (!selectedClientId) {
         this.selectedClientId = "";
-        this.setClientTier(null);
+        this.refreshClientTier();
         this.CalculTotal();
         return;
       }
@@ -7265,7 +7309,7 @@ export default {
         const [pointsRes, briefRes, tierRes] = await Promise.allSettled([
           axios.get(`/get_points_client/${client.id}`),
           axios.get(`/clients/${client.id}/brief`),
-          axios.get(`customer-tiers/client/${client.id}`),
+          axios.get(`customer-tiers/client/${client.id}`, { params: { warehouse_id: this.sale.warehouse_id || undefined } }),
         ]);
         if (seq !== this._clientSelectSeq) return;
 
@@ -7289,7 +7333,7 @@ export default {
         this.selectedClientId = "";
         this.selectedClientCreditLimit = 0;
         this.selectedClientNetBalance = 0;
-        this.setClientTier(null);
+        this.refreshClientTier();
       }
 
       this.CalculTotal();
@@ -7926,19 +7970,44 @@ export default {
       return { over, linePct: round(linePct), invoicePct: round(Math.min(invoicePct, 100)) };
     },
     // ===== Phase 4 – W2-A: customer price tiers =====
+    /**
+     * Re-read the level for the current customer at the current branch: the
+     * customer's own level, else the branch's (also for the walk-in customer).
+     */
+    async refreshClientTier() {
+      const seq = this._tierSeq = (this._tierSeq || 0) + 1;
+      let tier = null;
+      try {
+        const r = await axios.get(`customer-tiers/client/${Number(this.selectedClientId) || 0}`, { params: { warehouse_id: this.sale.warehouse_id || undefined } });
+        tier = (r.data && r.data.tier) || null;
+      } catch (e) { tier = null; }
+      if (seq !== this._tierSeq) return;
+      this.setClientTier(tier);
+    },
     setClientTier(tier) {
+      this._tierSeq = (this._tierSeq || 0) + 1; // an older refresh must not override this
       const changed = JSON.stringify(this.clientTier) !== JSON.stringify(tier);
       this.clientTier = tier;
       for (const d of this.details || []) this.applyTierToLine(d);
-      if (changed && tier) {
+      // The branch's level is the usual price there: no notice for it.
+      if (changed && tier && tier.source !== 'branch') {
         this.makeToast('info', this.$t('Tier_prices_applied', { name: tier.name }), this.$t('Customer_tier'));
       }
       this.CalculTotal();
     },
-    /** Same formula as the server: base (retail / wholesale) − tier %, never below the minimum price. */
+    /**
+     * Same rule as the server: the item's own price for the level when set,
+     * else base (retail / wholesale) − level %; never below the minimum price.
+     */
     tierUnitPrice(d) {
       const tier = this.clientTier;
       if (!tier) return null;
+      const own = d.tier_prices ? d.tier_prices[tier.id] : undefined;
+      if (own !== undefined && own !== null && own !== '') {
+        const ownMin = Number(d.min_price) || 0;
+        const ownPrice = Math.round(Number(own) * 100) / 100;
+        return ownMin > 0 && ownPrice < ownMin ? Math.round(ownMin * 100) / 100 : ownPrice;
+      }
       const retail = Number(d.retail_unit_price) || 0;
       const wholesale = Number(d.wholesale_unit_price) || 0;
       const base = tier.price_type === 'wholesale' && wholesale > 0 ? wholesale : retail;

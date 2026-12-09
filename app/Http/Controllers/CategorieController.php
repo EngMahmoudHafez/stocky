@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Category;
 use App\Models\SizeGuide;
+use App\Services\Catalog\CategoryTemplates;
+use App\Services\Catalog\VariantAxes;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -57,11 +59,14 @@ class CategorieController extends BaseController
             ->offset($offSet)
             ->limit($perPage)
             ->get();
+        CategoryTemplates::attach($categories);
 
         return response()->json([
             'categories' => $categories,
             'totalRows' => $totalRows,
             'size_guides' => SizeGuide::where('status', true)->orderBy('name')->get(['id', 'name']),
+            // For the template pickers (خصائص المتغيرات / المواصفات)
+            'catalog_attributes' => VariantAxes::catalog()->map(fn ($a) => $a->only(['id', 'name', 'name_en', 'code'])),
         ]);
     }
 
@@ -78,8 +83,13 @@ class CategorieController extends BaseController
             'icon' => 'nullable|string|max:64',
             'size_guide_id' => ['nullable', 'integer', Rule::exists('size_guides', 'id')->whereNull('deleted_at')],
         ]);
+        $templates = app(CategoryTemplates::class);
+        $template = $templates->prepare($request->input('axes'), $request->input('specs'));
 
         $category = Category::create($validated);
+        if ($template !== null) {
+            $templates->save((int) $category->id, $template);
+        }
 
         return response()->json([
             'success'  => true,
@@ -94,7 +104,7 @@ class CategorieController extends BaseController
     {
         $category = Category::whereNull('deleted_at')->findOrFail($id);
 
-        return response()->json($category);
+        return response()->json($category->toArray() + ['template' => app(CategoryTemplates::class)->forCategory((int) $category->id)]);
     }
 
     /**
@@ -110,8 +120,14 @@ class CategorieController extends BaseController
             'icon' => 'nullable|string|max:64',
             'size_guide_id' => ['nullable', 'integer', Rule::exists('size_guides', 'id')->whereNull('deleted_at')],
         ]);
+        $templates = app(CategoryTemplates::class);
+        $template = $templates->prepare($request->input('axes'), $request->input('specs'));
 
-        Category::findOrFail($id)->update($validated + ['icon' => null]);
+        $category = Category::findOrFail($id);
+        $category->update($validated + ['icon' => null]);
+        if ($template !== null) {
+            $templates->save((int) $category->id, $template);
+        }
 
         return response()->json(['success' => true]);
     }

@@ -7,6 +7,8 @@ use App\Models\ProductVariant;
 use App\Models\Sale;
 use App\Models\Unit;
 use App\Services\CashRegisterAccess;
+use App\Services\Catalog\SizeOrder;
+use App\Services\Catalog\VariantAxes;
 use App\Services\CustomerTierPricing;
 use App\Services\SaleGuard;
 use App\Services\StockReservationService;
@@ -14,6 +16,7 @@ use App\Services\StockService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * POS lookups (read-only):
@@ -35,12 +38,6 @@ use Illuminate\Support\Facades\DB;
  */
 class PosLookupController extends Controller
 {
-    /** Clothing sizes in the order shoppers expect; unknown sizes keep their first-seen order. */
-    private const SIZE_ORDER = [
-        'XXXS', '3XS', 'XXS', '2XS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', 'XXXL', '3XL',
-        'XXXXL', '4XL', 'XXXXXL', '5XL', '6XL', '7XL', '8XL',
-    ];
-
     public function __construct(
         private CashRegisterAccess $access,
         private CustomerTierPricing $tiers,
@@ -77,8 +74,8 @@ class PosLookupController extends Controller
             ->mapWithKeys(fn ($r) => [(int) ($r->product_variant_id ?? 0) => (float) $r->qte]);
 
         $clientId = $request->filled('client_id') ? (int) $request->client_id : null;
-        $tier = $this->tiers->tierForClient($clientId);
-        $guard = app(SaleGuard::class)->forClient($clientId);
+        $tier = $this->tiers->effectiveTier($clientId, $warehouseId);
+        $guard = app(SaleGuard::class)->forClient($clientId, $warehouseId);
         $factor = $this->stock->toBaseUnits(1.0, $product->unitSale) ?: 1.0;
         $isService = $product->type === 'is_service';
 
@@ -110,11 +107,22 @@ class PosLookupController extends Controller
             ];
         };
 
+        // Grid rows/columns: the product's first two attributes (اللون × المقاس,
+        // النكهة × الحجم…); older variants fall back to their colour / size.
+        $matrix = $variants->isEmpty() ? null : app(VariantAxes::class)->matrixFor((int) $product->id);
         $cells = $variants->isEmpty()
             ? collect([$cell(null)])
-            : $variants->map(fn ($variant) => array_merge($cell($variant), $this->axesOf($variant)));
+            : $variants->map(fn ($variant) => array_merge($cell($variant), $matrix
+                ? ['color' => $matrix['values'][$variant->id][0] ?? null, 'size' => $matrix['values'][$variant->id][1] ?? null]
+                : $this->axesOf($variant)));
 
-        [$layout, $colors, $sizes] = $this->layout($cells);
+        if ($matrix && count($matrix['axes']) !== 2) {
+            [$layout, $colors, $sizes] = ['list', [], []];
+        } elseif ($matrix) {
+            [$layout, $colors, $sizes] = $this->layout($cells, $matrix['axes'][0]['values'], $matrix['axes'][1]['code'] === 'size' ? null : $matrix['axes'][1]['values']);
+        } else {
+            [$layout, $colors, $sizes] = $this->layout($cells);
+        }
 
         $image = explode(',', (string) $product->image)[0] ?: 'no-image.png';
 
@@ -132,8 +140,11 @@ class PosLookupController extends Controller
             ] : null,
             'allow_overselling' => StockService::oversellingAllowed(),
             'layout' => $layout,
+            // Row / column values of the grid (named colors / sizes for older clients).
             'colors' => $colors,
             'sizes' => $sizes,
+            'row_label' => $layout === 'matrix' ? ($matrix['axes'][0]['name'] ?? null) : null,
+            'col_label' => $layout === 'matrix' ? ($matrix['axes'][1]['name'] ?? null) : null,
             'variants' => $cells->values()->all(),
         ]);
     }
@@ -176,7 +187,7 @@ class PosLookupController extends Controller
      * 'matrix' when every variant has a colour and a size and no two share a
      * cell; otherwise a flat 'list'.
      */
-    private function layout(Collection $cells): array
+    private function layout(Collection $cells, ?array $rowOrder = null, ?array $colOrder = null): array
     {
         $complete = $cells->count() > 1 && $cells->every(fn ($c) => $c['color'] !== null && $c['size'] !== null);
         $unique = $cells->map(fn ($c) => mb_strtolower($c['color'].'|'.$c['size']))->unique()->count() === $cells->count();
@@ -184,28 +195,11 @@ class PosLookupController extends Controller
             return ['list', [], []];
         }
 
-        return ['matrix', $cells->pluck('color')->unique()->values()->all(), $this->sortSizes($cells->pluck('size')->unique()->values()->all())];
-    }
+        // Attribute values come in the shop's own order; sizes without one are sorted S, M, L… / 38, 40…
+        $rows = $rowOrder ?? $cells->pluck('color')->unique()->values()->all();
+        $cols = $colOrder ?? SizeOrder::sort($cells->pluck('size')->unique()->values()->all());
 
-    private function sortSizes(array $sizes): array
-    {
-        $rank = function (string $size) {
-            $known = array_search(mb_strtoupper(str_replace([' ', '-'], '', $size)), self::SIZE_ORDER, true);
-            if ($known !== false) {
-                return [0, $known];
-            }
-
-            return is_numeric($size) ? [1, (float) $size] : [2, 0];
-        };
-        $indexed = array_map(null, $sizes, array_keys($sizes));
-        usort($indexed, function ($a, $b) use ($rank) {
-            [$ga, $va] = $rank($a[0]);
-            [$gb, $vb] = $rank($b[0]);
-
-            return [$ga, $va, $a[1]] <=> [$gb, $vb, $b[1]];
-        });
-
-        return array_column($indexed, 0);
+        return ['matrix', $rows, $cols];
     }
 
     // --------------------------------------------------------------- price check
@@ -233,13 +227,14 @@ class PosLookupController extends Controller
         // then partial name / code matches (same rules as the product picker).
         $exact = fn ($rows) => $rows->each(fn ($r) => $r->exact = true);
         $found = collect()
+            ->concat($exact($this->packBarcodeHits($q)))
             ->concat($exact($variantQuery()->where(fn ($w) => $w->where('v.code', $q)->orWhere('v.gtin', $q))->limit(10)->get()))
             ->concat($exact($productQuery()->where(fn ($w) => $w->where('p.code', $q)->orWhere('p.gtin', $q))->limit(10)->get()))
             ->concat($productQuery()->where(fn ($w) => $w->where('p.name', 'like', $like)->orWhere('p.code', 'like', $like))
                 ->orderBy('p.name')->limit(10)->get())
             ->concat($variantQuery()->where(fn ($w) => $w->where('v.code', 'like', $like)->orWhere('v.name', 'like', $like))
                 ->orderBy('p.name')->orderBy('v.id')->limit(10)->get())
-            ->unique(fn ($r) => $r->product_id.':'.($r->variant_id ?? 'p'))
+            ->unique(fn ($r) => $r->product_id.':'.($r->variant_id ?? 'p').':'.($r->pack_id ?? ''))
             ->take(10);
 
         // Product rows of a variant product: the parent price is 0, show its variants' range.
@@ -253,6 +248,21 @@ class PosLookupController extends Controller
         return response()->json(['results' => $found->map(function ($r) use ($units, $variantPrices) {
             $factor = $this->unitFactor($r->unit_sale_id ? $units->get($r->unit_sale_id) : null);
             $range = $r->variant_id === null ? $variantPrices->get($r->product_id) : null;
+            if (isset($r->pack_id)) {
+                // A box / carton barcode: the pack's own fixed price.
+                $name = $r->variant_name !== null ? '['.$r->variant_name.']'.$r->product_name : $r->product_name;
+
+                return [
+                    'product_id' => (int) $r->product_id,
+                    'variant_id' => $r->variant_id !== null ? (int) $r->variant_id : null,
+                    'name' => $name.' — '.$r->pack_name.' (×'.rtrim(rtrim(number_format((float) $r->pack_multiplier, 3, '.', ''), '0'), '.').')',
+                    'code' => $r->code,
+                    'image' => explode(',', (string) $r->image)[0] ?: 'no-image.png',
+                    'price' => round((float) $r->price, 2),
+                    'price_max' => round((float) $r->price, 2),
+                    'exact' => true,
+                ];
+            }
 
             return [
                 'product_id' => (int) $r->product_id,
@@ -265,6 +275,25 @@ class PosLookupController extends Controller
                 'exact' => (bool) ($r->exact ?? false),
             ];
         })->values()->all()]);
+    }
+
+    /** Active packs whose barcode is exactly $q (Multi-Pack Selling on). */
+    private function packBarcodeHits(string $q): Collection
+    {
+        if (! Schema::hasColumn('product_packs', 'barcode')
+            || ! (bool) (DB::table('settings')->whereNull('deleted_at')->value('enable_multi_pack_selling') ?? false)) {
+            return collect();
+        }
+
+        return DB::table('product_packs as pk')
+            ->join('products as p', 'p.id', '=', 'pk.product_id')
+            ->leftJoin('product_variants as v', 'v.id', '=', 'pk.product_variant_id')
+            ->whereNull('pk.deleted_at')->where('pk.is_active', 1)->where('pk.barcode', $q)
+            ->whereNull('p.deleted_at')->where('p.is_active', 1)
+            ->where(fn ($w) => $w->whereNull('pk.product_variant_id')->orWhereNull('v.deleted_at'))
+            ->limit(5)
+            ->get(['p.id as product_id', 'pk.product_variant_id as variant_id', 'p.name as product_name', 'v.name as variant_name',
+                'pk.barcode as code', 'p.image', 'pk.price', 'p.unit_sale_id', 'pk.id as pack_id', 'pk.name as pack_name', 'pk.multiplier as pack_multiplier']);
     }
 
     public function priceCheckShow(Request $request, int $productId)
@@ -372,7 +401,7 @@ class PosLookupController extends Controller
                     'wholesale' => $wholesale > 0 ? round($wholesale * $factor, 2) : null,
                     'min_price' => $min > 0 ? round($min * $factor, 2) : null,
                     'tiers' => $tiers->mapWithKeys(fn ($t) => [
-                        $t->id => $this->tiers->price($t, $retail * $factor, $wholesale * $factor, $min * $factor),
+                        $t->id => $this->tiers->priceFor($t, (int) $product->id, $v?->id, $retail, $wholesale, $min, $factor),
                     ])->all(),
                 ];
             })->values();

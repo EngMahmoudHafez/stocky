@@ -187,7 +187,7 @@ class AdjustmentController extends BaseController
                 $index = (int) explode('.', $attribute)[1];
                 $productId = $request->input("details.{$index}.product_id");
                 if (! $value && Product::whereKey($productId)->value('type') === 'is_variant') {
-                    $fail('Choose the colour/size of the product.');
+                    $fail('Choose the variant of the product.');
                 }
             }],
         ], [

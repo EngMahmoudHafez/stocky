@@ -148,7 +148,7 @@ class PosController extends BaseController
         $guard = app(SaleGuard::class);
         $guard->assertWarehouse($request->user('api'), (int) $request->warehouse_id);
         $lines = array_values((array) $request->details);
-        $guard->forClient((int) $request->client_id); // Phase 4 – W2-A: customer price tier
+        $guard->forClient((int) $request->client_id, (int) $request->warehouse_id); // Phase 4 – W2-A: customer (or branch) price level
         $guard->assertLinePrices($request->user('api'), $lines);
         $auditOverrides = $guard->priceOverrides($lines);
         $guard->assertOrderAdjustments($request->user('api'), $request->only(['discount', 'tax_rate', 'shipping']));
@@ -1270,13 +1270,7 @@ class PosController extends BaseController
                     ->orderBy('is_default', 'desc')
                     ->orderBy('id')
                     ->get() as $pk) {
-                    $mpPacksByKey[$pk->product_id.':'.($pk->product_variant_id ?? 0)][] = [
-                        'id' => $pk->id,
-                        'name' => $pk->name,
-                        'multiplier' => (float) $pk->multiplier,
-                        'price' => (float) $pk->price,
-                        'is_default' => (bool) $pk->is_default,
-                    ];
+                    $mpPacksByKey[$pk->product_id.':'.($pk->product_variant_id ?? 0)][] = $pk->payload();
                 }
             }
         }
@@ -1534,16 +1528,14 @@ class PosController extends BaseController
                     ->orderBy('id')
                     ->get();
                 foreach ($packRows as $pr) {
-                    $packsByKey[$pr->product_id.':'.($pr->product_variant_id ?? 0)][] = [
-                        'id' => $pr->id,
-                        'name' => $pr->name,
-                        'multiplier' => (float) $pr->multiplier,
-                        'price' => (float) $pr->price,
-                        'is_default' => (bool) $pr->is_default,
-                    ];
+                    $packsByKey[$pr->product_id.':'.($pr->product_variant_id ?? 0)][] = $pr->payload();
                 }
             }
         }
+
+        // Price levels: the items' own level prices (one query for the page).
+        $tierPricing = app(\App\Services\CustomerTierPricing::class);
+        $tierPricing->preloadItemPrices($product_warehouse_data->pluck('product_id')->map(fn ($id) => (int) $id)->all());
 
         foreach ($product_warehouse_data as $product_warehouse) {
             if ($product_warehouse->product_variant_id) {
@@ -1742,6 +1734,7 @@ class PosController extends BaseController
             $item['wholesale_Net_price'] = $wholesale_net_price;
             // Return raw min price from DB without discount/tax/unit conversion
             $item['min_price'] = $baseMinPrice;
+            $item['tier_prices'] = $tierPricing->saleUnitPrices((int) $product_warehouse->product_id, $item['product_variant_id'] ? (int) $item['product_variant_id'] : null, $product_warehouse['product']['unitSale']);
 
             $data[] = $item;
         }

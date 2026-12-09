@@ -9,6 +9,8 @@ use App\Models\ProductVariant;
 use App\Models\Setting;
 use App\Models\SubCategory;
 use App\Models\Unit;
+use App\Services\Catalog\ProductSpecs;
+use App\Services\Catalog\VariantAxes;
 use App\Services\CatalogAttributes;
 use App\utils\helpers;
 use Illuminate\Http\Request;
@@ -69,17 +71,65 @@ trait SavesProductDetails
             'variants.*.size' => 'nullable|string|max:100',
         ])->validate();
 
-        foreach ($variants as &$variant) {
-            $fields = $this->catalogVariantFields($variant);
-            $variant = array_replace($variant, $fields);
-            $attributes = array_filter($fields, fn ($value) => $value !== null);
-            if ($attributes) {
-                $variant['text'] = implode(' / ', $attributes);
+        // Attribute axes (اللون، السعة، النكهة…): names and color/size come from the values.
+        [$axisIds, $variants] = app(VariantAxes::class)->prepare($request->input('axes'), array_values($variants));
+        $request->attributes->set('variant_axes', $axisIds);
+
+        if (! $axisIds) {
+            foreach ($variants as &$variant) {
+                $fields = $this->catalogVariantFields($variant);
+                $variant = array_replace($variant, $fields);
+                $attributes = array_filter($fields, fn ($value) => $value !== null);
+                if ($attributes) {
+                    $variant['text'] = implode(' / ', $attributes);
+                }
             }
+            unset($variant);
         }
-        unset($variant);
 
         $request->merge(['variants' => is_string($input) ? json_encode($variants, JSON_UNESCAPED_UNICODE) : $variants]);
+    }
+
+    /** After the variants are saved: store the product's attribute axes and each variant's values. */
+    /**
+     * Check the product's specs («المواصفات») before saving. Runs after
+     * prepareCatalogVariants(), so an attribute can't be both a variant axis
+     * and a spec. Null means the request sent no specs (older clients).
+     */
+    private function prepareProductSpecs(Request $request): void
+    {
+        $axes = $request->input('type') === 'is_variant' ? (array) $request->attributes->get('variant_axes', []) : [];
+        $request->attributes->set('product_specs', app(ProductSpecs::class)->prepare($request->input('specs'), $axes));
+    }
+
+    /** Save the specs prepared above, or link material / season for clients that only send those. */
+    private function syncProductSpecs(Request $request, Product $product): void
+    {
+        $specs = $request->attributes->get('product_specs');
+        if ($specs === null) {
+            app(ProductSpecs::class)->syncFromColumns($product);
+        } else {
+            app(ProductSpecs::class)->sync($product, $specs);
+        }
+    }
+
+    private function syncVariantAxes(Request $request, Product $product): void
+    {
+        $input = $request->input('variants');
+        $variants = is_string($input) ? json_decode($input, true) : $input;
+
+        // A client that does not know about axes (no `axes` field) and sends no
+        // colour / size leaves the product's attribute links as they are.
+        if ($request->input('type') === 'is_variant' && ! $request->has('axes') && is_array($variants)
+            && ! collect($variants)->contains(fn ($v) => filled($v['color'] ?? null) || filled($v['size'] ?? null))) {
+            return;
+        }
+
+        app(VariantAxes::class)->sync(
+            $product,
+            (array) $request->attributes->get('variant_axes', []),
+            is_array($variants) && $request->input('type') === 'is_variant' ? array_values($variants) : []
+        );
     }
 
     private function catalogVariantFields(array $variant): array
@@ -266,8 +316,9 @@ trait SavesProductDetails
      * Only runs when the global feature toggle is on; otherwise existing packs
      * are left untouched so turning the feature off never destroys config. The
      * incoming "packs" payload is a JSON array of
-     * { id?, name, multiplier, price, is_active, is_default,
-     *   product_variant_id?, variant_name? }.
+     * { id?, name, barcode?, multiplier, price, is_active, is_default,
+     *   product_variant_id?, variant_name? }. The default pack has no barcode
+     * (it sells under the item's own code); ProductCodes validated the rest.
      *
      * Single products keep one flat pack list (product_variant_id NULL).
      * Variant products carry one pack list per variant: each row is resolved to
@@ -349,10 +400,12 @@ trait SavesProductDetails
                 continue;
             }
 
+            $barcode = $isDefault ? '' : trim((string) ($p['barcode'] ?? ''));
             $groups[$scope][] = [
                 'id' => ! empty($p['id']) ? (int) $p['id'] : null,
                 'product_variant_id' => $variantId,
                 'name' => $name,
+                'barcode' => $barcode !== '' ? mb_substr($barcode, 0, 191) : null,
                 'multiplier' => $multiplier,
                 'price' => max(0, $price),
                 'is_active' => $isActive,
@@ -372,6 +425,7 @@ trait SavesProductDetails
                     'id' => null,
                     'product_variant_id' => $variantId,
                     'name' => 'Default',
+                    'barcode' => null,
                     'multiplier' => 1.0,
                     'price' => max(0, $variantId !== null
                         ? (float) ($variantPriceById[$variantId] ?? 0)
@@ -383,6 +437,10 @@ trait SavesProductDetails
         }
 
         // Reconcile against existing rows by id.
+        // Packs are saved one by one: clear the old barcodes first (before
+        // loading, so an unchanged barcode is still written back) so two packs
+        // can swap barcodes without tripping the unique index.
+        ProductPack::where('product_id', $product->id)->whereNull('deleted_at')->whereNotNull('barcode')->update(['barcode' => null]);
         $existing = ProductPack::where('product_id', $product->id)->whereNull('deleted_at')->get()->keyBy('id');
         $keptIds = [];
 
@@ -396,6 +454,7 @@ trait SavesProductDetails
                 }
                 $pack->product_variant_id = $row['product_variant_id'];
                 $pack->name = $row['name'];
+                $pack->barcode = $row['barcode'];
                 $pack->multiplier = $row['multiplier'];
                 $pack->price = $row['price'];
                 $pack->is_active = $row['is_active'];

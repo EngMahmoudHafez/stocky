@@ -35,7 +35,7 @@ export function isExactCode(p, code) {
  * forms' search(): exact code first; for weighing forms a 13-digit scale
  * barcode falls back to its first 7 digits as the product code and digits
  * 7–12 (grams) as the weight; otherwise a single code/barcode match.
- * Returns { product, weight } or null.
+ * Returns { product, weight, packId? } or null.
  */
 export async function lookupScan(warehouseId, params, rawCode, { weighing = false } = {}) {
     const code = String(rawCode ?? '').trim();
@@ -45,6 +45,9 @@ export async function lookupScan(warehouseId, params, rawCode, { weighing = fals
 
     const exact = rows.filter(p => String(p.code ?? '') === code);
     if (exact.length === 1) return { product: exact[0], weight: null };
+    // A box / carton barcode (sale forms): that item, starting on the pack.
+    const packs = rows.filter(p => p.scan_pack_id);
+    if (!exact.length && packs.length === 1) return { product: packs[0], weight: null, packId: packs[0].scan_pack_id };
 
     if (weighing && code.length === 13 && !Number.isNaN(Number(code))) {
         const prefixRows = await searchWarehouseProducts(warehouseId, params, code.substring(0, 7), 10);

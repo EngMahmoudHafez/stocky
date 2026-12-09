@@ -11,6 +11,7 @@
     </PageHeader>
 
     <a-alert type="info" show-icon style="margin-bottom: 16px" :message="$t('Customer_tiers_hint')" />
+    <p class="tiers-more">{{ moreHint }}</p>
 
     <a-card size="small">
       <a-table :data-source="tiers" :columns="columns" :loading="loading" row-key="id" :pagination="false" size="middle">
@@ -76,7 +77,11 @@ import PageHeader from '../../components/PageHeader.vue';
 import http from '../../lib/http';
 import { apiError } from '../../lib/apiError';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
+// Price levels: where the per-item prices and branch levels are set.
+const moreHint = computed(() => locale.value === 'ar'
+  ? 'تقدر كمان تحط سعر خاص لكل شريحة في الصنف نفسه (فورم الصنف ← إعدادات إضافية ← أسعار الشرائح)، وتربط شريحة بفرع من شاشة المخازن عشان العملاء اللي ملهمش شريحة يشتروا بيها في الفرع ده.'
+  : 'You can also give an item its own price per level (product form → More settings → Price levels), and link a level to a branch on the warehouses page so customers without a level buy at it there.');
 const tiers = ref([]);
 const loading = ref(false);
 const formOpen = ref(false);
@@ -144,3 +149,7 @@ async function remove(tier) {
 
 onMounted(load);
 </script>
+
+<style scoped>
+.tiers-more { margin: -8px 0 16px; color: rgba(0, 0, 0, 0.55); font-size: 13px; }
+</style>

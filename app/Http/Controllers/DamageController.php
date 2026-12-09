@@ -171,7 +171,7 @@ class DamageController extends BaseController
             'details.*.product_variant_id' => [function ($attribute, $value, $fail) use ($request) {
                 $index = (int) explode('.', $attribute)[1];
                 if (! $value && Product::whereKey($request->input("details.{$index}.product_id"))->value('type') === 'is_variant') {
-                    $fail('Choose the colour/size of the product.');
+                    $fail('Choose the variant of the product.');
                 }
             }],
         ], [

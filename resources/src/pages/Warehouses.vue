@@ -124,6 +124,15 @@
               <a-input v-model:value="form.zip" />
             </a-form-item>
           </a-col>
+          <!-- Price levels: the level customers without their own pay at this branch. -->
+          <a-col v-if="canSetTier && tierOptions.length" :span="24">
+            <a-form-item :label="tierLabels.label" :extra="tierLabels.help" name="customer_tier_id">
+              <a-select
+                v-model:value="form.customer_tier_id" allow-clear :options="tierOptions"
+                :placeholder="tierLabels.none"
+              />
+            </a-form-item>
+          </a-col>
         </a-row>
       </a-form>
     </a-modal>
@@ -176,7 +185,7 @@ import { useAuthStore } from '../stores/auth';
 import http from '../lib/http';
 import { apiError } from '../lib/apiError';
 
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const auth = useAuthStore();
 const tab = ref('warehouses');
 
@@ -190,6 +199,10 @@ const columns = computed(() => [
   { title: t('City'), dataIndex: 'city', key: 'city' },
   { title: t('Email'), dataIndex: 'email', key: 'email' },
   { title: t('ZipCode'), dataIndex: 'zip', key: 'zip' },
+  ...(tierOptions.value.length ? [{
+    title: tierLabels.value.label, key: 'customer_tier_id',
+    customRender: ({ record }) => priceTiers.value.find(x => x.id === record.customer_tier_id)?.name || '—',
+  }] : []),
   { title: t('Action'), key: 'actions', width: 110, align: 'center' },
 ]);
 
@@ -197,7 +210,28 @@ const modalOpen = ref(false);
 const editMode = ref(false);
 const submitting = ref(false);
 const formRef = ref();
-const emptyForm = () => ({ id: null, name: '', mobile: '', email: '', zip: '', country: '', city: '' });
+const emptyForm = () => ({ id: null, name: '', mobile: '', email: '', zip: '', country: '', city: '', customer_tier_id: undefined });
+
+// Price levels: a branch may sell at one level to customers without their own.
+const canSetTier = computed(() => auth.can('setting_system'));
+const priceTiers = ref([]);
+const tierOptions = computed(() => priceTiers.value.filter(x => x.is_active).map(x => ({ value: x.id, label: x.name })));
+const tierLabels = computed(() => locale.value === 'ar' ? {
+  label: 'شريحة أسعار الفرع',
+  help: 'العملاء اللي ملهمش شريحة (والعميل النقدي) بيشتروا من الفرع ده بأسعار الشريحة دي. شريحة العميل نفسه بتغلب.',
+  none: 'من غير شريحة (السعر العادي)',
+} : {
+  label: 'Branch price level',
+  help: 'Customers without a level of their own (walk-in included) buy at this branch at this level. A customer\'s own level wins.',
+  none: 'No level (normal prices)',
+});
+async function loadPriceTiers() {
+  if (!canSetTier.value) return;
+  try {
+    const data = await http.get('customer-tiers');
+    priceTiers.value = data?.tiers || [];
+  } catch (e) { priceTiers.value = []; }
+}
 const form = ref(emptyForm());
 
 const rules = computed(() => ({
@@ -221,6 +255,7 @@ function openEdit(record) {
     zip: record.zip || '',
     country: record.country || '',
     city: record.city || '',
+    customer_tier_id: record.customer_tier_id || undefined,
   };
   modalOpen.value = true;
 }
@@ -240,6 +275,7 @@ async function submit() {
     country: form.value.country,
     city: form.value.city,
   };
+  if (canSetTier.value && tierOptions.value.length) body.customer_tier_id = form.value.customer_tier_id || null;
   try {
     if (editMode.value) {
       await http.put(`warehouses/${form.value.id}`, body);
@@ -347,7 +383,10 @@ async function saveLocation() {
   }
 }
 
-onMounted(crud.fetchRows);
+onMounted(() => {
+  crud.fetchRows();
+  loadPriceTiers();
+});
 </script>
 
 <style scoped>

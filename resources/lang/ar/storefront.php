@@ -6,6 +6,7 @@ return [
     // Swatches
     'sold_out' => 'خلصان',
     'choose_size' => 'اختار المقاس',
+    'choose_attribute' => 'اختار :name',
 
     // Notify me when available
     'notify_title' => 'نبّهني لما يتوفر',

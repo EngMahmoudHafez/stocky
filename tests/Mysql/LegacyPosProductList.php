@@ -90,6 +90,7 @@ final class LegacyPosProductList
                 $packsByKey[$pr->product_id.':'.($pr->product_variant_id ?? 0)][] = [
                     'id' => $pr->id,
                     'name' => $pr->name,
+                    'barcode' => $pr->barcode, // added with pack barcodes (2026-12)
                     'multiplier' => (float) $pr->multiplier,
                     'price' => (float) $pr->price,
                     'is_default' => (bool) $pr->is_default,
@@ -294,6 +295,7 @@ final class LegacyPosProductList
         $item['wholesale_Net_price'] = $wholesale_net_price;
         // Return raw min price from DB without discount/tax/unit conversion
         $item['min_price'] = $baseMinPrice;
+        $item['tier_prices'] = []; // added with price levels (2026-12); no level prices in this fixture
 
         $data[] = $item;
     }

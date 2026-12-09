@@ -6,6 +6,7 @@ return [
     // Swatches
     'sold_out' => 'Sold out',
     'choose_size' => 'Choose a size',
+    'choose_attribute' => 'Choose :name',
 
     // Notify me when available
     'notify_title' => 'Notify me when available',

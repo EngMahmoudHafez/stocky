@@ -396,6 +396,7 @@ class ProductsController extends BaseController
     {
         $this->authorizeForUser($request->user('api'), 'create', Product::class);
         $this->prepareCatalogVariants($request);
+        $this->prepareProductSpecs($request);
 
         try {
 
@@ -540,6 +541,31 @@ class ProductsController extends BaseController
                         // Repeated in the request, same as the product code, or used
                         // by another product / variant (Arabic messages).
                         foreach (\App\Services\ProductCodes::variantCodeErrors($variants, trim((string) $request['code']), null) as $error) {
+                            $fail($error);
+                        }
+                    },
+                ];
+            }
+
+            // Price levels: each level's own price, not below the minimum price.
+            if ($request->has('tier_prices')) {
+                $productRules['tier_prices'] = [
+                    function ($attribute, $value, $fail) use ($request) {
+                        foreach (\App\Services\ProductTierPrices::errors($request) as $error) {
+                            $fail($error);
+                        }
+                    },
+                ];
+            }
+
+            // Pack barcodes (box, carton…): unique like any code (Arabic messages).
+            if ($request->has('packs') && (bool) (Setting::whereNull('deleted_at')->value('enable_multi_pack_selling') ?? false)) {
+                $productRules['packs'] = [
+                    function ($attribute, $value, $fail) use ($request) {
+                        $variants = $request->type === 'is_variant' ? $request->variants : [];
+                        $variants = is_array($variants) ? $variants : json_decode((string) $variants, true);
+                        $ownCodes = array_merge([(string) $request['code']], array_map(fn ($v) => (string) ($v['code'] ?? ''), is_array($variants) ? $variants : []));
+                        foreach (\App\Services\ProductCodes::packBarcodeErrors($value, $ownCodes, null) as $error) {
                             $fail($error);
                         }
                     },
@@ -771,6 +797,9 @@ class ProductsController extends BaseController
                 // variants are inserted so variant pack rows can resolve their
                 // freshly created variant ids by name.
                 $this->syncProductPacks($request, $Product);
+                \App\Services\ProductTierPrices::sync($request, $Product);
+                $this->syncVariantAxes($request, $Product);
+                $this->syncProductSpecs($request, $Product);
 
                 // 1) gather all warehouse IDs
                 $warehouseIds = Warehouse::whereNull('deleted_at')
@@ -964,6 +993,7 @@ class ProductsController extends BaseController
 
         $this->authorizeForUser($request->user('api'), 'update', Product::class);
         $this->prepareCatalogVariants($request);
+        $this->prepareProductSpecs($request);
         try {
 
             // define validation rules for product
@@ -1104,6 +1134,31 @@ class ProductsController extends BaseController
                         // another product / variant, or a code swap between own
                         // variants (Arabic messages).
                         foreach (\App\Services\ProductCodes::variantCodeErrors($variants, trim((string) $request['code']), (int) $id) as $error) {
+                            $fail($error);
+                        }
+                    },
+                ];
+            }
+
+            // Price levels: each level's own price, not below the minimum price.
+            if ($request->has('tier_prices')) {
+                $productRules['tier_prices'] = [
+                    function ($attribute, $value, $fail) use ($request) {
+                        foreach (\App\Services\ProductTierPrices::errors($request) as $error) {
+                            $fail($error);
+                        }
+                    },
+                ];
+            }
+
+            // Pack barcodes (box, carton…): unique like any code (Arabic messages).
+            if ($request->has('packs') && (bool) (Setting::whereNull('deleted_at')->value('enable_multi_pack_selling') ?? false)) {
+                $productRules['packs'] = [
+                    function ($attribute, $value, $fail) use ($request, $id) {
+                        $variants = $request->type === 'is_variant' ? $request->variants : [];
+                        $variants = is_array($variants) ? $variants : json_decode((string) $variants, true);
+                        $ownCodes = array_merge([(string) $request['code']], array_map(fn ($v) => (string) ($v['code'] ?? ''), is_array($variants) ? $variants : []));
+                        foreach (\App\Services\ProductCodes::packBarcodeErrors($value, $ownCodes, (int) $id) as $error) {
                             $fail($error);
                         }
                     },
@@ -1570,6 +1625,9 @@ class ProductsController extends BaseController
 
                 // Multi-Pack Selling: reconcile per-product selling packs
                 $this->syncProductPacks($request, $Product);
+                \App\Services\ProductTierPrices::sync($request, $Product);
+                $this->syncVariantAxes($request, $Product);
+                $this->syncProductSpecs($request, $Product);
 
                 app(ProductGalleryService::class)->syncAfterUpdate($request, $Product);
 
@@ -1647,6 +1705,9 @@ class ProductsController extends BaseController
             ProductVariant::where('product_id', $id)->update([
                 'deleted_at' => Carbon::now(),
             ]);
+            // Its packs go too, so their barcodes can be used again.
+            ProductPack::where('product_id', $id)->whereNull('deleted_at')->update(['deleted_at' => Carbon::now()]);
+            \App\Services\ProductTierPrices::forget([(int) $id]);
 
         }, 10);
 
@@ -1697,6 +1758,9 @@ class ProductsController extends BaseController
                 ProductVariant::where('product_id', $product_id)->update([
                     'deleted_at' => Carbon::now(),
                 ]);
+                // Its packs go too, so their barcodes can be used again.
+                ProductPack::where('product_id', $product_id)->whereNull('deleted_at')->update(['deleted_at' => Carbon::now()]);
+                \App\Services\ProductTierPrices::forget([(int) $product_id]);
             }
 
         }, 10);
@@ -1739,6 +1803,7 @@ class ProductsController extends BaseController
 
         $categories = Category::with(['sizeGuide' => fn ($query) => $query->where('status', true)->select('id', 'name')])
             ->get(['id', 'name', 'size_guide_id']);
+        \App\Services\Catalog\CategoryTemplates::attach($categories);
         $subcategories = SubCategory::orderBy('name')->get(['id', 'name', 'category_id']);
         $brands = Brand::where('deleted_at', null)->get(['id', 'name']);
         $size_guides = \App\Models\SizeGuide::where('deleted_at', null)->where('status', 1)->orderBy('name')->get(['id', 'name']);
@@ -1785,6 +1850,8 @@ class ProductsController extends BaseController
             'subcategories' => $subcategories,
             'brands' => $brands,
             'size_guides' => $size_guides,
+            'catalog_attributes' => \App\Services\Catalog\VariantAxes::catalog(),
+            'product_addons' => \App\Services\Catalog\ProductAddons::all(),
             'units' => $units,
             'warehouses' => $warehouses,
             'warehouse_locations' => $warehouse_locations,
@@ -1931,6 +1998,7 @@ class ProductsController extends BaseController
         $item['size_guide_id'] = $Product->size_guide_id;
         $item['material'] = $Product->material;
         $item['season'] = $Product->season;
+        $item['specs'] = app(\App\Services\Catalog\ProductSpecs::class)->forProduct((int) $Product->id);
 
         $firstimage = explode(',', $Product->image);
         $item['image'] = $firstimage[0];
@@ -1940,12 +2008,15 @@ class ProductsController extends BaseController
             $productsVariants = ProductVariant::where('product_id', $id)
                 ->where('deleted_at', null)
                 ->get();
+            $axes = app(\App\Services\Catalog\VariantAxes::class)->forProduct((int) $id);
+            $item['axes'] = $axes['axes'];
 
             $var_id = 0;
             foreach ($productsVariants as $variant) {
                 $variant_item['var_id'] = $var_id += 1;
                 $variant_item['id'] = $variant->id;
                 $variant_item['text'] = $variant->name;
+                $variant_item['options'] = (object) ($axes['options'][$variant->id] ?? []);
                 $variant_item['color'] = $variant->color;
                 $variant_item['size'] = $variant->size;
                 $variant_item['code'] = $variant->code;
@@ -1961,6 +2032,7 @@ class ProductsController extends BaseController
         } else {
             $item['is_variant'] = false;
             $item['ProductVariant'] = [];
+            $item['axes'] = [];
         }
 
         // Multi-Pack Selling: per-product selling packs (empty for products that
@@ -1974,6 +2046,7 @@ class ProductsController extends BaseController
             $item['packs'][] = [
                 'id' => $pack->id,
                 'name' => $pack->name,
+                'barcode' => $pack->barcode,
                 'multiplier' => (float) $pack->multiplier,
                 'price' => (float) $pack->price,
                 'is_active' => (bool) $pack->is_active,
@@ -1982,6 +2055,8 @@ class ProductsController extends BaseController
                 'variant_name' => $pack->product_variant_id ? ($packVariantNames[$pack->product_variant_id] ?? null) : null,
             ];
         }
+
+        $item['tier_prices'] = \App\Services\ProductTierPrices::forEdit((int) $id);
 
         $item['is_imei'] = $Product->is_imei ? true : false;
         $item['not_selling'] = $Product->not_selling ? true : false;
@@ -2059,6 +2134,7 @@ class ProductsController extends BaseController
         $data = $item;
         $categories = Category::with(['sizeGuide' => fn ($query) => $query->where('status', true)->select('id', 'name')])
             ->get(['id', 'name', 'size_guide_id']);
+        \App\Services\Catalog\CategoryTemplates::attach($categories);
         $all_subcategories = SubCategory::orderBy('name')->get(['id', 'name', 'category_id']);
         $brands = Brand::where('deleted_at', null)->get(['id', 'name']);
         $size_guides = \App\Models\SizeGuide::where('deleted_at', null)->where('status', 1)->orderBy('name')->get(['id', 'name']);
@@ -2102,6 +2178,8 @@ class ProductsController extends BaseController
             'all_subcategories' => $all_subcategories,
             'brands' => $brands,
             'size_guides' => $size_guides,
+            'catalog_attributes' => \App\Services\Catalog\VariantAxes::catalog(),
+            'product_addons' => \App\Services\Catalog\ProductAddons::all(),
             'units' => $units,
             'units_sub' => $product_units,
             'materiels' => $materiels,

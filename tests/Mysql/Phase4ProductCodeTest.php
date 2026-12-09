@@ -83,7 +83,7 @@ class Phase4ProductCodeTest extends MysqlTestCase
         $this->assertStringContainsString('مستخدم لصنف تاني', $this->errors($response));
 
         $response = $this->postJson('/api/products', $this->single(['code' => strtolower($this->variantCode()).' ']))->assertStatus(422);
-        $this->assertStringContainsString('باركود للون/مقاس', $this->errors($response));
+        $this->assertStringContainsString('باركود لمتغير', $this->errors($response));
     }
 
     public function test_variant_codes_must_be_new_unique_and_different_from_the_product_code(): void

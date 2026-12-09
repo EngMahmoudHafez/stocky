@@ -613,7 +613,7 @@ async function onClientChange(clientId) {
   selectedClientCreditLimit.value = 0;
   selectedClientNetBalance.value = 0;
   if (!clientId) {
-    setClientTier(null);
+    refreshClientTier(null);
     return;
   }
 
@@ -633,21 +633,44 @@ async function onClientChange(clientId) {
   } catch (e) { /* treated as no limit */ }
 
   // Phase 4 – W2-A: customer price tier → tier prices on the lines.
+  await refreshClientTier(clientId);
+}
+
+/**
+ * The level for this customer at this branch: their own, else the branch's
+ * (POS parity). A newer call wins.
+ */
+let tierSeq = 0;
+async function refreshClientTier(clientId, { quiet = false } = {}) {
+  const seq = ++tierSeq;
+  let tier = null;
   try {
-    const data = await http.get(`customer-tiers/client/${clientId}`);
-    setClientTier(data?.tier || null);
-  } catch (e) {
-    setClientTier(null);
-  }
+    const data = await http.get(`customer-tiers/client/${Number(clientId) || 0}`, { warehouse_id: sale.value.warehouse_id || undefined });
+    tier = data?.tier || null;
+  } catch (e) { tier = null; }
+  if (seq !== tierSeq) return;
+  // quiet: a saved sale / quotation keeps its lines' prices; the level only
+  // prices items added from now on.
+  if (quiet) clientTier.value = tier;
+  else setClientTier(tier);
 }
 
 // ===== Phase 4 – W2-A: customer price tiers =====
 const clientTier = ref(null);
 
-/** Same formula as the server: base (retail / wholesale) − tier %, never below the minimum price. */
+/**
+ * Same rule as the server: the item's own price for the level when set,
+ * else base (retail / wholesale) − level %; never below the minimum price.
+ */
 function tierUnitPrice(line) {
   const tier = clientTier.value;
   if (!tier) return null;
+  const own = line.tier_prices ? line.tier_prices[tier.id] : undefined;
+  if (own !== undefined && own !== null && own !== '') {
+    const min = Number(line.min_price) || 0;
+    const price = Math.round(Number(own) * 100) / 100;
+    return min > 0 && price < min ? Math.round(min * 100) / 100 : price;
+  }
   const retail = Number(line.retail_unit_price) || 0;
   const wholesale = Number(line.wholesale_unit_price) || 0;
   const base = tier.price_type === 'wholesale' && wholesale > 0 ? wholesale : retail;
@@ -766,6 +789,8 @@ const lineColumns = computed(() => [
 function onWarehouseChange() {
   // Prices/stock are per-warehouse; existing lines would be stale.
   lines.value = [];
+  // Price levels: a branch may have its own level.
+  refreshClientTier(sale.value.client_id);
 }
 
 // Camera / handheld scan (and Enter on a typed code): match the code exactly
@@ -785,19 +810,27 @@ async function onScan(code) {
     return;
   }
   const p = hit.product;
-  await onProductPicked(p);
+  await onProductPicked(p, hit.packId ?? null);
   if (hit.weight != null) {
     const line = lines.value.find(l => l.product_id === p.id);
     if (line) setQty(line, hit.weight);
   }
 }
 
-async function onProductPicked(p) {
+/** The line's pack for merging: null for the default pack (one piece). */
+function packKeyOf(line) {
+  const pack = getSelectedPack(line);
+  return pack && !pack.is_default ? String(pack.id) : null;
+}
+
+async function onProductPicked(p, packId = null) {
   if (!p) return;
   const variantId = p.product_variant_id ?? 0;
+  const wantedPack = packId ? String(packId) : null;
 
+  // A carton line and a piece line of the same item stay separate lines.
   const existing = lines.value.find(
-    l => l.product_id === p.id && (l.product_variant_id ?? 0) === (variantId || 0)
+    l => l.product_id === p.id && (l.product_variant_id ?? 0) === (variantId || 0) && packKeyOf(l) === wantedPack
   );
   if (existing) {
     setQty(existing, Number(existing.quantity) + 1);
@@ -841,6 +874,8 @@ async function onProductPicked(p) {
       // Immutable baselines the retail/wholesale switch reprices from.
       retail_unit_price: d.Unit_price,
       wholesale_unit_price: d.Unit_price_wholesale,
+      // Price levels: the item's own price per level (per sale unit).
+      tier_prices: d.tier_prices || {},
       packs: d.packs || [],
       product_pack_id: null,
       pack_multiplier: 1,
@@ -861,6 +896,10 @@ async function onProductPicked(p) {
     }
     if (clientTier.value && !(getSelectedPack(line) && !getSelectedPack(line).is_default)) applyPriceType(line);
     lines.value.push(line);
+    // Scanned box / carton barcode: start the line on that pack.
+    if (wantedPack && (line.packs || []).some(pk => String(pk.id) === wantedPack && !pk.is_default)) {
+      onChangePack(lines.value[lines.value.length - 1], Number(packId));
+    }
   } catch (e) {
     message.error(apiError(e));
   }
@@ -1373,6 +1412,7 @@ onMounted(async () => {
         discount_Method: '2',
         shipping: Number(q.shipping) || 0,
       };
+      refreshClientTier(sale.value.client_id, { quiet: true });
       lines.value = (conv.details || []).map(d => {
         const line = {
           ...d,
@@ -1419,6 +1459,7 @@ onMounted(async () => {
         discount_from_points: Number(s.discount_from_points) || 0,
         used_points: Number(s.used_points) || 0,
       };
+      refreshClientTier(sale.value.client_id, { quiet: true });
       lines.value = (data.details || []).map(d => {
         const line = {
           ...d,

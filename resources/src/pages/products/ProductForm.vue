@@ -102,12 +102,27 @@
                   <a class="quick-add" @click="openQuickBrand">+ {{ $t('Add') }} {{ $t('Brand') }}</a>
                 </a-form-item>
               </a-col>
-              <a-col v-for="field in ['material', 'season']" :key="field" :xs="24" :md="12">
-                <a-form-item :label="catalogLabel(field, locale)">
-                  <a-input v-model:value="product[field]" :maxlength="100" />
+              <!-- Specs («المواصفات»): one value per attribute for the whole product -->
+              <a-col :span="24">
+                <a-form-item :label="labels.specs" :extra="labels.specsHelp" class="specs-item">
+                  <div v-for="(row, i) in specs" :key="row.key" class="spec-row">
+                    <a-select
+                      v-model:value="row.attribute_id" show-search option-filter-prop="label" class="spec-attr"
+                      :options="specAttrOptions(row)" :placeholder="labels.specAttribute" :aria-label="labels.specAttribute"
+                    />
+                    <a-auto-complete
+                      v-model:value="row.value" class="spec-value" :options="specValueOptions(row)" :filter-option="filterValue"
+                      :default-active-first-option="false" :placeholder="labels.specValue" :aria-label="labels.specValue" :maxlength="100"
+                    />
+                    <a-button type="text" danger :aria-label="$t('Del')" @click="specs.splice(i, 1)"><DeleteOutlined /></a-button>
+                  </div>
+                  <div class="spec-actions">
+                    <a-button size="small" @click="addSpec()"><template #icon><PlusOutlined /></template>{{ labels.addSpec }}</a-button>
+                    <a-button v-if="canManageAttributes" size="small" type="link" @click="openNewAttribute('spec')">{{ labels.newAttribute }}</a-button>
+                  </div>
                 </a-form-item>
               </a-col>
-              <a-col :xs="24" :md="12">
+              <a-col v-if="addons.clothing || product.size_guide_id" :xs="24" :md="12">
                 <a-form-item :label="$t('Size_Guide')" :extra="labels.guideHelp">
                   <a-select
                     v-model:value="product.size_guide_id" allow-clear show-search option-filter-prop="label"
@@ -170,46 +185,60 @@
             </a-row>
           </a-card>
 
-          <!-- Variants -->
+          <!-- Variants: the product varies by up to three of the shop's own
+               attributes (اللون، المقاس، السعة، النكهة…). -->
           <a-card v-if="product.type === 'is_variant'" size="small" :title="labels.variants" style="margin-bottom: 16px">
-            <a-space wrap style="margin-bottom: 12px">
-              <a-input v-model:value="variantColor" :maxlength="100" :placeholder="catalogLabel('color', locale)" :aria-label="catalogLabel('color', locale)" @press-enter="addVariant" />
-              <a-input v-model:value="variantSize" :maxlength="100" :placeholder="catalogLabel('size', locale)" :aria-label="catalogLabel('size', locale)" @press-enter="addVariant" />
-              <a-input v-if="advanced" v-model:value="variantTag" :placeholder="labels.legacyVariant" @press-enter="addVariant" />
+            <div class="axes-row">
+              <a-form-item :label="labels.axes" :extra="labels.axesHelp" class="axes-pick">
+                <a-select
+                  v-model:value="axes" mode="multiple" :max-tag-count="3" :options="axisOptions"
+                  :placeholder="labels.axesPlaceholder" option-filter-prop="label" @change="onAxesChange"
+                />
+              </a-form-item>
+              <a-space wrap class="axes-actions">
+                <a-button v-if="canManageAttributes" @click="openNewAttribute">
+                  <template #icon><PlusOutlined /></template>{{ labels.newAttribute }}
+                </a-button>
+                <router-link to="/product-attributes" target="_blank">{{ labels.manageAttributes }}</router-link>
+              </a-space>
+            </div>
+
+            <!-- One variant at a time -->
+            <a-space v-if="axisAttrs.length" wrap class="variant-quick" style="margin-bottom: 12px">
+              <a-auto-complete
+                v-for="a in axisAttrs" :key="'quick-' + a.id" v-model:value="quick[a.id]" :options="valueOptions(a)"
+                :placeholder="attrLabel(a)" :aria-label="attrLabel(a)" style="width: 150px" :filter-option="filterValue"
+                :default-active-first-option="false" @keydown.enter.prevent="addVariantSoon"
+              />
               <a-button type="primary" @click="addVariant">
-                <template #icon><PlusOutlined /></template>
-                {{ labels.addVariant }}
+                <template #icon><PlusOutlined /></template>{{ labels.addVariant }}
               </a-button>
               <a-button :type="gridOpen ? 'primary' : 'default'" @click="toggleGrid">
-                <template #icon><AppstoreAddOutlined /></template>
-                {{ $t('Generate_Combinations') }}
+                <template #icon><AppstoreAddOutlined /></template>{{ $t('Generate_Combinations') }}
+              </a-button>
+            </a-space>
+            <a-space v-else wrap style="margin-bottom: 12px">
+              <a-input v-model:value="variantTag" :placeholder="labels.legacyVariant" @press-enter="addVariant" />
+              <a-button type="primary" @click="addVariant">
+                <template #icon><PlusOutlined /></template>{{ labels.addVariant }}
               </a-button>
             </a-space>
 
-            <!-- Size × color grid: several colors and sizes at once, every
-                 missing combination added in one click. -->
-            <div v-if="gridOpen" class="variant-grid">
-              <p class="variant-grid-hint">{{ $t('Variant_Grid_Hint') }}</p>
+            <!-- Every missing combination of the chosen values, in one click -->
+            <div v-if="gridOpen && axisAttrs.length" class="variant-grid">
+              <p class="variant-grid-hint">{{ labels.gridHint }}</p>
               <a-row :gutter="12">
-                <a-col :xs="24" :md="12">
-                  <a-form-item :label="$t('Variant_Colors')">
+                <a-col v-for="a in axisAttrs" :key="'grid-' + a.id" :xs="24" :md="24 / Math.min(axisAttrs.length, 3)">
+                  <a-form-item :label="attrLabel(a)">
                     <a-select
-                      v-model:value="gridColors" mode="tags" :token-separators="[',', '،']"
-                      :options="knownColorOptions" :placeholder="$t('Variant_Colors_Placeholder')"
+                      v-model:value="gridValues[a.id]" mode="tags" :token-separators="[',', '،']"
+                      :options="valueOptions(a)" :placeholder="labels.gridValuesPlaceholder"
                     />
-                  </a-form-item>
-                </a-col>
-                <a-col :xs="24" :md="12">
-                  <a-form-item :label="$t('Variant_Sizes')">
-                    <a-select
-                      v-model:value="gridSizes" mode="tags" :token-separators="[',', '،']"
-                      :options="knownSizeOptions" :placeholder="$t('Variant_Sizes_Placeholder')"
-                    />
-                    <div class="variant-grid-presets">
+                    <div v-if="a.code === 'size' && addons.clothing" class="variant-grid-presets">
                       <span>{{ $t('Common_Sizes') }}:</span>
                       <a-button
                         v-for="preset in SIZE_PRESETS" :key="preset.join()" size="small" type="link"
-                        @click="addSizes(preset)"
+                        @click="addPreset(a.id, preset)"
                       >
                         {{ preset[0] }} – {{ preset[preset.length - 1] }}
                       </a-button>
@@ -228,26 +257,12 @@
                 </a-col>
               </a-row>
 
-              <div v-if="gridColorList.length && gridSizeList.length" class="variant-grid-scroll">
-                <table class="variant-grid-table">
-                  <thead>
-                    <tr>
-                      <th />
-                      <th v-for="s in gridSizeList" :key="'s-' + s">{{ s }}</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr v-for="c in gridColorList" :key="'c-' + c">
-                      <th>{{ c }}</th>
-                      <td
-                        v-for="s in gridSizeList" :key="c + '|' + s"
-                        :class="hasCombination(c, s) ? 'is-existing' : 'is-new'"
-                      >
-                        {{ hasCombination(c, s) ? $t('Variant_Exists') : $t('Variant_New') }}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
+              <div v-if="gridCombos.length" class="variant-grid-list">
+                <span
+                  v-for="combo in gridCombos.slice(0, 60)" :key="combo.key"
+                  :class="['variant-grid-chip', combo.exists ? 'is-existing' : 'is-new']"
+                >{{ combo.values.join(' / ') }}</span>
+                <span v-if="gridCombos.length > 60" class="variant-grid-more">+{{ gridCombos.length - 60 }}</span>
               </div>
 
               <a-space wrap style="margin-top: 12px">
@@ -285,12 +300,22 @@
                   </div>
                 </template>
                 <template v-else-if="column.key === 'gtin'"><a-input v-model:value="record.gtin" size="small" /></template>
-                <template v-else-if="column.key === 'color' || column.key === 'size'">
-                  <a-input v-model:value="record[column.key]" :aria-label="catalogLabel(column.key, locale)" :maxlength="100" size="small" @blur="updateVariantLabel(record)" />
+                <template v-else-if="String(column.key).startsWith('axis-')">
+                  <div class="axis-cell">
+                    <span
+                      v-if="column.attr.type === 'color'" class="axis-dot"
+                      :style="{ background: hexFor(column.attr, record.options?.[column.attr.id]) || 'transparent' }"
+                    />
+                    <a-auto-complete
+                      :value="record.options?.[column.attr.id]" :options="valueOptions(column.attr)" size="small"
+                      :status="record.options?.[column.attr.id]?.trim() ? '' : 'error'" :aria-label="attrLabel(column.attr)"
+                      :filter-option="filterValue" :default-active-first-option="false" style="width: 100%"
+                      @change="value => setOption(record, column.attr.id, value)"
+                    />
+                  </div>
                 </template>
                 <template v-else-if="column.key === 'text'">
-                  <a-input v-if="!record.color && !record.size" v-model:value="record.text" size="small" />
-                  <span v-else>{{ record.text }}</span>
+                  <a-input v-model:value="record.text" size="small" />
                 </template>
                 <template v-else-if="column.key === 'cost'"><a-input v-model:value="record.cost" size="small" /></template>
                 <template v-else-if="column.key === 'price'"><a-input v-model:value="record.price" size="small" /></template>
@@ -412,6 +437,43 @@
 
           <!-- Multi-pack selling (single products: one flat list; variant
                products: one pack list per variant) -->
+          <!-- Price levels: each level's own price for this item (empty = the level's formula). -->
+          <a-card
+            v-if="advanced && priceTiers.length && (product.type === 'is_single' || (product.type === 'is_variant' && variants.length))"
+            size="small" :title="labels.tierPrices" style="margin-bottom: 16px" data-testid="tier-prices"
+          >
+            <p class="packs-help">{{ labels.tierPricesHelp }}</p>
+            <a-row v-if="product.type === 'is_single'" :gutter="16">
+              <a-col v-for="t in priceTiers" :key="t.id" :xs="12" :md="6">
+                <a-form-item :label="t.name">
+                  <a-input-number
+                    :value="tierPrices[t.id]" :min="0" style="width: 100%"
+                    :placeholder="tierPlaceholder(t, product.price, product.wholesale_price, product.min_price)"
+                    :aria-label="t.name"
+                    @update:value="val => setTierPrice(tierPrices, t.id, val)"
+                  />
+                </a-form-item>
+              </a-col>
+            </a-row>
+            <a-table
+              v-else
+              :columns="tierColumns" :data-source="variants" :pagination="false" size="small"
+              :row-key="(v, i) => v.id || `n-${i}`" :scroll="{ x: 'max-content' }"
+            >
+              <template #bodyCell="{ column, record }">
+                <template v-if="column.key === 'variant'">{{ record.text || record.name }}</template>
+                <template v-else-if="column.tierId">
+                  <a-input-number
+                    :value="(record.tier_prices || {})[column.tierId]" :min="0" style="width: 120px"
+                    :placeholder="tierPlaceholder(column.tier, record.price, record.wholesale, record.min_price || product.min_price)"
+                    :aria-label="`${column.title} — ${record.text || record.name}`"
+                    @update:value="val => setTierPrice(record.tier_prices || (record.tier_prices = {}), column.tierId, val)"
+                  />
+                </template>
+              </template>
+            </a-table>
+          </a-card>
+
           <a-card
             v-if="advanced && enableMultiPack && (product.type === 'is_single' || (product.type === 'is_variant' && variants.length))"
             size="small" :title="$t('Multi_Pack_Selling')" style="margin-bottom: 16px"
@@ -422,6 +484,7 @@
                 {{ $t('Add') }}
               </a-button>
             </template>
+            <p class="packs-help">{{ labels.packsHelp }}</p>
             <a-table
               v-if="product.type === 'is_single'"
               :columns="packColumns" :data-source="packs" :pagination="false"
@@ -430,6 +493,10 @@
               <template #bodyCell="{ column, record, index }">
                 <template v-if="column.key === 'name'">
                   <a-input v-model:value="record.name" size="small" :disabled="record.is_default" />
+                </template>
+                <template v-else-if="column.key === 'barcode'">
+                  <span v-if="record.is_default" class="pack-own-code">{{ labels.packBarcodeOwn }}</span>
+                  <a-input v-else v-model:value="record.barcode" size="small" :maxlength="191" :placeholder="labels.packBarcodePlaceholder" :aria-label="labels.packBarcode" />
                 </template>
                 <template v-else-if="column.key === 'multiplier'">
                   <a-input-number v-model:value="record.multiplier" :min="1" size="small" :disabled="record.is_default" style="width: 100%" />
@@ -464,6 +531,10 @@
                   <template #bodyCell="{ column, record, index }">
                     <template v-if="column.key === 'name'">
                       <a-input v-model:value="record.name" size="small" :disabled="record.is_default" />
+                    </template>
+                    <template v-else-if="column.key === 'barcode'">
+                      <span v-if="record.is_default" class="pack-own-code">{{ labels.packBarcodeOwn }}</span>
+                      <a-input v-else v-model:value="record.barcode" size="small" :maxlength="191" :placeholder="labels.packBarcodePlaceholder" :aria-label="labels.packBarcode" />
                     </template>
                     <template v-else-if="column.key === 'multiplier'">
                       <a-input-number v-model:value="record.multiplier" :min="1" size="small" :disabled="record.is_default" style="width: 100%" />
@@ -554,8 +625,8 @@
             </a-form-item>
           </a-card>
 
-          <!-- Pharmacy (only when batch/expiry tracking is enabled in the right column) -->
-          <a-card v-if="advanced && product.is_batch_tracked" size="small" :title="'Pharmacy'" style="margin-bottom: 16px">
+          <!-- Pharmacy: shown when the shop is a pharmacy, or the product already has pharmacy details -->
+          <a-card v-if="advanced && (addons.pharmacy || hasPharmacyData)" size="small" :title="$t('Pharmacy_Details')" style="margin-bottom: 16px">
             <a-alert type="info" show-icon :message="$t('Pharmacy_Batch_Expiry_Note')" style="margin-bottom: 16px" />
             <a-row :gutter="16">
               <a-col :xs="24" :md="8">
@@ -653,8 +724,8 @@
             </template>
           </a-card>
 
-          <!-- Warranty / guarantee -->
-          <a-card v-if="advanced" size="small" :title="$t('Warranty_Guarantee_Tracking')">
+          <!-- Warranty / guarantee: electronics shops, or products that already have one -->
+          <a-card v-if="advanced && (addons.electronics || hasWarrantyData)" size="small" :title="$t('Warranty_Guarantee_Tracking')">
             <a-row :gutter="12">
               <a-col :span="12">
                 <a-form-item :label="$t('Warranty_Period')">
@@ -745,6 +816,20 @@
         <a-form-item :label="$t('Name')"><a-input v-model:value="quickLocation.name" /></a-form-item>
       </a-form>
     </a-modal>
+
+    <a-modal v-model:open="newAttrOpen" :title="labels.newAttribute" :confirm-loading="newAttrSaving" @ok="saveNewAttribute">
+      <a-form layout="vertical" style="margin-top: 12px">
+        <a-form-item :label="labels.attributeName" required>
+          <a-input v-model:value="newAttr.name" :maxlength="100" :placeholder="labels.attributeNamePlaceholder" @press-enter="saveNewAttribute" />
+        </a-form-item>
+        <a-form-item :label="labels.attributeType">
+          <a-radio-group v-model:value="newAttr.type" button-style="solid">
+            <a-radio-button value="select">{{ labels.typeSelect }}</a-radio-button>
+            <a-radio-button value="color">{{ labels.typeColor }}</a-radio-button>
+          </a-radio-group>
+        </a-form-item>
+      </a-form>
+    </a-modal>
   </div>
 </template>
 
@@ -775,7 +860,7 @@
  * Legacy also mirrors the first picked category/subcategory into the legacy
  * scalar category_id / sub_category_id columns (syncLegacyCategoryFields).
  */
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, nextTick } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { message } from 'ant-design-vue';
 import { useI18n } from 'vue-i18n';
@@ -784,21 +869,47 @@ import PageHeader from '../../components/PageHeader.vue';
 import ProductScanModal from '../../components/ProductScanModal.vue';
 import http from '../../lib/http';
 import { barcodeValueError, generateBarcodeValue } from '../../lib/barcodeSymbology';
-import { catalogLabel } from '../../lib/catalogLabels';
 import { apiError } from '../../lib/apiError';
+import { useAuthStore } from '../../stores/auth';
 
 const { t, locale } = useI18n();
 const advanced = ref(false);
 const labels = computed(() => locale.value === 'ar' ? {
   advanced: 'إعدادات إضافية', hideAdvanced: 'إخفاء الإعدادات الإضافية',
-  variants: 'الألوان والمقاسات', addVariant: 'إضافة تركيبة', photo: 'الصورة',
+  variants: 'المتغيرات', addVariant: 'إضافة متغير', photo: 'الصورة',
   categoryDefault: 'دليل التصنيف', guideHelp: 'اختار دليل خاص لو الموديل له قياسات مختلفة.',
-  legacyVariant: 'اسم تركيبة بدون لون ومقاس', variantRequired: 'اكتب اللون والمقاس أو اسم التركيبة.',
+  legacyVariant: 'اسم المتغير', variantRequired: 'اختار قيمة لكل خاصية، أو اكتب اسم المتغير.',
+  axes: 'المنتج بيختلف في إيه؟', axesHelp: 'اختار لحد ٣ خصائص، زي اللون والمقاس، أو السعة، أو النكهة والحجم.',
+  axesPlaceholder: 'اختار الخصائص', newAttribute: 'خاصية جديدة', manageAttributes: 'إدارة الخصائص',
+  gridHint: 'اختار أو اكتب القيم لكل خاصية، وكل التركيبات اللي مش موجودة هتتضاف مرة واحدة.',
+  gridValuesPlaceholder: 'اكتب القيم وافصل بينها بفاصلة', axesMax: 'أقصى عدد ٣ خصائص.',
+  attributeName: 'اسم الخاصية', attributeNamePlaceholder: 'مثلًا: السعة، النكهة، الحجم',
+  attributeType: 'نوعها', typeSelect: 'قائمة قيم', typeColor: 'ألوان',
+  specs: 'المواصفات', specsHelp: 'حاجات ثابتة في المنتج كله، زي الخامة أو بلد المنشأ أو الوزن. بتظهر في صفحة المنتج وفلاتر المتجر.',
+  addSpec: 'إضافة مواصفة', specAttribute: 'الخاصية', specValue: 'القيمة',
+  packBarcode: 'باركود العبوة', packBarcodeOwn: 'كود الصنف', packBarcodePlaceholder: 'امسح أو اكتب باركود الكرتونة',
+  packsHelp: 'العبوة الأساسية هي القطعة. لكل عبوة تانية (علبة، كرتونة) عدد القطع وسعرها، ولو ليها باركود: مسحه في نقطة البيع بيبيع العبوة كلها.',
+  tierPrices: 'أسعار الشرائح',
+  tierPricesHelp: 'سعر خاص للصنف ده لكل شريحة (جملة، موزعين…). سيبه فاضي والشريحة تحسب سعرها من الخصم بتاعها (الرقم الباهت). ميقلش عن أقل سعر بيع. العبوات (كرتونة…) بتفضل بسعرها.',
+  tierAuto: 'تلقائي', variant: 'المتغير',
 } : {
   advanced: 'More settings', hideAdvanced: 'Hide more settings',
-  variants: 'Colors and sizes', addVariant: 'Add variant', photo: 'Image',
+  variants: 'Variants', addVariant: 'Add variant', photo: 'Image',
   categoryDefault: 'Category guide', guideHelp: 'Choose a guide if this style uses different measurements.',
-  legacyVariant: 'Variant name without color and size', variantRequired: 'Enter a color and size or a variant name.',
+  legacyVariant: 'Variant name', variantRequired: 'Choose a value for every attribute, or enter a variant name.',
+  axes: 'What does the product vary by?', axesHelp: 'Pick up to 3 attributes, e.g. color and size, capacity, or flavour and volume.',
+  axesPlaceholder: 'Pick attributes', newAttribute: 'New attribute', manageAttributes: 'Manage attributes',
+  gridHint: 'Pick or type the values of each attribute; every missing combination is added at once.',
+  gridValuesPlaceholder: 'Type values separated by commas', axesMax: 'At most 3 attributes.',
+  attributeName: 'Attribute name', attributeNamePlaceholder: 'e.g. Capacity, Flavour, Volume',
+  attributeType: 'Type', typeSelect: 'List of values', typeColor: 'Colors',
+  specs: 'Specs', specsHelp: 'Things that are the same for the whole product, like material, country of origin or weight. Shown on the product page and in the store filters.',
+  addSpec: 'Add spec', specAttribute: 'Attribute', specValue: 'Value',
+  packBarcode: 'Pack barcode', packBarcodeOwn: 'Item code', packBarcodePlaceholder: 'Scan or type the carton barcode',
+  packsHelp: 'The default pack is one piece. Each other pack (box, carton) has its piece count and price; with a barcode, scanning it at the till sells the whole pack.',
+  tierPrices: 'Price levels',
+  tierPricesHelp: 'This item\'s own price for each level (wholesale, dealers…). Leave it empty and the level works its price out from its discount (the grey number). Not below the minimum price. Packs (carton…) keep their own price.',
+  tierAuto: 'Auto', variant: 'Variant',
 });
 const route = useRoute();
 const router = useRouter();
@@ -821,6 +932,13 @@ const warehouses = ref([]);
 const locationsByWarehouse = ref({});
 const showGtin = ref(true);
 const showSerialTracking = ref(false);
+// Business-type add-ons (System Settings → Features): visibility only; hidden
+// fields keep their values and are still sent on save.
+const addons = ref({ clothing: true, pharmacy: true, electronics: true, auto_parts: false });
+const hasPharmacyData = computed(() => ['generic_name', 'strength', 'dosage_form', 'pack_size', 'manufacturer', 'drug_schedule']
+  .some(k => String(product.value[k] ?? '').trim()) || !!product.value.prescription_required);
+const hasWarrantyData = computed(() => !!product.value.warranty_period || !!String(product.value.warranty_terms ?? '').trim()
+  || !!product.value.has_guarantee);
 const enableMultiPack = ref(false);
 
 const gallery = ref([]);          // {_uid, url, is_main, sort_order, _file?, id?}
@@ -829,12 +947,120 @@ let gallerySeed = 0;
 
 const variants = ref([]);
 const variantTag = ref('');
-const variantColor = ref('');
-const variantSize = ref('');
+
+// Variant axes (attribute ids, in order) and the shop's attributes with their values.
+const catalogAttributes = ref([]);
+const axes = ref([]);
+const quick = ref({});
+const auth = useAuthStore();
+const canManageAttributes = computed(() => auth.can('products_edit'));
+const attrById = computed(() => new Map(catalogAttributes.value.map(a => [a.id, a])));
+const axisAttrs = computed(() => axes.value.map(id => attrById.value.get(id)).filter(Boolean));
+const axisOptions = computed(() => catalogAttributes.value.map(a => ({
+  value: a.id, label: attrLabel(a),
+  disabled: (axes.value.length >= MAX_AXES && !axes.value.includes(a.id)) || specs.value.some(r => r.attribute_id === a.id),
+})));
+
+// Specs: rows of {attribute_id, value}. An attribute is either a variant axis or a spec.
+const specs = ref([]);
+let specSeq = 0;
+// `auto` rows were filled in for the user (clothing defaults, category
+// template); while still empty, picking another category may replace them.
+function addSpec(attributeId = null, value = '', auto = false) {
+  specs.value.push({ key: ++specSeq, attribute_id: attributeId, value, auto });
+}
+function specAttrOptions(row) {
+  const taken = new Set([
+    ...specs.value.filter(r => r !== row).map(r => r.attribute_id),
+    ...(product.value.type === 'is_variant' ? axes.value : []),
+  ]);
+  return catalogAttributes.value.filter(a => !taken.has(a.id)).map(a => ({ value: a.id, label: attrLabel(a) }));
+}
+function specValueOptions(row) {
+  const attr = attrById.value.get(row.attribute_id);
+  return attr ? cleanList((attr.values || []).map(v => v.value)).map(value => ({ value, label: value })) : [];
+}
+/** New product: start with «الخامة» and «الموسم» for clothing shops (empty rows are not saved). */
+function defaultSpecs() {
+  if (specs.value.length || !addons.value.clothing) return;
+  for (const code of ['material', 'season']) {
+    const attr = catalogAttributes.value.find(a => a.code === code);
+    if (attr) addSpec(attr.id, '', true);
+  }
+}
+
+/**
+ * The first category's template («قالب المنتج»): fills in its variant
+ * attributes when none are chosen yet, and adds its specs as empty rows.
+ * Never replaces what the user chose; only what an earlier template filled.
+ */
+let templateCategory = null;
+let templateAxes = null;
+function applyCategoryTemplate() {
+  const first = product.value.assigned_category_ids?.[0];
+  if (first === undefined || String(first) === String(templateCategory)) return;
+  templateCategory = first;
+  const template = categories.value.find(c => String(c.id) === String(first))?.template;
+  if (!template) return;
+  const known = id => attrById.value.has(id);
+
+  const filledByTemplate = templateAxes !== null && JSON.stringify(axes.value) === templateAxes;
+  if ((!axes.value.length || filledByTemplate) && !variants.value.length) {
+    const next = template.axes.filter(id => known(id) && !specs.value.some(r => r.attribute_id === id && String(r.value ?? '').trim()));
+    if (next.length || filledByTemplate) {
+      axes.value = next.slice(0, MAX_AXES);
+      templateAxes = JSON.stringify(axes.value);
+    }
+  }
+
+  const wanted = template.specs.filter(id => known(id) && !axes.value.includes(id));
+  specs.value = specs.value.filter(r => !(r.auto && !String(r.value ?? '').trim() && !wanted.includes(r.attribute_id))
+    && !(axes.value.includes(r.attribute_id) && !String(r.value ?? '').trim()));
+  wanted.forEach(id => {
+    if (!specs.value.some(r => r.attribute_id === id)) addSpec(id, '', true);
+  });
+}
+const MAX_AXES = 3;
 const materiels = ref([]);
 const comboProducts = ref([]);
 const comboQuery = ref('');
 const packs = ref([]);
+
+// ===== Price levels (شرائح الأسعار): the item's own price per level =====
+const priceTiers = ref([]);
+const tierPrices = ref({}); // single product: { tierId: price }; variants keep row.tier_prices
+const tierColumns = computed(() => [
+  { title: labels.value.variant, key: 'variant', fixed: 'left' },
+  ...priceTiers.value.map(t => ({ title: t.name, key: `tier-${t.id}`, tierId: t.id, tier: t, width: 140 })),
+]);
+function setTierPrice(target, tierId, val) {
+  if (val === null || val === undefined || val === '') delete target[tierId];
+  else target[tierId] = val;
+}
+/** The level's formula price (what an empty field means), like the server. */
+function tierPlaceholder(tier, retail, wholesale, min) {
+  const base = tier.price_type === 'wholesale' && Number(wholesale) > 0 ? Number(wholesale) : Number(retail) || 0;
+  if (!(base > 0)) return labels.value.tierAuto;
+  let price = Math.round(base * (1 - Math.min(100, Math.max(0, Number(tier.discount_pct) || 0)) / 100) * 100) / 100;
+  if (Number(min) > 0 && price < Number(min)) price = Number(min);
+  return `${labels.value.tierAuto}: ${price}`;
+}
+function tierPriceRows() {
+  const rows = [];
+  if (product.value.type === 'is_single') {
+    Object.entries(tierPrices.value).forEach(([tierId, price]) => rows.push({ tier_id: Number(tierId), price }));
+  } else if (product.value.type === 'is_variant') {
+    variants.value.forEach(v => Object.entries(v.tier_prices || {}).forEach(([tierId, price]) =>
+      rows.push({ tier_id: Number(tierId), price, product_variant_id: v.id || null, variant_name: v.text })));
+  }
+  return rows;
+}
+async function loadPriceTiers() {
+  try {
+    const data = await http.get('customer-tiers');
+    priceTiers.value = (data?.tiers || []).filter(t => t.is_active);
+  } catch (e) { priceTiers.value = []; }
+}
 const tags = ref([]);
 const faqs = ref([]);
 const warehouseRows = ref({});
@@ -907,8 +1133,8 @@ const variantColumns = computed(() => [
   { title: labels.value.photo, key: 'image', width: 80 },
   { title: t('Code'), key: 'code', width: 130 },
   ...(advanced.value && showGtin.value ? [{ title: t('Barcode_GTIN'), key: 'gtin', width: 130 }] : []),
-  ...['color', 'size'].map(field => ({ title: catalogLabel(field, locale.value), key: field, width: 115 })),
-  ...(variants.value.some(row => !row.color && !row.size) ? [{ title: t('Name'), key: 'text', width: 150 }] : []),
+  ...axisAttrs.value.map(attr => ({ title: attrLabel(attr), key: `axis-${attr.id}`, attr, width: 140 })),
+  ...(axisAttrs.value.length ? [] : [{ title: t('Name'), key: 'text', width: 170 }]),
   { title: t('Cost'), key: 'cost', width: 110 },
   { title: t('Price'), key: 'price', width: 110 },
   ...(advanced.value ? [
@@ -927,6 +1153,7 @@ const materielColumns = computed(() => [
 ]);
 const packColumns = computed(() => [
   { title: t('Name'), key: 'name' },
+  { title: labels.value.packBarcode, key: 'barcode', width: 190 },
   { title: t('Quantity'), key: 'multiplier', width: 110 },
   { title: t('Price'), key: 'price', width: 130 },
   { title: t('Status'), key: 'is_active', width: 90 },
@@ -978,6 +1205,7 @@ function onTypeChange(type) {
   if (type === 'is_variant' && enableMultiPack.value) variants.value.forEach(ensureVariantDefaultPack);
 }
 function onCategoriesChange() {
+  applyCategoryTemplate();
   // drop subcategories whose parent category is no longer selected (legacy prune)
   const picked = new Set((product.value.assigned_category_ids || []).map(String));
   product.value.assigned_subcategory_ids = (product.value.assigned_subcategory_ids || [])
@@ -999,85 +1227,124 @@ function onBaseUnitChange(value) {
 }
 
 /* variants */
-function updateVariantLabel(variant) {
-  const attributes = [variant.color?.trim(), variant.size?.trim()].filter(Boolean);
-  if (attributes.length) variant.text = attributes.join(' / ');
-}
-
-function addVariant() {
-  const previous = variants.value.at(-1);
-  const row = {
-    var_id: Math.max(0, ...variants.value.map(variant => Number(variant.var_id))) + 1,
-    text: variantTag.value.trim(), color: variantColor.value.trim(), size: variantSize.value.trim(),
-    code: '', gtin: '', cost: previous?.cost ?? '', price: previous?.price ?? '',
-    wholesale: previous?.wholesale ?? '', min_price: previous?.min_price ?? '',
-  };
-  updateVariantLabel(row);
-  if (!row.text) { message.warning(labels.value.variantRequired); return; }
-  if (variants.value.some(variant => variant.text.toLowerCase() === row.text.toLowerCase())) {
-    message.warning(t('VariantDuplicate'));
-    return;
-  }
-  generateVariantCode(row);
-  if (enableMultiPack.value) ensureVariantDefaultPack(row);
-  variants.value.push(row);
-  variantColor.value = '';
-  variantSize.value = '';
-  variantTag.value = '';
-}
-
-/* size × color grid: generate every missing combination at once */
-const SIZE_PRESETS = [['S', 'M', 'L', 'XL', 'XXL'], ['38', '40', '42', '44', '46']];
-const gridOpen = ref(false);
-const gridColors = ref([]);
-const gridSizes = ref([]);
-const gridCost = ref(null);
-const gridPrice = ref(null);
-
-const normAttr = value => String(value ?? '').trim().toLowerCase();
+const norm = value => String(value ?? '').trim().toLowerCase();
 // Trimmed, blank-free, case-insensitive unique list keeping the typed order.
-const cleanAttrList = list => [...new Map((list || [])
+const cleanList = list => [...new Map((list || [])
   .map(value => String(value ?? '').trim())
   .filter(Boolean)
   .map(value => [value.toLowerCase(), value])).values()];
 
-const gridColorList = computed(() => cleanAttrList(gridColors.value));
-const gridSizeList = computed(() => cleanAttrList(gridSizes.value));
-const knownColorOptions = computed(() => cleanAttrList(variants.value.map(v => v.color)).map(c => ({ value: c, label: c })));
-const knownSizeOptions = computed(() => cleanAttrList(variants.value.map(v => v.size)).map(s => ({ value: s, label: s })));
-const existingCombos = computed(() => new Set(variants.value.flatMap(v => [
-  `${normAttr(v.color)}|${normAttr(v.size)}`,
-  `text:${normAttr(v.text)}`,
-])));
-
-function hasCombination(color, size) {
-  return existingCombos.value.has(`${normAttr(color)}|${normAttr(size)}`)
-    || existingCombos.value.has(`text:${normAttr(`${color} / ${size}`)}`);
+function attrLabel(attr) {
+  const name = (locale.value === 'en' && attr.name_en) || attr.name;
+  return attr.unit ? `${name} (${attr.unit})` : name;
 }
 
-const newCombinations = computed(() => gridColorList.value.flatMap(color =>
-  gridSizeList.value.filter(size => !hasCombination(color, size)).map(size => [color, size])));
+/** Known values of an attribute: the shop's list, then what this form's rows already use. */
+function valueOptions(attr) {
+  const known = (attr.values || []).map(v => v.value);
+  const used = variants.value.map(v => v.options?.[attr.id]);
+  return cleanList([...known, ...used]).map(value => ({ value, label: value }));
+}
+const filterValue = (input, option) => norm(option?.value).includes(norm(input));
+
+function hexFor(attr, value) {
+  const hit = (attr.values || []).find(v => norm(v.value) === norm(value));
+  return hit?.hex || '';
+}
+
+function updateVariantLabel(variant) {
+  if (!axisAttrs.value.length) return;
+  const values = axisAttrs.value.map(a => String(variant.options?.[a.id] ?? '').trim());
+  if (values.every(Boolean)) variant.text = values.join(' / ');
+}
+
+function setOption(variant, attrId, value) {
+  variant.options = { ...(variant.options || {}), [attrId]: value ?? '' };
+  updateVariantLabel(variant);
+}
+
+function onAxesChange(value) {
+  if (value.length > MAX_AXES) {
+    axes.value = value.slice(0, MAX_AXES);
+    message.warning(labels.value.axesMax);
+  }
+  variants.value.forEach(v => {
+    v.options = { ...(v.options || {}) };
+    updateVariantLabel(v);
+  });
+}
+
+const comboKey = values => values.map(norm).join('|');
+const existingCombos = computed(() => new Set(variants.value.map(v =>
+  comboKey(axisAttrs.value.map(a => v.options?.[a.id])))));
+
+function newRow(options, text, previous, cost, price) {
+  const row = {
+    var_id: variants.value.reduce((max, v) => Math.max(max, Number(v.var_id) || 0), 0) + 1,
+    text, options, code: '', gtin: '',
+    cost: cost ?? previous?.cost ?? '', price: price ?? previous?.price ?? '',
+    wholesale: previous?.wholesale ?? '', min_price: previous?.min_price ?? '',
+  };
+  generateVariantCode(row);
+  if (enableMultiPack.value) ensureVariantDefaultPack(row);
+  return row;
+}
+
+// Enter in a quick-add box: let a highlighted suggestion land in the box first.
+const addVariantSoon = () => nextTick(addVariant);
+
+function addVariant() {
+  const previous = variants.value.at(-1);
+  if (!axisAttrs.value.length) {
+    const text = variantTag.value.trim();
+    if (!text) { message.warning(labels.value.variantRequired); return; }
+    if (variants.value.some(v => norm(v.text) === norm(text))) { message.warning(t('VariantDuplicate')); return; }
+    variants.value.push(newRow({}, text, previous));
+    variantTag.value = '';
+    return;
+  }
+  const values = axisAttrs.value.map(a => String(quick.value[a.id] ?? '').trim());
+  if (!values.every(Boolean)) { message.warning(labels.value.variantRequired); return; }
+  if (existingCombos.value.has(comboKey(values))) { message.warning(t('VariantDuplicate')); return; }
+  const options = Object.fromEntries(axisAttrs.value.map((a, i) => [a.id, values[i]]));
+  variants.value.push(newRow(options, values.join(' / '), previous));
+  // Keep the first value (e.g. the colour) to add its other sizes quickly.
+  quick.value = axisAttrs.value.length > 1 ? { [axisAttrs.value[0].id]: values[0] } : {};
+}
+
+/* combination builder: every missing combination of the chosen values at once */
+const SIZE_PRESETS = [['S', 'M', 'L', 'XL', 'XXL'], ['38', '40', '42', '44', '46']];
+const gridOpen = ref(false);
+const gridValues = ref({});
+const gridCost = ref(null);
+const gridPrice = ref(null);
+
+const gridCombos = computed(() => {
+  const lists = axisAttrs.value.map(a => cleanList(gridValues.value[a.id]));
+  if (!lists.length || lists.some(list => !list.length)) return [];
+  let combos = [[]];
+  for (const list of lists) combos = combos.flatMap(prefix => list.map(value => [...prefix, value]));
+  return combos.slice(0, 500).map(values => ({ values, key: comboKey(values), exists: existingCombos.value.has(comboKey(values)) }));
+});
+const newCombinations = computed(() => gridCombos.value.filter(c => !c.exists));
 
 function toggleGrid() {
   gridOpen.value = !gridOpen.value;
   if (!gridOpen.value) return;
   // Start from what the product already has, and the last row's prices.
-  if (!gridColors.value.length) gridColors.value = cleanAttrList(variants.value.map(v => v.color));
-  if (!gridSizes.value.length) gridSizes.value = cleanAttrList(variants.value.map(v => v.size));
+  axisAttrs.value.forEach(a => {
+    if (!gridValues.value[a.id]?.length) gridValues.value[a.id] = cleanList(variants.value.map(v => v.options?.[a.id]));
+  });
   const previous = variants.value.at(-1);
   if (gridCost.value === null) gridCost.value = Number(previous?.cost ?? product.value.cost) || null;
   if (gridPrice.value === null) gridPrice.value = Number(previous?.price ?? product.value.price) || null;
 }
 
-function addSizes(preset) {
-  gridSizes.value = cleanAttrList([...gridSizes.value, ...preset]);
+function addPreset(attrId, preset) {
+  gridValues.value[attrId] = cleanList([...(gridValues.value[attrId] || []), ...preset]);
 }
 
 function generateCombinations() {
-  if (!gridColorList.value.length || !gridSizeList.value.length) {
-    message.warning(t('Enter_Colors_And_Sizes'));
-    return;
-  }
   const combos = newCombinations.value;
   if (!combos.length) {
     message.info(t('No_New_Combinations'));
@@ -1090,21 +1357,54 @@ function generateCombinations() {
   }
   const previous = variants.value.at(-1);
   const usedCodes = new Set(variants.value.map(v => String(v.code ?? '')));
-  let nextVarId = variants.value.reduce((max, v) => Math.max(max, Number(v.var_id) || 0), 0) + 1;
-  combos.forEach(([color, size]) => {
-    const row = {
-      var_id: nextVarId++,
-      text: `${color} / ${size}`, color, size,
-      code: '', gtin: '', cost: gridCost.value, price: gridPrice.value,
-      wholesale: previous?.wholesale ?? '', min_price: previous?.min_price ?? '',
-    };
+  combos.forEach(({ values }) => {
+    const options = Object.fromEntries(axisAttrs.value.map((a, i) => [a.id, values[i]]));
+    const row = newRow(options, values.join(' / '), previous, gridCost.value, gridPrice.value);
     let tries = 0;
-    do { generateVariantCode(row); } while (usedCodes.has(String(row.code)) && ++tries < 10);
+    while (usedCodes.has(String(row.code)) && ++tries < 10) generateVariantCode(row);
     usedCodes.add(String(row.code));
-    if (enableMultiPack.value) ensureVariantDefaultPack(row);
     variants.value.push(row);
   });
   message.success(t('Combinations_Added', { n: combos.length }));
+}
+
+/* a new attribute without leaving the form */
+const newAttrOpen = ref(false);
+const newAttrSaving = ref(false);
+const newAttr = ref({ name: '', type: 'select' });
+
+let newAttrTarget = 'axes';
+function openNewAttribute(target = 'axes') {
+  newAttrTarget = target;
+  newAttr.value = { name: '', type: 'select' };
+  newAttrOpen.value = true;
+}
+
+async function loadCatalogAttributes() {
+  try {
+    catalogAttributes.value = (await http.get('catalog_attributes')).attributes || [];
+  } catch (e) { /* the form still works with what it has */ }
+}
+
+async function saveNewAttribute() {
+  const name = newAttr.value.name.trim();
+  if (!name) { message.warning(t('Field_is_required')); return; }
+  newAttrSaving.value = true;
+  try {
+    const { id: newId } = await http.post('catalog_attributes', { name, type: newAttr.value.type, values: [] });
+    await loadCatalogAttributes();
+    if (newAttrTarget === 'spec') {
+      addSpec(newId);
+    } else if (axes.value.length < MAX_AXES) {
+      axes.value = [...axes.value, newId];
+      onAxesChange(axes.value);
+    }
+    newAttrOpen.value = false;
+  } catch (e) {
+    message.error(apiError(e));
+  } finally {
+    newAttrSaving.value = false;
+  }
 }
 
 // Opening stock per (variant, warehouse) — create mode only. Quantities hang
@@ -1158,7 +1458,7 @@ function ensureDefaultPack() {
 }
 function addPack() {
   ensureDefaultPack();
-  packs.value.push({ id: null, name: '', multiplier: 1, price: 0, is_active: true, is_default: false });
+  packs.value.push({ id: null, name: '', barcode: '', multiplier: 1, price: 0, is_active: true, is_default: false });
 }
 function ensureVariantDefaultPack(v) {
   if (!Array.isArray(v.packs)) v.packs = [];
@@ -1172,7 +1472,7 @@ function ensureVariantDefaultPack(v) {
 }
 function addVariantPack(v) {
   ensureVariantDefaultPack(v);
-  v.packs.push({ id: null, name: '', multiplier: 1, price: 0, is_active: true, is_default: false });
+  v.packs.push({ id: null, name: '', barcode: '', multiplier: 1, price: 0, is_active: true, is_default: false });
 }
 
 /* gallery */
@@ -1337,6 +1637,10 @@ async function submit() {
   Object.entries(rest).forEach(([k, v]) => fd.append(k, v === null || v === undefined ? '' : v));
   fd.append('multi_category_ids', JSON.stringify(cats || []));
   fd.append('multi_subcategory_ids', JSON.stringify(subs || []));
+  fd.append('axes', JSON.stringify(product.value.type === 'is_variant' ? axes.value : []));
+  fd.append('specs', JSON.stringify(specs.value
+    .filter(r => r.attribute_id && String(r.value ?? '').trim())
+    .map(r => ({ attribute_id: r.attribute_id, value: String(r.value).trim() }))));
 
   if (materiels.value.length && product.value.type === 'is_combo') {
     fd.append('materiels', JSON.stringify(materiels.value));
@@ -1348,12 +1652,16 @@ async function submit() {
     if (isEdit.value) {
       variants.value.forEach((v, i) => {
         Object.entries(v).forEach(([k, val]) => {
-          if (k === 'imageFile' || k === 'imagePreview' || k === 'packs' || k === 'opening') return;
+          if (k === 'imageFile' || k === 'imagePreview' || k === 'packs' || k === 'opening' || k === 'tier_prices') return;
           // Every bracket field counts against PHP's max_input_vars, and fields
           // past the limit are dropped silently — which would DELETE the
           // variants at the end of the list. Skip what the server never reads
           // (var_id) and values it treats as empty anyway.
           if (k === 'var_id') return;
+          if (k === 'options') {
+            Object.entries(val || {}).forEach(([attrId, value]) => fd.append(`variants[${i}][options][${attrId}]`, value ?? ''));
+            return;
+          }
           if ((k === 'gtin' || k === 'image') && (val === '' || val === null || val === undefined || val === 'no-image.png')) return;
           if ((k === 'wholesale' || k === 'min_price') && !(Number(val) > 0)) return;
           fd.append(`variants[${i}][${k}]`, val === null || val === undefined ? '' : val);
@@ -1361,7 +1669,7 @@ async function submit() {
         if (v.imageFile) fd.append(`variant_images[${i}]`, v.imageFile);
       });
     } else {
-      fd.append('variants', JSON.stringify(variants.value.map(({ imageFile, imagePreview, packs: _p, opening: _o, ...r }) => r)));
+      fd.append('variants', JSON.stringify(variants.value.map(({ imageFile, imagePreview, packs: _p, opening: _o, tier_prices: _t, ...r }) => r)));
       variants.value.forEach((v, i) => {
         if (v.imageFile) fd.append(`variant_images[${i}]`, v.imageFile);
       });
@@ -1383,6 +1691,11 @@ async function submit() {
       });
       fd.append('packs', JSON.stringify(rows));
     }
+  }
+
+  // Price levels: the whole list (an emptied field removes that price).
+  if (priceTiers.value.length && ['is_single', 'is_variant'].includes(product.value.type)) {
+    fd.append('tier_prices', JSON.stringify(tierPriceRows()));
   }
 
   fd.append('tags', JSON.stringify(tags.value || []));
@@ -1471,6 +1784,7 @@ function indexLocations(list) {
 }
 
 onMounted(async () => {
+  loadPriceTiers();
   try {
     if (isEdit.value) {
       const data = await http.get(`products/${id.value}/edit`);
@@ -1485,9 +1799,16 @@ onMounted(async () => {
       indexLocations(data.warehouse_locations);
       showGtin.value = data.show_product_gtin !== false;
       showSerialTracking.value = data.show_serial_tracking === true;
+      if (data.product_addons) addons.value = { ...addons.value, ...data.product_addons };
       enableMultiPack.value = data.enable_multi_pack_selling === true;
 
       product.value = { ...product.value, ...p };
+      catalogAttributes.value = data.catalog_attributes || [];
+      axes.value = (p.axes || []).map(Number);
+      delete product.value.axes;
+      specs.value = [];
+      (p.specs || []).forEach(row => addSpec(Number(row.attribute_id), row.value));
+      delete product.value.specs;
       // legacy: seed the multi-selects from the scalar columns when empty
       if (!Array.isArray(product.value.assigned_category_ids) || !product.value.assigned_category_ids.length) {
         product.value.assigned_category_ids = p.category_id ? [p.category_id] : [];
@@ -1495,14 +1816,22 @@ onMounted(async () => {
       if (!Array.isArray(product.value.assigned_subcategory_ids) || !product.value.assigned_subcategory_ids.length) {
         product.value.assigned_subcategory_ids = p.sub_category_id ? [p.sub_category_id] : [];
       }
+      // Opening a product keeps its own attributes: only a later category change fills a template in.
+      templateCategory = product.value.assigned_category_ids[0] ?? null;
       onCategoriesChange();
 
-      variants.value = (p.ProductVariant || []).map(v => ({ ...v }));
+      variants.value = (p.ProductVariant || []).map(v => ({ ...v, options: { ...(v.options || {}) } }));
       const packRows = (p.packs || []).map(x => ({
-        id: x.id, name: x.name, multiplier: Number(x.multiplier), price: Number(x.price),
+        id: x.id, name: x.name, barcode: x.barcode || '', multiplier: Number(x.multiplier), price: Number(x.price),
         is_active: !!x.is_active, is_default: !!x.is_default,
         product_variant_id: x.product_variant_id || null,
       }));
+      const tierRows = Array.isArray(p.tier_prices) ? p.tier_prices : [];
+      delete product.value.tier_prices;
+      tierPrices.value = Object.fromEntries(tierRows.filter(r => !r.product_variant_id).map(r => [r.tier_id, Number(r.price)]));
+      variants.value.forEach(v => {
+        v.tier_prices = Object.fromEntries(tierRows.filter(r => r.product_variant_id === v.id).map(r => [r.tier_id, Number(r.price)]));
+      });
       if (product.value.type === 'is_variant') {
         // Per-variant lists: hang each pack on its variant row.
         variants.value.forEach(v => {
@@ -1535,6 +1864,7 @@ onMounted(async () => {
       if (product.value.unit_id && !subUnits.value.length) await loadSubUnits(product.value.unit_id);
     } else {
       const data = await http.get('products/create');
+      catalogAttributes.value = data.catalog_attributes || [];
       categories.value = data.categories || [];
       subcategories.value = data.subcategories || [];
       brands.value = data.brands || [];
@@ -1544,6 +1874,8 @@ onMounted(async () => {
       indexLocations(data.warehouse_locations);
       showGtin.value = data.show_product_gtin !== false;
       showSerialTracking.value = data.show_serial_tracking === true;
+      if (data.product_addons) addons.value = { ...addons.value, ...data.product_addons };
+      defaultSpecs();
       enableMultiPack.value = data.enable_multi_pack_selling === true;
       if (units.value.length === 1) product.value.unit_id = units.value[0].id;
       if (enableMultiPack.value) ensureDefaultPack();
@@ -1561,6 +1893,11 @@ onMounted(async () => {
 </script>
 
 <style scoped>
+.specs-item :deep(.ant-form-item-control-input-content) { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.spec-row { display: flex; gap: 8px; align-items: center; }
+.spec-attr { flex: 0 0 38%; min-width: 0; }
+.spec-value { flex: 1; min-width: 0; }
+.spec-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .opening-stock { margin-bottom: 16px; }
 .opening-stock summary { cursor: pointer; font-weight: 600; padding-block: 12px; }
 
@@ -1588,20 +1925,16 @@ onMounted(async () => {
   margin-top: 4px;
   font-size: 12px;
 }
-.variant-grid-scroll { overflow-x: auto; }
-.variant-grid-table {
-  border-collapse: collapse;
-  font-size: 12px;
-}
-.variant-grid-table th,
-.variant-grid-table td {
-  padding: 4px 10px;
-  border: 1px solid rgba(5, 5, 5, 0.08);
-  text-align: center;
-  white-space: nowrap;
-}
-.variant-grid-table td.is-new { color: #389e0d; background: rgba(82, 196, 26, 0.08); font-weight: 600; }
-.variant-grid-table td.is-existing { color: rgba(0, 0, 0, 0.35); }
+.variant-grid-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; max-height: 180px; overflow: auto; }
+.variant-grid-chip { padding: 2px 10px; border-radius: 999px; font-size: 12px; border: 1px solid transparent; }
+.variant-grid-chip.is-new { color: #389e0d; background: rgba(82, 196, 26, 0.08); border-color: rgba(82, 196, 26, 0.3); font-weight: 600; }
+.variant-grid-chip.is-existing { color: rgba(0, 0, 0, 0.35); background: rgba(0, 0, 0, 0.03); text-decoration: line-through; }
+.variant-grid-more { font-size: 12px; color: rgba(0, 0, 0, 0.45); align-self: center; }
+.axes-row { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 4px; }
+.axes-pick { flex: 1 1 320px; margin-bottom: 8px; }
+.axes-actions { padding-top: 30px; }
+.axis-cell { display: flex; align-items: center; gap: 6px; }
+.axis-dot { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.15); flex: none; }
 .variant-thumb {
   width: 40px;
   height: 40px;
@@ -1612,6 +1945,8 @@ onMounted(async () => {
 .variant-pack-block {
   margin-bottom: 16px;
 }
+.packs-help { margin: 0 0 12px; color: rgba(0, 0, 0, 0.55); font-size: 13px; }
+.pack-own-code { color: rgba(0, 0, 0, 0.45); font-size: 12px; }
 .variant-pack-block:last-child {
   margin-bottom: 0;
 }

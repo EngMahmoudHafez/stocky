@@ -15,7 +15,12 @@ use Illuminate\Support\Facades\DB;
  *   POST   customer-tiers              create  ┐
  *   PUT    customer-tiers/{id}         edit    ├ setting_system (they change selling prices)
  *   DELETE customer-tiers/{id}         delete  ┘ (customers on it fall back to normal prices)
- *   GET    customer-tiers/client/{id}  the tier of one customer (POS / sale form auto-apply)
+ *   GET    customer-tiers/client/{id}  the level that applies to one customer (POS / sale
+ *                                      form auto-apply): their own, else ?warehouse_id's
+ *
+ * A level may carry its own price per item (product_tier_prices, set on the
+ * product form) and be a branch's level (warehouses.customer_tier_id, set on
+ * the warehouse form).
  */
 class CustomerTierController extends Controller
 {
@@ -24,12 +29,14 @@ class CustomerTierController extends Controller
         return response()->json(['tiers' => $this->tiers()]);
     }
 
-    public function forClient(int $id, CustomerTierPricing $pricing)
+    public function forClient(Request $request, int $id, CustomerTierPricing $pricing)
     {
-        $tier = $pricing->tierForClient($id);
+        $own = $pricing->tierForClient($id);
+        $tier = $own ?? $pricing->tierForWarehouse($request->integer('warehouse_id') ?: null);
 
         return response()->json(['tier' => $tier ? [
             'id' => (int) $tier->id, 'name' => $tier->name, 'price_type' => $tier->price_type, 'discount_pct' => (float) $tier->discount_pct,
+            'source' => $own ? 'client' : 'branch',
         ] : null]);
     }
 
@@ -63,6 +70,12 @@ class CustomerTierController extends Controller
         DB::transaction(function () use ($id) {
             DB::table('customer_tiers')->where('id', $id)->update(['deleted_at' => now()]);
             DB::table('clients')->where('customer_tier_id', $id)->update(['customer_tier_id' => null]);
+            if (CustomerTierPricing::branchReady()) {
+                DB::table('warehouses')->where('customer_tier_id', $id)->update(['customer_tier_id' => null]);
+            }
+            if (CustomerTierPricing::itemPricesReady()) {
+                DB::table('product_tier_prices')->where('customer_tier_id', $id)->delete();
+            }
         });
         AuditLog::record('customer_tier.delete', ['customer_tier', $id], ['before' => ['name' => $name]]);
 

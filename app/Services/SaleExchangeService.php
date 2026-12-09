@@ -103,7 +103,7 @@ final class SaleExchangeService
         // New sale: same checks as a POS sale (before the transaction, like CreatePOS).
         $sale0 = $this->originalSale($user, (int) $input['original_sale_id'], $warehouseId, false);
         $clientId = (int) $sale0->client_id;
-        $this->guard->forClient($clientId); // Phase 4 – W2-A: customer price tier
+        $this->guard->forClient($clientId, $warehouseId); // Phase 4 – W2-A: customer (or branch) price level
         $this->guard->assertLinePrices($user, $newLines);
         $overrides = $this->guard->priceOverrides($newLines);
         $this->guard->assertOrderAdjustments($user, $input);
